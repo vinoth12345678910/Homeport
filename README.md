@@ -45,7 +45,7 @@ Homeport gives your server the safety net of a platform:
 You need macOS, Linux or Windows, with [Docker](https://docs.docker.com/get-docker/) and Node.js 18 or newer.
 
 ```bash
-npm install -g homeport-cloud
+npm install -g https://github.com/vinoth12345678910/Homeport/releases/latest/download/homeport-cloud.tgz
 homeport up
 ```
 
@@ -175,7 +175,7 @@ Homeport is small on purpose. Check this list before you choose it:
 
 ```bash
 # upgrade: your data and apps stay
-npm install -g homeport-cloud@latest && homeport up
+npm install -g https://github.com/vinoth12345678910/Homeport/releases/latest/download/homeport-cloud.tgz && homeport up
 
 # back up: everything is in one Docker volume
 homeport down
