@@ -123,6 +123,26 @@ t('an open log stream ends when the key, the session or the access behind it end
   assert.strictEqual(await byAccess(), true, 'app gone');
 });
 
+t('a reader that stalls while its key is deleted cannot crash the server; the server key may read an app without settings', async () => {
+  const crashes = []; const note = (e) => crashes.push(e.message); process.on('uncaughtException', note);
+  const logs = path.join(TMP, 'repos', 'stall', 'logs'); fs.mkdirSync(logs, { recursive: true }); const file = path.join(logs, 'homeport.log'); fs.writeFileSync(file, '');
+  getDb().prepare("INSERT INTO app_configs (repo_name, user_id) VALUES ('stall', 1)").run();
+  for (const [id, app] of [['deploy-stall-1', 'stall'], ['deploy-bare-1', 'bare']]) getDb().prepare("INSERT INTO deployments (deployment_id, repo_name, state) VALUES (?, ?, 'SUCCESS')").run(id, app);
+  const as = await signIn(); const key = await newKey(as);
+  const { port } = new URL(base); const socket = require('net').connect(Number(port), '127.0.0.1');
+  await new Promise((ok) => socket.once('connect', ok));
+  socket.write(`GET /deployments/deploy-stall-1/logs/stream HTTP/1.1\r\nHost: 127.0.0.1\r\nx-api-key: ${key}\r\n\r\n`);
+  await new Promise((ok) => socket.once('data', ok)); socket.pause();
+  const line = `deploy-stall-1 ${'x'.repeat(1000)}\n`; const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  fs.appendFileSync(file, line.repeat(12000)); await pause(2300);
+  await call('DELETE', '/auth/api-key', { as }); await pause(400);
+  for (let i = 0; i < 3; i += 1) { fs.appendFileSync(file, line); await pause(800); }
+  socket.destroy(); process.off('uncaughtException', note);
+  assert.deepStrictEqual(crashes, []);
+  const bare = await fetch(`${base}/deployments/deploy-bare-1/logs/stream`, { headers: { 'x-api-key': SERVER_KEY } }); const reader = bare.body.getReader(); await reader.read();
+  assert.strictEqual(await Promise.race([reader.read().then((r) => (r.done ? 'ended' : 'line')), pause(500).then(() => 'open')]), 'open'); reader.cancel().catch(() => {});
+});
+
 t('signing out forgets the confirmation', async () => {
   const login = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'olivia', password: PASSWORD }) });
   const cookie = login.headers.getSetCookie().find((c) => c.includes('efreshToken=')).split(';')[0]; const as = (await login.json()).accessToken;

@@ -93,7 +93,7 @@ router.get('/deployments/:id/logs/stream', authSSE, (req, res) => {
 
   function checkFiles() {
     const client = clients.get(clientId);
-    if (!client) return;
+    if (!client || res.destroyed || res.writableEnded) return;
     for (const filePath of paths) {
       const { lines, newPos } = getNewLines(filePath, client.positions[filePath] || 0);
       client.positions[filePath] = newPos;

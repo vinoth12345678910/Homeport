@@ -38,15 +38,17 @@ function authenticate(req) {
 
 /** Is what opened a long request still good? (An access token that only ran out of time is: the client renews it.) */
 function stillAllowed(req, repoName) {
+  if (req.user.id === 0) return true; // the server key
   if (!accessService.hasAppAccessById(req.user.id, repoName)) return false;
   if (!req.user.session) return !authenticate(req).error;
   const user = accessService.loadUser(req.user.id);
   return !!user && req.user.signedInAt >= user.sessions_from;
 }
 
-/** Ends a log stream soon after the key, the session or the access behind it is gone. */
+/** Ends a log stream soon after the key, the session or the access behind it is gone. destroy, not end: a reader that stopped
+ *  reading would keep an ended stream half open, and the next line written to it would throw. */
 function watchStream(req, res, repoName) {
-  const timer = setInterval(() => { if (!stillAllowed(req, repoName)) res.end(); }, Number(process.env.STREAM_CHECK_MS) || 10000);
+  const timer = setInterval(() => { if (!stillAllowed(req, repoName)) res.destroy(); }, Number(process.env.STREAM_CHECK_MS) || 10000);
   res.on('close', () => clearInterval(timer));
 }
 
