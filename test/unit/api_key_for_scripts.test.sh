@@ -1,6 +1,4 @@
 #!/bin/bash
-# The shell scripts (monitors) must find the API key the server generated (secrets.json) when it is not in their environment,
-# and must never replace one that is. Run: bash test/unit/api_key_for_scripts.test.sh
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT; FAIL=0
 ok(){ echo "ok   $1"; }; bad(){ echo "FAIL $1"; FAIL=1; }
 echo '{"SENTINEL_API_KEY":"key-from-secrets-file-0123456789"}' > "$TMP/secrets.json"

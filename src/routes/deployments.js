@@ -24,7 +24,6 @@ router.get('/deployments/:deploymentId', authMiddleware, apiRateLimiter, (req, r
 });
 
 router.get('/deployments', authMiddleware, apiRateLimiter, (req, res) => {
-  // Only deployments of apps this user may reach (everything for an owner).
   const accessService = require('../services/accessService');
   const reachable = new Set(accessService.listAccessibleApps(req.user));
   const deployments = deploymentService.listAll().filter((d) => reachable.has(d.repo_name));

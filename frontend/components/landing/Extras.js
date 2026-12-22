@@ -13,9 +13,6 @@ import {
 import { Users, KeyRound, ScrollText, Terminal, ShieldCheck, GitBranch, Globe, RotateCw, Activity, FlaskConical, Radio } from 'lucide-react'
 import { SectionHead, Reveal, ease } from './kit'
 
-/* ------------------------------------------------------------------------------------------------
- * Scroll progress: a thin signal-orange bar across the top that fills as you read the page.
- * ---------------------------------------------------------------------------------------------- */
 export function ScrollProgress() {
   const { scrollYProgress } = useScroll()
   const scaleX = useSpring(scrollYProgress, { stiffness: 140, damping: 28, mass: 0.3 })
@@ -28,10 +25,6 @@ export function ScrollProgress() {
   )
 }
 
-/* ------------------------------------------------------------------------------------------------
- * Radar cursor: a ring that trails the mouse and locks on (grows, turns orange) over anything
- * clickable. Only on devices with a real mouse, and never when the visitor asks for less motion.
- * ---------------------------------------------------------------------------------------------- */
 export function CursorRadar() {
   const reduce = useReducedMotion()
   const [on, setOn] = useState(false)
@@ -90,10 +83,6 @@ export function CursorRadar() {
   )
 }
 
-/* ------------------------------------------------------------------------------------------------
- * Velocity marquee: giant words that drift on their own and speed up / flip direction and lean
- * with how fast and which way you scroll.
- * ---------------------------------------------------------------------------------------------- */
 const wrap = (min, max, v) => {
   const r = max - min
   return ((((v - min) % r) + r) % r) + min
@@ -155,9 +144,6 @@ export function VelocityMarquee() {
   )
 }
 
-/* ------------------------------------------------------------------------------------------------
- * Control tower: the AWS-style pieces Sentinel has, each as a tilt card with a tiny live demo.
- * ---------------------------------------------------------------------------------------------- */
 function TiltCard({ children, className = '', dark = false }) {
   const reduce = useReducedMotion()
   const ref = useRef(null)

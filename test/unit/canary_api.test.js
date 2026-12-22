@@ -1,6 +1,3 @@
-// Run: node test/unit/canary_api.test.js
-// Canary over real HTTP: who may do what, validation, and the readiness check. The real app on a random port,
-// a temp database, and fakes for docker/nginx (no Docker, no nginx needed).
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');

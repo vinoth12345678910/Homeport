@@ -1,7 +1,3 @@
-// Run: node test/unit/tunnel_reachable.test.js
-// A new trycloudflare.com address is not reachable at the moment cloudflared prints it: its name is not found yet (a
-// resolver that asks too early keeps the "not found"), and Cloudflare answers 530 until the tunnel is registered. Sentinel
-// used to show the address immediately, so the first click often failed. waitUntilReachable() holds back until it answers.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');

@@ -1,5 +1,3 @@
-// Free public URL for one app through a Cloudflare tunnel (quick or named token).
-// Data: GET/POST /apps/:repo/tunnel. Permissions are enforced on the server (app.manage).
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { Copy, ExternalLink, Globe, TriangleAlert, BookOpen, Power } from 'lucide-react'
@@ -78,7 +76,7 @@ export default function PublicUrl({ repoName }) {
         ? { enabled: true, mode: 'named', ...(token.trim() ? { token: token.trim() } : {}), ...(publicUrl.trim() ? { public_url: publicUrl.trim() } : {}) }
         : { enabled: true, mode: 'quick', hours: Number(hours) }
       setS(await api.setTunnel(repoName, payload))
-      setToken('') // never keep the raw token in component state after saving
+      setToken('')
       setEditingUrl(false)
     } catch (e) { setError(e.message); load() } finally { setBusy(false) }
   }

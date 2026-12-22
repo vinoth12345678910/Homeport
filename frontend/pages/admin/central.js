@@ -1,5 +1,3 @@
-// Central account: link this server to a Sentinel account and sign in with it.
-// Data: GET /central/status, POST /central/link/start + /central/link/poll, DELETE /central, POST/DELETE /central/connect.
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import AdminLayout from '@/components/shell/AppShell'

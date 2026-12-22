@@ -16,7 +16,6 @@ const NAV = [
   { href: '#cli', label: 'CLI' },
 ]
 
-/* Floating capsule nav: reads the same on the dark hero and the paper sections. */
 export function Nav() {
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
@@ -62,11 +61,7 @@ export function Nav() {
   )
 }
 
-/* ─────────────────────────  Hero  ─────────────────────────
-   One message, one action, one picture: a centred headline, the deploy box,
-   and a live deploy panel that plays a release, a crash and the rollback.  */
 
-// Letters thin out as the cursor gets close, then spring back to full weight. Driven on the DOM, no re-renders.
 function useKinetic(rootRef) {
   useEffect(() => {
     const root = rootRef.current
@@ -121,7 +116,6 @@ function Letters({ text }) {
   ))
 }
 
-// "Land safely." decodes itself from random glyphs, like a cipher being cracked.
 const GLYPHS = '!<>-_\\/[]{}=+*^?#01ABCDEFX'
 function Scramble({ text, delay = 0 }) {
   const [out, setOut] = useState(text)
@@ -193,7 +187,6 @@ export function Hero() {
   const busy = phase === 'down' || phase === 'recover'
   return (
     <section className="relative text-paper overflow-hidden bg-[#0b0b0a]">
-      {/* moving aurora */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <motion.div className="absolute -top-40 -left-40 w-[720px] h-[720px] rounded-full bg-[radial-gradient(circle,rgba(255,79,0,0.45),transparent_60%)] blur-3xl"
           animate={{ x: [0, 160, 40, 0], y: [0, 80, 200, 0] }} transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut' }} />
@@ -202,7 +195,6 @@ export function Hero() {
         <motion.div className="absolute bottom-[-260px] left-1/3 w-[700px] h-[500px] rounded-full bg-[radial-gradient(circle,rgba(255,170,60,0.22),transparent_60%)] blur-3xl"
           animate={{ x: [0, 120, -80, 0] }} transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }} />
       </div>
-      {/* faint stars */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-50" style={{ backgroundImage: 'radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 20%, #fff, transparent), radial-gradient(1px 1px at 40% 80%, #fff, transparent), radial-gradient(1.5px 1.5px at 85% 65%, #fff, transparent), radial-gradient(1px 1px at 10% 70%, #fff, transparent), radial-gradient(1px 1px at 55% 45%, #fff, transparent)', backgroundSize: '420px 420px' }} />
       <div className="relative z-10 max-w-[1320px] mx-auto px-5 md:px-8 pt-[116px] md:pt-[136px] pb-16 md:pb-24 grid lg:grid-cols-[1fr_1.05fr] gap-12 lg:gap-8 items-center">
         <div className="text-center lg:text-left">
@@ -258,7 +250,6 @@ export function Hero() {
   )
 }
 
-/* ─────────────────────────  Crossing caution tapes  ───────────────────────── */
 
 const EVENTS = [
   ['●', 'storefront v42 live · https'],
@@ -300,7 +291,6 @@ export function Ticker() {
   )
 }
 
-/* ─────────────────────────  Live simulation  ───────────────────────── */
 
 export function Live() {
   return (

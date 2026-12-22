@@ -1,5 +1,3 @@
-// Who can reach one app (owner only). Data: GET/PUT /apps/:repo/access and GET /members.
-// Owners always reach every app and the person who created the app always reaches it: only the others are listed.
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { Users } from 'lucide-react'
@@ -17,7 +15,6 @@ export default function AppAccess({ repoName }) {
   const [viaTeam, setViaTeam] = useState({}) // member id -> names of the teams that give them this app
   const [selected, setSelected] = useState([])
   const [saved, setSaved] = useState([])
-  // Branch rules per member, as text ("alice/*, hotfix"). Empty = any branch except production.
   const [rules, setRules] = useState({})
   const [savedRules, setSavedRules] = useState({})
   const [busy, setBusy] = useState(false)
@@ -46,7 +43,6 @@ export default function AppAccess({ repoName }) {
   const save = async () => {
     setBusy(true); setError('')
     try {
-      // Only people who stay selected carry rules; an empty box clears the rules (back to any non-production branch).
       const branches = {}
       for (const id of selected) branches[id] = (rules[id] || '').split(',').map(s => s.trim()).filter(Boolean)
       await api.setAppAccess(repoName, selected, branches)
@@ -55,7 +51,6 @@ export default function AppAccess({ repoName }) {
     catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
-  // Owners and the creator reach the app anyway, so they are not listed.
   const others = (members || []).filter(m => m.role !== 'owner' && !(creator && m.id === creator.id))
 
   return (

@@ -1,7 +1,7 @@
 const { getDb } = require('../db');
 
 function sqlNow() {
-  return new Date().toISOString().slice(0, 19).replace('T', ' '); // same format as datetime('now')
+  return new Date().toISOString().slice(0, 19).replace('T', ' ');
 }
 
 function insertPlain(db, entry) {
@@ -11,12 +11,9 @@ function insertPlain(db, entry) {
   `).run(entry.user_id, entry.username, entry.action, entry.resource_type, entry.resource_id, entry.details, entry.ip_address);
 }
 
-// AUDIT_CHAIN=1: store a hash chained to the previous row. Fails open to a plain insert so an audit
-// problem never breaks the request that is being audited.
 function insertChained(db, entry) {
   const auditChain = require('./auditChain');
   db.transaction(() => {
-    // First chained row: chain the rows that already exist so the chain covers the whole table.
     if (!db.prepare('SELECT 1 FROM audit_log WHERE hash IS NOT NULL LIMIT 1').get()) auditChain.migrateExisting();
     entry.created_at = sqlNow();
     auditChain.chainEntry(entry);
@@ -28,8 +25,6 @@ function insertChained(db, entry) {
   }).immediate(); // take the write lock before reading the last hash, or another process (scripts/reset-2fa.js) makes this fail
 }
 
-// The caller's IP comes from the request being handled (trailService.middleware), so every audit row
-// gets one without each route passing it. opts.ip overrides it (null = no IP).
 function requestIp(opts) {
   if (opts && opts.ip !== undefined) return opts.ip;
   try { return require('./trailService').currentIp(); } catch { return null; }
@@ -37,7 +32,7 @@ function requestIp(opts) {
 
 function log(user, action, resourceType, resourceId, details, opts) {
   try {
-    try { require('./trailService').markAudited(); } catch { /* outside a request */ }
+    try { require('./trailService').markAudited(); } catch {}
     const db = getDb();
     const entry = {
       user_id: user ? user.id : null,

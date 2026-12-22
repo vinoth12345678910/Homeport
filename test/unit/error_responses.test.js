@@ -1,10 +1,3 @@
-// Run: node test/unit/error_responses.test.js
-// Findings F2 and F3 of the security audit, plus two small UI findings (docs/SECURITY_AUDIT_RUN_2026-12-09.md,
-// docs/SDE_TEST_RUN_2026-12-09.md):
-//   F2  malformed JSON answered 500 instead of 400
-//   F3  renaming a team or project to a taken name answered 500 with the raw SQLite error text
-//   S1  /favicon.ico answered 404, which the browser logs as a console error on every first visit
-//   --  the import error named an internal field ("repo_url")
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -34,7 +27,7 @@ const call = async (method, url, body, { raw = false } = {}) => {
     body: body === undefined ? undefined : (raw ? body : JSON.stringify(body)),
   });
   const text = await r.text();
-  let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ }
+  let json = null; try { json = JSON.parse(text); } catch {}
   return { status: r.status, json, text };
 };
 

@@ -1,10 +1,3 @@
-// Activity Trail API (docs/ROADMAP_ROUND2.md, MVP item 3).
-//
-//   GET /trail?limit&offset&user&app&result&action&ip&from&to    who did what, to which app, from which IP,
-//                                                                 allowed or denied; newest first
-//   GET /trail/export?format=csv|json&<same filters>              the filtered trail as a file (max 10,000 rows)
-//
-// Who may call it is decided in services/policy.js (trail.view = owner).
 
 const express = require('express');
 const { apiRateLimiter } = require('../middleware/rateLimiter');

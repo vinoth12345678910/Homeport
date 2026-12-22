@@ -1,12 +1,6 @@
-/**
- * Unit tests for ApiClient.request() recursion guard.
- * Run: node test/api-client.unit-test.mjs
- * Mocks fetch, localStorage, and process.env — no browser or server needed.
- */
 
 import { ApiClient } from '../lib/api.js'
 
-// --- Mock helpers ---
 function mockFetch(fn) {
   global.fetch = fn
 }
@@ -26,7 +20,6 @@ function setupEnv() {
   global.process.env.NEXT_PUBLIC_API_URL = ''
 }
 
-// --- Test runner ---
 let passed = 0
 let failed = 0
 
@@ -53,7 +46,6 @@ function cleanup() {
   delete global.localStorage
 }
 
-// Create a response factory
 function makeResponse(status, body, headers) {
   return {
     status,
@@ -64,7 +56,6 @@ function makeResponse(status, body, headers) {
   }
 }
 
-// --- Test (a): Normal request gets 401 → refresh succeeds → retry succeeds ---
 async function testNormal401RefreshSuccess() {
   before()
   let idx = 0
@@ -72,9 +63,9 @@ async function testNormal401RefreshSuccess() {
   mockFetch(async (url, opts) => {
     calls.push({ url, method: opts?.method || 'GET' })
     const i = idx++
-    if (i === 0) return makeResponse(401, { message: 'Unauthorized' })          // GET /users/me
-    if (i === 1) return makeResponse(200, { accessToken: 'new-token-123' })     // POST /auth/refresh
-    if (i === 2) return makeResponse(200, { id: 1, username: 'test' })          // GET /users/me retry
+    if (i === 0) return makeResponse(401, { message: 'Unauthorized' })
+    if (i === 1) return makeResponse(200, { accessToken: 'new-token-123' })
+    if (i === 2) return makeResponse(200, { id: 1, username: 'test' })
     throw new Error(`Unexpected fetch #${i}: ${url}`)
   })
   const client = new ApiClient()
@@ -89,7 +80,6 @@ async function testNormal401RefreshSuccess() {
   cleanup()
 }
 
-// --- Test (b): Normal request gets 401 → refresh also 401s → clean failure ---
 async function testNormal401RefreshFails() {
   before()
   let idx = 0
@@ -97,8 +87,8 @@ async function testNormal401RefreshFails() {
   mockFetch(async (url, opts) => {
     calls.push({ url, method: opts?.method || 'GET' })
     const i = idx++
-    if (i === 0) return makeResponse(401, { message: 'Unauthorized' })          // GET /users/me
-    if (i === 1) return makeResponse(401, { message: 'No session' })            // POST /auth/refresh (no retry!)
+    if (i === 0) return makeResponse(401, { message: 'Unauthorized' })
+    if (i === 1) return makeResponse(401, { message: 'No session' })
     throw new Error(`Unexpected fetch #${i}: ${url}`)
   })
   const client = new ApiClient()
@@ -112,7 +102,6 @@ async function testNormal401RefreshFails() {
   cleanup()
 }
 
-// --- Test (c): Direct 401 on /auth/refresh → no recursive refresh attempt ---
 async function testDirectRefresh401() {
   before()
   let idx = 0
@@ -120,7 +109,7 @@ async function testDirectRefresh401() {
   mockFetch(async (url, opts) => {
     calls.push({ url, method: opts?.method || 'GET' })
     const i = idx++
-    if (i === 0) return makeResponse(401, { message: 'No session' })            // POST /auth/refresh → 401
+    if (i === 0) return makeResponse(401, { message: 'No session' })
     throw new Error(`Unexpected fetch #${i}: ${url}`)
   })
   const client = new ApiClient()
@@ -131,7 +120,6 @@ async function testDirectRefresh401() {
   cleanup()
 }
 
-// --- Test (d): refreshToken handles network error (fetch throws) ---
 async function testRefreshTokenNetworkError() {
   before()
   let callCount = 0
@@ -147,7 +135,6 @@ async function testRefreshTokenNetworkError() {
   cleanup()
 }
 
-// --- Run sequentially ---
 console.log('\n=== ApiClient.request() Recursion Guard Tests ===\n')
 try {
   await testNormal401RefreshSuccess()

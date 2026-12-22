@@ -1,15 +1,3 @@
-// Cloudflare: one tunnel for the whole server, one wildcard DNS record, and a route per app.
-//
-//   connect({ token, baseDomain })   verify the API token, find the zone, create the tunnel and the wildcard record,
-//                                    start the tunnel, push the routes
-//   syncRoutes()                     push the current apps and previews to the tunnel (<app>.<base> -> its port)
-//   status() / disconnect()
-//
-// Why this design: no open ports, no certificates to issue (Cloudflare terminates HTTPS), and no per-app setup. The
-// token only needs "Account: Cloudflare Tunnel: Edit" and "Zone: DNS: Edit" for the one zone.
-//
-// Nothing is overwritten that Sentinel did not create: an existing DNS record for the wildcard name that points
-// elsewhere stops the setup with a clear message instead of being replaced.
 
 const crypto = require('crypto');
 const os = require('os');
@@ -20,7 +8,7 @@ const nodeTunnel = require('./nodeTunnel');
 const logger = require('./loggerService');
 
 class CloudflareError extends Error {
-  constructor(code, message) { super(message); this.name = 'CloudflareError'; this.code = code; } // INVALID | AUTH | API | CONFLICT | NOT_CONNECTED
+  constructor(code, message) { super(message); this.name = 'CloudflareError'; this.code = code; }
 }
 
 const apiBase = () => (process.env.CLOUDFLARE_API_BASE || 'https://api.cloudflare.com/client/v4').replace(/\/+$/, '');
@@ -68,7 +56,6 @@ function tunnelHostname() {
   return cfg && cfg.tunnel_id ? `${cfg.tunnel_id}.cfargotunnel.com` : null;
 }
 
-/** The zone that holds `domain`: the domain itself or its closest parent that is a zone on this account. */
 async function findZone(token, domain) {
   const labels = domain.split('.');
   for (let i = 0; i <= labels.length - 2; i++) {
@@ -82,13 +69,12 @@ async function findZone(token, domain) {
 async function ensureTunnel(token, cfg) {
   if (cfg.tunnel_id) {
     try { await cf('GET', `/accounts/${cfg.account_id}/cfd_tunnel/${cfg.tunnel_id}`, { token }); return cfg; } catch (err) {
-      if (err.status !== 404) throw err; // gone on Cloudflare's side: create a new one below
+      if (err.status !== 404) throw err;
     }
   }
   const name = `sentinel-${os.hostname().replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 30)}-${crypto.randomBytes(3).toString('hex')}`;
   const tunnel = await cf('POST', `/accounts/${cfg.account_id}/cfd_tunnel`, { token, body: { name, config_src: 'cloudflare' } });
   const tunnelToken = await cf('GET', `/accounts/${cfg.account_id}/cfd_tunnel/${tunnel.id}/token`, { token });
-  // the tunnel token is a secret: stored encrypted only
   settingsService.setSecret('cloudflare_tunnel_token', typeof tunnelToken === 'string' ? tunnelToken : String(tunnelToken));
   return { ...cfg, tunnel_id: tunnel.id, tunnel_name: tunnel.name || name };
 }
@@ -181,7 +167,6 @@ async function connect({ token, baseDomain }) {
   if (!cfg.account_id) throw new CloudflareError('API', 'Cloudflare did not say which account owns that zone');
   if (previous.zone_id && previous.zone_id !== zone.id) { delete cfg.dns_record_id; }
 
-  // Check for a clashing wildcard record BEFORE creating anything, so a refusal leaves no orphan tunnel behind.
   const existing = await cf('GET', `/zones/${cfg.zone_id}/dns_records`, { token, query: { name: `*.${base}` } });
   const clash = Array.isArray(existing) ? existing[0] : null;
   const ours = clash && typeof clash.comment === 'string' && (clash.comment === recordComment() || clash.comment === 'Managed by Sentinel'); // (the note without an id is from before it had one)
@@ -213,16 +198,13 @@ function startTunnel() {
   if (tunnelToken) nodeTunnel.start(tunnelToken);
 }
 
-// ---- routes -----------------------------------------------------------------------------------------------------
 
-/** Every hostname we serve and where it goes. The last rule (404) is required by Cloudflare. */
 function buildIngress() {
   const base = settingsService.baseDomain();
   const upstream = process.env.APP_UPSTREAM_HOST || process.env.HEALTH_HOST || 'localhost';
   const rules = new Map();
   if (base) rules.set(`sentinel.${base}`, `http://localhost:${config.PORT}`);
   const domainService = require('./domainService');
-  // Docker install: nginx inside the container routes by hostname and does the canary traffic split
   const viaNginx = domainService.internalNginx() ? `http://localhost:${process.env.NGINX_LISTEN_PORT || 8080}` : null;
   for (const app of appConfigService.getAllAppConfigs()) {
     if (app.host_port) {
@@ -240,7 +222,6 @@ function buildIngress() {
 let chain = Promise.resolve();
 let lastHash = null;
 
-/** Push the routes. Calls are queued so two deploys finishing together cannot overwrite each other with stale data. */
 function syncRoutes({ force = false } = {}) {
   const run = async () => {
     if (!isConnected()) return { synced: false, reason: 'not connected' };
@@ -282,7 +263,6 @@ function status() {
   };
 }
 
-/** Stop the tunnel and forget the credentials. With cleanup, also remove the DNS record and tunnel we created. */
 async function disconnect({ cleanup = false } = {}) {
   const cfg = readCfg();
   nodeTunnel.stop();
@@ -301,7 +281,6 @@ async function disconnect({ cleanup = false } = {}) {
   return status();
 }
 
-/** On server start: bring the tunnel back and refresh the routes. */
 async function startOnBoot() {
   if (!isConnected()) return;
   startTunnel();

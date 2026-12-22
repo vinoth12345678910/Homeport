@@ -1,6 +1,3 @@
-// Run: node test/unit/audit_scan.test.js
-// Security audit scan (Round 2 step 9): each check finds a real problem, the score moves when it is fixed,
-// scans are kept as history, and only the owner can run them. Temp folders and a FAKE docker.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -10,7 +7,6 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-scan-'));
 const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 const DOCKER = path.join(TMP, 'docker');
-// shop: root, published on all interfaces. web: user "node", localhost only.
 fs.writeFileSync(DOCKER, `#!/bin/bash
 [ -f "${TMP}/no-docker" ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
 printf '%s\\n' '{"Name":"/shop","Config":{"User":""},"HostConfig":{"PortBindings":{"3000/tcp":[{"HostIp":"","HostPort":"8080"}]}}}'
@@ -28,7 +24,7 @@ const appConfigService = require('../../src/services/appConfigService');
 const authService = require('../../src/services/authService');
 const scan = require('../../src/services/auditScanService');
 const app = require('../../src/app');
-for (const k of ENV) delete process.env[k]; // a local .env must not change what this test sees
+for (const k of ENV) delete process.env[k];
 require('../../src/services/encryption')._reset();
 process.env.OPEN_SIGNUP = '1';
 process.env.GUARD_MODE = 'off';

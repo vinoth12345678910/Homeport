@@ -1,7 +1,3 @@
-// Public URL through a Cloudflare quick tunnel (docs/ROADMAP_ROUND2.md, step 5).
-//
-//   GET  /apps/:repoName/tunnel   status, public URL, cloudflared installed or not       (app.view)
-//   POST /apps/:repoName/tunnel   { enabled: true, hours? } starts it, { enabled: false } stops it   (app.manage)
 
 const express = require('express');
 const { apiRateLimiter } = require('../middleware/rateLimiter');

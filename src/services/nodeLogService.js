@@ -1,18 +1,3 @@
-// Node logs (docs/ROADMAP_ROUND2.md, step 8): the logs of the server Sentinel runs on, in one searchable view.
-// "Node" = this one server. Admin only (node.view).
-//
-// Sources, collected every NODE_LOG_INTERVAL_SECONDS (default 15) and on demand:
-//   sentinel    Sentinel's own events per app          repos/<app>/logs/sentinel.log
-//   pipeline    clone / build / deploy output per app  repos/<app>/logs/pipeline.log
-//   nginx       access and error logs                  NGINX_ACCESS_LOG, NGINX_ERROR_LOG (default /var/log/nginx/...)
-//   docker      Docker events (start, die, oom, kill)  `docker events --since ... --until ...`
-//   container   output of the apps' containers         `docker logs --since ... <container>`
-//   process     Sentinel's own console log, if PM2 or systemd writes it to a file: SENTINEL_PROCESS_LOG
-//
-// Files are read from where the last collection stopped (offset and inode kept in node_log_cursors), so nothing is
-// read twice and a rotated file starts again from the top. A file seen for the first time is read from its last
-// 256 KB only. Every line goes through the same secret masking as app logs, plus link tokens in URLs.
-// Kept for NODE_LOG_RETENTION_DAYS (default 7), at most NODE_LOG_MAX_ROWS (default 200,000).
 
 const fs = require('fs');
 const path = require('path');
@@ -33,7 +18,6 @@ const retentionDays = () => Math.max(1, Number(env('NODE_LOG_RETENTION_DAYS', 7)
 const maxRows = () => Math.max(1000, Number(env('NODE_LOG_MAX_ROWS', 200000)) || 200000);
 const dockerBin = () => env('DOCKER_BIN', 'docker');
 
-// ---- small helpers -----------------------------------------------------------------------------------------------
 
 function getCursor(name) {
   const r = getDb().prepare('SELECT value FROM node_log_cursors WHERE name = ?').get(name);
@@ -45,7 +29,6 @@ function setCursor(name, value) {
     .run(name, JSON.stringify(value));
 }
 
-// Link tokens travel in URL paths (rollback links, invites): never keep them.
 const PATH_TOKENS = /(\/(?:rollback-links|rollback|invites?)\/)[^\s/?"']+/gi;
 function clean(line, secretValues = []) {
   const s = String(line || '').replace(/\r$/, '').slice(0, MAX_LINE);
@@ -68,7 +51,6 @@ function nginxAccessLevel(line) {
 }
 
 function sentinelLine(line) {
-  // [2026-12-04T10:00:00.000Z] [WARN] [deploy-x] message
   const m = /^\[([^\]]+)\]\s\[(\w+)\]\s/.exec(line);
   if (!m) return { at: null, level: guessLevel(line) };
   const lv = m[2].toLowerCase();
@@ -88,14 +70,13 @@ function run(cmd, args, timeout = 15000) {
   });
 }
 
-/** New complete lines of a file since the last read. Handles rotation; reads at most MAX_READ_BYTES per call. */
 function readNewLines(file, cursorName) {
   let st;
   try { st = fs.statSync(file); } catch { return { lines: [], missing: true }; }
   const cur = getCursor(cursorName);
   let offset;
-  if (!cur) offset = Math.max(0, st.size - FIRST_READ_BYTES); // first sight: only the recent end of a big file
-  else if (cur.ino !== st.ino || st.size < cur.offset) offset = 0; // rotated or truncated: a new file, from the top
+  if (!cur) offset = Math.max(0, st.size - FIRST_READ_BYTES);
+  else if (cur.ino !== st.ino || st.size < cur.offset) offset = 0;
   else offset = cur.offset;
   const len = Math.min(st.size - offset, MAX_READ_BYTES);
   if (len <= 0) { setCursor(cursorName, { ino: st.ino, offset }); return { lines: [] }; }
@@ -104,15 +85,13 @@ function readNewLines(file, cursorName) {
   try { fs.readSync(fd, buf, 0, len, offset); } finally { fs.closeSync(fd); }
   const text = buf.toString('utf8');
   const lastNl = text.lastIndexOf('\n');
-  if (lastNl === -1) { setCursor(cursorName, { ino: st.ino, offset }); return { lines: [] }; } // half a line: wait
+  if (lastNl === -1) { setCursor(cursorName, { ino: st.ino, offset }); return { lines: [] }; }
   let body = text.slice(0, lastNl);
-  // Starting in the middle of a file (first read of a big file): drop the partial first line.
   if (!cur && offset > 0) body = body.slice(body.indexOf('\n') + 1);
   setCursor(cursorName, { ino: st.ino, offset: offset + Buffer.byteLength(text.slice(0, lastNl + 1)) });
   return { lines: body.split('\n').filter((l) => l.trim()) };
 }
 
-// ---- collectors ----------------------------------------------------------------------------------------------------
 
 function appDirs() {
   try { return fs.readdirSync(config.REPOS_BASE_PATH).filter((d) => validateRepoName(d) && fs.existsSync(path.join(config.REPOS_BASE_PATH, d, 'logs'))); } catch { return []; }
@@ -179,7 +158,7 @@ async function collectContainers(rows, status) {
   const secretsCache = new Map();
   for (const name of r.out.split('\n').map((s) => s.trim()).filter(Boolean)) {
     const app = appOfContainer(name);
-    if (!app || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(name)) continue; // only Sentinel's apps
+    if (!app || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(name)) continue;
     if (!secretsCache.has(app)) secretsCache.set(app, getAppSecretValues(app));
     const secrets = secretsCache.get(app);
     const cur = getCursor(`container:${name}`);
@@ -192,9 +171,8 @@ async function collectContainers(rows, status) {
   status.container = { ok: true };
 }
 
-// ---- collect, store, prune ---------------------------------------------------------------------------------------
 
-let lastRun = null; // { at, added, status }
+let lastRun = null;
 let running = false;
 
 async function collect() {
@@ -234,7 +212,6 @@ function prune() {
   }
 }
 
-// ---- reading --------------------------------------------------------------------------------------------------------
 
 function whereFor(f = {}) {
   const where = []; const params = [];
@@ -248,10 +225,6 @@ function whereFor(f = {}) {
   return { where, params };
 }
 
-/**
- * Newest first by default. after_id = only lines newer than that id, oldest first (live tail).
- * before_id = older page.
- */
 function list(f = {}) {
   const db = getDb();
   const limit = Math.min(Math.max(parseInt(f.limit, 10) || 200, 1), 1000);
@@ -281,7 +254,6 @@ function summary() {
   return { sources, apps, errors_24h: errors24h, retention_days: retentionDays(), last_run: lastRun };
 }
 
-/** Plain text download of the filtered lines (newest last), at most 20,000. */
 function download(f = {}) {
   const db = getDb();
   const { where, params } = whereFor(f);

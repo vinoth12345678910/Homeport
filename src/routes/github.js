@@ -1,12 +1,3 @@
-// GitHub: connect an account, list repositories, import an app, keep its push webhook registered.
-//
-//   GET  /auth/github, /auth/github/callback     the redirect flow (needs a public callback); `state` is checked
-//   GET  /github/status                          what is set up, and whether GitHub can reach this server
-//   POST /github/device/start, /github/device/poll   the device-code flow: works behind NAT, no callback needed
-//   GET  /github/repos                           every repository the account can read (own, shared, organizations)
-//   POST /apps/import                            { repo_name, repo_url, branch?, container_port?, health_path?, env? }
-//   POST /apps/:repoName/webhook                 (re)register the push webhook with the caller's GitHub account
-//   POST /auth/github/disconnect
 
 const express = require('express');
 const crypto = require('crypto');
@@ -36,15 +27,13 @@ const accessService = require('../services/accessService');
 
 const router = express.Router();
 const STATE_COOKIE = 'gh_oauth_state';
-const GH_STATUS = { CONFIG: 409, AUTH: 400, API: 502 }; // never 401: that would sign the person out of Sentinel
+const GH_STATUS = { CONFIG: 409, AUTH: 400, API: 502 };
 
-// ---- the redirect flow ------------------------------------------------------------------------------------------
 
 router.get('/auth/github', (req, res) => {
   if (!githubService.isConfigured()) {
     return res.status(501).json({ message: 'The GitHub redirect flow is not set up (it needs GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET and a public callback). Use the device code: Settings, Connect GitHub.' });
   }
-  // The random state is kept in a short-lived cookie and must come back unchanged: it ties the callback to THIS browser.
   const state = crypto.randomBytes(16).toString('hex');
   sessionCookie.setState(req, res, STATE_COOKIE, state, '/auth/github');
   res.redirect(githubService.getAuthorizationUrl(state));
@@ -79,7 +68,6 @@ router.get('/auth/github/callback', async (req, res) => {
   }
 });
 
-// ---- status ------------------------------------------------------------------------------------------------------
 
 router.get('/github/status', authMiddleware, apiRateLimiter, async (req, res) => {
   const info = githubService.getUserGitHubInfo(req.user.id) || {};
@@ -90,32 +78,28 @@ router.get('/github/status', authMiddleware, apiRateLimiter, async (req, res) =>
     client_id_from_env: !!process.env.GITHUB_OAUTH_CLIENT_ID,
     device_flow: githubService.deviceFlowAvailable(),
     web_flow: githubService.isConfigured(),
-    // 'connected' only while GitHub still accepts the saved token (it can be revoked or expire)
     connected: !!info.github_username && token !== 'none' && token !== 'rejected',
     needs_reconnect: token === 'rejected',
     username: info.github_username || null,
     public_url: url,
-    // GitHub can only call a webhook on an address it can reach: without one, pushes will not deploy by themselves.
     webhook_ready: !!url,
   });
 });
 
-// ---- the device-code flow ------------------------------------------------------------------------------------------
 
-const deviceSessions = new Map(); // session id -> { userId, deviceCode, expiresAt, interval, nextPollAt }
+const deviceSessions = new Map();
 function sweepSessions() { const now = Date.now(); for (const [k, v] of deviceSessions) if (v.expiresAt <= now) deviceSessions.delete(k); }
 
 router.post('/github/device/start', authMiddleware, apiRateLimiter, async (req, res) => {
   try {
     sweepSessions();
-    for (const [k, v] of deviceSessions) if (v.userId === req.user.id) deviceSessions.delete(k); // one at a time per person
+    for (const [k, v] of deviceSessions) if (v.userId === req.user.id) deviceSessions.delete(k);
     const flow = await githubService.startDeviceFlow();
     const session = crypto.randomBytes(16).toString('hex');
     deviceSessions.set(session, {
       userId: req.user.id, at: Math.floor(Date.now() / 1000), deviceCode: flow.device_code, expiresAt: Date.now() + flow.expires_in * 1000,
       interval: flow.interval, nextPollAt: Date.now() + flow.interval * 1000,
     });
-    // The device code stays on the server: the browser only gets the short code to type at GitHub.
     res.json({ session, user_code: flow.user_code, verification_uri: flow.verification_uri, expires_in: flow.expires_in, interval: flow.interval });
   } catch (err) {
     if (err instanceof githubService.GithubError) return res.status(GH_STATUS[err.code] || 400).json({ message: err.message });
@@ -126,7 +110,6 @@ router.post('/github/device/start', authMiddleware, apiRateLimiter, async (req, 
 router.post('/github/device/poll', authMiddleware, apiRateLimiter, async (req, res) => {
   const id = String(req.body && req.body.session);
   const s = deviceSessions.get(id);
-  // Someone else's session looks like a missing one and is left alone; only a really expired one is dropped.
   if (!s || s.userId !== req.user.id) return res.json({ status: 'expired' });
   if (s.expiresAt <= Date.now() || s.at < req.user.sessions_from) { // too old, or from before a password change
     deviceSessions.delete(id);
@@ -152,7 +135,6 @@ router.post('/github/device/poll', authMiddleware, apiRateLimiter, async (req, r
   }
 });
 
-// ---- repositories ------------------------------------------------------------------------------------------------
 
 router.get('/github/repos', authMiddleware, apiRateLimiter, async (req, res) => {
   try {
@@ -172,15 +154,12 @@ router.get('/github/repos', authMiddleware, apiRateLimiter, async (req, res) => 
       apps: appsOf.get(r.full_name.toLowerCase()) || [], // the apps built from it that you can reach
     })));
   } catch (err) {
-    // 401 would sign the person out; a revoked GitHub token is a 409 with a clear message.
     if (err instanceof githubService.GithubError && err.code === 'AUTH') return res.status(409).json({ message: 'GitHub rejected the saved sign-in. Disconnect and connect GitHub again.' });
     res.status(500).json({ message: `Failed to list repos: ${err.message}` });
   }
 });
 
-// ---- webhooks -----------------------------------------------------------------------------------------------------
 
-/** Register the push webhook for a repository. Never throws: the result says what happened and why. */
 async function ensureWebhook(token, fullName) {
   const url = domainService.webhookUrl();
   if (!url) return { registered: false, reason: 'no_public_url', message: 'GitHub cannot reach this server yet, so pushes will not deploy by themselves. Connect a domain (Admin, Domain) or set PUBLIC_URL.' };
@@ -204,7 +183,6 @@ router.post('/apps/:repoName/webhook', authMiddleware, apiRateLimiter, async (re
   res.status(result.registered ? 200 : 409).json(result);
 });
 
-// ---- import ------------------------------------------------------------------------------------------------------
 
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -264,10 +242,9 @@ router.post('/apps/import', authMiddleware, apiRateLimiter, async (req, res) => 
     const token = githubService.getUserToken(req.user.id);
     let defaultBranch = branch || 'main';
     if (!branch && token) {
-      try { const r = await githubService.getRepo(token, fullName); if (r && r.default_branch) defaultBranch = r.default_branch; } catch { /* keep main */ }
+      try { const r = await githubService.getRepo(token, fullName); if (r && r.default_branch) defaultBranch = r.default_branch; } catch {}
     }
 
-    // The app, its repository as the upstream source, and its variables.
     const db = getDb();
     const ownerId = req.user.id === 0 ? null : req.user.id;
     // Checked again right before creating: somebody else may have taken the name while we asked Docker and GitHub
@@ -280,15 +257,13 @@ router.post('/apps/import', authMiddleware, apiRateLimiter, async (req, res) => 
     if (port !== undefined) overrides.container_port = port;
     if (health_path !== undefined) overrides.health_path = health_path;
     if (Object.keys(overrides).length) appConfigService.updateAppConfig(repo_name, overrides);
-    try { teamService.registerSource({ repoName: repo_name, fullName, kind: 'upstream' }); } catch { /* checked above */ }
-    // A repository whose main branch is called something else (trunk, develop, ...) must still deploy as production.
+    try { teamService.registerSource({ repoName: repo_name, fullName, kind: 'upstream' }); } catch {}
     if (!['main', 'master'].includes(defaultBranch)) teamService.setProtection(repo_name, { production_branch: defaultBranch });
     if (teamService.getMode() === 'team') teamService.setProtection(repo_name, { require_approval: true });
     if (project_id) {
       const proj = db.prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(project_id, req.user.id);
       if (proj) db.prepare('UPDATE app_configs SET project_id = ? WHERE repo_name = ?').run(project_id, repo_name);
     }
-    // In a team an owner's variables are production-only by default and a developer's are preview-only (as in /env).
     const scope = teamService.getMode() === 'team' ? (req.user.role === 'owner' || req.user.id === 0 ? 'production' : 'preview') : 'all';
     const insert = db.prepare('INSERT INTO app_env_vars (repo_name, key, value_encrypted, scope) VALUES (?, ?, ?, ?) ON CONFLICT(repo_name, key) DO UPDATE SET value_encrypted = excluded.value_encrypted, scope = excluded.scope');
     for (const [k, v] of vars) insert.run(repo_name, k, encrypt(v), scope);
@@ -303,7 +278,6 @@ router.post('/apps/import', authMiddleware, apiRateLimiter, async (req, res) => 
     try {
       const decision = teamService.deployDecision({ user: req.user, repoName: repo_name, branch: defaultBranch });
       if (decision.action === 'request') {
-        // A developer's new app in a team: the first production deploy waits for an owner.
         deployment = approvalService.requestProduction({ repoName: repo_name, branch: defaultBranch, commitHash: 'initial-import', requestedBy: req.user.username || 'api', repoUrl: repo_url });
         pendingApproval = true;
       } else if (decision.action === 'deploy') {

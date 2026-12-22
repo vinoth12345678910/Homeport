@@ -1,5 +1,3 @@
-// Public status page for one app: /status/<app>. Only works when the owner turned it on in the app's alert
-// settings; otherwise the API answers 404 and this page says so. Shows no logs, variables or commits.
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Head from 'next/head'
@@ -32,7 +30,6 @@ export default function PublicStatusPage() {
     <>
       <Head>
         <title>{repo ? `${repo} status` : 'Status'} — Sentinel</title>
-        {/* This page does not use Layout, which is what normally loads the dashboard styles */}
         <link rel="stylesheet" href={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/styles/globals.css`} />
       </Head>
       <main style={{ maxWidth: 640, margin: '0 auto', padding: 'var(--space-4, 24px)' }}>

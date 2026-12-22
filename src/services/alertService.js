@@ -1,15 +1,3 @@
-// OWNER: Anand | docs/PLAN.md — Alerts
-//
-// Slack / Discord alerts for crashes, rolled-back or failed deployments and quarantines.
-// Settings are per app, stored in repos/<app>/alerts.json (mode 0600, because webhook URLs are secrets):
-//   { slack_url, discord_url, enabled_events: ['crash','rolled_back','deploy_failed','quarantine'], status_page_public }
-//
-// Design rules:
-//  - Sending NEVER throws and never blocks a deploy or a rollback; every send resolves to { sent, failed }.
-//  - Webhook URLs must be https and point at the real Slack / Discord hosts (no SSRF to internal addresses).
-//  - Text that came from an app (crash reason, log lines) goes through logRedaction first.
-//  - Legacy: with no per-app channel configured, ALERT_WEBHOOK_URL still receives the old raw JSON for
-//    failed deployments, so existing setups keep working.
 
 const fs = require('fs');
 const path = require('path');
@@ -27,7 +15,7 @@ class AlertError extends Error {
   constructor(code, message) {
     super(message);
     this.name = 'AlertError';
-    this.code = code; // INVALID | NO_CHANNEL
+    this.code = code;
   }
 }
 
@@ -41,7 +29,7 @@ function defaults() {
 }
 
 function readRaw(repoName) {
-  const file = settingsPath(repoName); // throws AlertError for a bad name
+  const file = settingsPath(repoName);
   try {
     return { ...defaults(), ...JSON.parse(fs.readFileSync(file, 'utf8')) };
   } catch {
@@ -49,7 +37,6 @@ function readRaw(repoName) {
   }
 }
 
-/** Hide the secret part of a webhook URL: "https://hooks.slack.com/…ab12". */
 function maskUrl(url) {
   if (!url) return '';
   try {
@@ -60,7 +47,6 @@ function maskUrl(url) {
   }
 }
 
-/** Per-app settings. With { reveal: true } returns the real URLs (internal use only); the API masks them. */
 function getAlertSettings(repoName, { reveal = false } = {}) {
   const s = readRaw(repoName);
   if (reveal) return s;
@@ -85,11 +71,6 @@ function validateChannelUrl(value, hosts, label) {
   return value;
 }
 
-/**
- * Save settings. Only the fields present are changed.
- * A URL that still contains the mask character (the UI sends back what it was shown) keeps the stored value;
- * an empty string removes the channel.
- */
 function saveAlertSettings(repoName, input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new AlertError('INVALID', 'Body must be an object');
   const file = settingsPath(repoName);
@@ -100,7 +81,7 @@ function saveAlertSettings(repoName, input) {
     if (typeof input[key] !== 'string') throw new AlertError('INVALID', `${key} must be a string`);
     const v = input[key].trim();
     if (v === '') next[key] = '';
-    else if (v.includes(MASK)) continue; // unchanged masked value
+    else if (v.includes(MASK)) continue;
     else next[key] = validateChannelUrl(v, hosts, label);
   }
   if (input.enabled_events !== undefined) {
@@ -119,7 +100,6 @@ function saveAlertSettings(repoName, input) {
   return getAlertSettings(repoName);
 }
 
-// ---- sending -----------------------------------------------------------------------------------
 
 function baseUrl() {
   return String(process.env.BASE_URL || config.BACKEND_URL || '').replace(/\/+$/, '');
@@ -139,7 +119,7 @@ async function post(url, body) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    redirect: 'error', // a webhook that redirects is not one we trust
+    redirect: 'error',
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
@@ -184,7 +164,6 @@ function crashText(autopsy) {
   if (autopsy.rollback_status === 'success' && autopsy.rolled_back_to) {
     lines.push(`Rolled back to ${clean(autopsy.rolled_back_to, 80)}.`);
   } else if (autopsy.rollback_status === 'pending' && autopsy.rolled_back_to) {
-    // The Flight Recorder alerts right after it starts the rollback, so this is the usual case.
     lines.push(`Rolling back to ${clean(autopsy.rolled_back_to, 80)} now.`);
   } else if (autopsy.rollback_status === 'failed') {
     lines.push('Automatic rollback FAILED: check the app now.');
@@ -194,13 +173,11 @@ function crashText(autopsy) {
   const tip = Array.isArray(autopsy.suggestions) && autopsy.suggestions[0];
   if (tip && tip.title) lines.push(`Likely cause: ${clean(tip.title)}.`);
   lines.push(`Autopsy: ${baseUrl()}/dashboard/apps/${encodeURIComponent(autopsy.repo_name)}/autopsy?id=${encodeURIComponent(autopsy.id)}`);
-  // The link rolls back to the last good version, which is the one Sentinel restored (or tried to).
   const link = autopsy.rolled_back_to ? rollbackLink(autopsy.repo_name, autopsy.rolled_back_to) : null;
   if (link) lines.push(`One-click rollback (24h): ${link}`);
   return lines.join('\n');
 }
 
-/** "<app> crashed: <reason>. Rolled back to <version>." plus the autopsy link and the signed one-click rollback link. */
 async function sendCrashAlert(autopsy) {
   try {
     if (!autopsy || !validateRepoName(autopsy.repo_name)) return { sent: 0, failed: 0 };
@@ -212,7 +189,6 @@ async function sendCrashAlert(autopsy) {
   }
 }
 
-/** Failed / rolled-back deployment alert (replaces the old raw webhook). */
 async function sendDeploymentAlert(deployment) {
   try {
     if (!deployment || !validateRepoName(deployment.repo_name)) return { sent: 0, failed: 0 };
@@ -229,7 +205,6 @@ async function sendDeploymentAlert(deployment) {
   }
 }
 
-// Old behaviour: raw JSON to ALERT_WEBHOOK_URL, only when the app has no Slack/Discord channel at all.
 async function legacyWebhook(settings, deployment) {
   const url = process.env.ALERT_WEBHOOK_URL;
   if (!url || settings.slack_url || settings.discord_url) return { sent: 0, failed: 0 };
@@ -249,7 +224,6 @@ async function legacyWebhook(settings, deployment) {
   }
 }
 
-/** Called by quarantineService (hook only: it checks that this function exists). */
 async function sendQuarantineAlert({ repoName, reason }) {
   try {
     if (!validateRepoName(repoName)) return { sent: 0, failed: 0 };
@@ -261,7 +235,6 @@ async function sendQuarantineAlert({ repoName, reason }) {
   }
 }
 
-/** Send a test message to the configured channels (ignores event toggles). */
 async function sendTestAlert(repoName) {
   const channels = channelsFor(readRaw(repoName), null);
   if (!channels.length) throw new AlertError('NO_CHANNEL', 'Save a Slack or Discord webhook URL first');

@@ -1,5 +1,3 @@
-// Activity (owner only): who did what, to which app, from which IP, allowed or denied.
-// Data: GET /trail (filters), GET /trail/export (CSV / JSON), GET /audit-log/verify (log integrity).
 import { useState, useEffect, useCallback, Fragment } from 'react'
 import { Download, Search, ShieldCheck, ShieldAlert, ShieldOff, ChevronRight, SlidersHorizontal, Check, X, CircleAlert } from 'lucide-react'
 import AdminLayout from '@/components/shell/AppShell'
@@ -30,7 +28,6 @@ const client = (ua = '') => {
 const EMPTY = { user: '', app: '', result: '', action: '', ip: '', from: '', to: '' }
 const ALL = '__all'
 
-// Whether the log's hash chain is intact (the tamper check). Off unless AUDIT_CHAIN=1 on the server.
 function Integrity() {
   const [res, setRes] = useState(null)
   useEffect(() => { api.verifyAuditLog().then(setRes).catch(() => setRes(null)) }, [])

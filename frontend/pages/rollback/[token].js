@@ -1,6 +1,3 @@
-// One-click rollback page, opened from an alert. PUBLIC (the signed link is the credential).
-// It only DESCRIBES the rollback when the page loads (GET): chat apps fetch links to build previews, so a load
-// must never roll anything back. The rollback happens only when the button is pressed (POST).
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Head from 'next/head'
@@ -11,7 +8,7 @@ export default function RollbackLinkPage() {
   const router = useRouter()
   const token = router.isReady ? router.query.token : null
   const [info, setInfo] = useState(null)
-  const [state, setState] = useState('loading') // loading | ready | invalid | working | done | error
+  const [state, setState] = useState('loading')
   const [message, setMessage] = useState('')
 
   useEffect(() => {
@@ -34,7 +31,6 @@ export default function RollbackLinkPage() {
       <Head>
         <title>Roll back — Sentinel</title>
         <meta name="robots" content="noindex" />
-        {/* This page does not use Layout, which is what normally loads the dashboard styles */}
         <link rel="stylesheet" href={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/styles/globals.css`} />
       </Head>
       <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 'var(--space-4, 24px)' }}>

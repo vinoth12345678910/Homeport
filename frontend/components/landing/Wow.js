@@ -2,11 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence, useScroll, useTransform, useSpring, useReducedMotion } from 'framer-motion'
 import { ease } from './kit'
 
-/* ------------------------------------------------------------------------------------------------
- * Boot intro: a full-screen "pre-flight" sequence on the first visit of the session. Checks tick
- * green, a counter races to 100, then the screen splits open like hangar doors onto the hero.
- * Click anywhere (or press any key) to skip.
- * ---------------------------------------------------------------------------------------------- */
 const BOOT = [
   'scanning commit for leaked keys',
   'checking container runs as non-root',
@@ -62,7 +57,6 @@ export function BootIntro() {
 
   return (
     <div className="fixed inset-0 z-[100] pointer-events-auto" aria-hidden="true">
-      {/* hangar doors */}
       <motion.div
         className="absolute inset-x-0 top-0 h-1/2 bg-ink border-b-2 border-signal"
         animate={{ y: open ? '-101%' : 0 }}
@@ -80,7 +74,6 @@ export function BootIntro() {
             exit={{ opacity: 0, scale: 1.15, filter: 'blur(8px)' }}
             transition={{ duration: 0.35 }}
           >
-            {/* radar rings */}
             <div className="absolute w-[70vmin] h-[70vmin] rounded-full border border-paper/10" />
             <div className="absolute w-[48vmin] h-[48vmin] rounded-full border border-paper/10" />
             <div className="absolute w-[26vmin] h-[26vmin] rounded-full border border-paper/15" />
@@ -112,9 +105,6 @@ export function BootIntro() {
   )
 }
 
-/* ------------------------------------------------------------------------------------------------
- * Click shockwave: every click on the page sends out an orange ring and a burst of sparks.
- * ---------------------------------------------------------------------------------------------- */
 export function ClickBurst() {
   const reduce = useReducedMotion()
   const [bursts, setBursts] = useState([])
@@ -168,10 +158,6 @@ export function ClickBurst() {
   )
 }
 
-/* ------------------------------------------------------------------------------------------------
- * X-ray lens for the hero: move the mouse and a circle reveals what Sentinel sees under the page,
- * a wall of live pipeline internals in orange.
- * ---------------------------------------------------------------------------------------------- */
 const XRAY_LINES = [
   'guard.scan(commit=a41f2c) → 0 secrets · 0 cves · user=node',
   'docker build --pull -t api:v18 . ✓ 38.2s',
@@ -233,10 +219,6 @@ export function XRay({ targetRef }) {
   )
 }
 
-/* ------------------------------------------------------------------------------------------------
- * Wordmark assembly: giant SENTINEL letters start scattered and spinning, and fly into place as
- * you scroll through the section.
- * ---------------------------------------------------------------------------------------------- */
 const WORD = 'SENTINEL'
 const SCATTER = [
   [-320, -260, -70], [180, -340, 120], [-120, 300, 200], [260, 220, -160],

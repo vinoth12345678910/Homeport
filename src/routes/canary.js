@@ -1,12 +1,3 @@
-// Canary deployment API (docs/ROADMAP_ROUND2.md). Who may call what is decided in services/policy.js.
-//
-//   GET  /apps/:repoName/strategy          the deploy strategy (standard or canary) and its settings
-//   PUT  /apps/:repoName/strategy          change it (app.manage)
-//   GET  /apps/:repoName/canary            the running or last rollout, its history, and whether canary can run here
-//   POST /apps/:repoName/canary/promote    promote the new version now (app.deploy)
-//   POST /apps/:repoName/canary/abort      abort and keep the stable version (app.deploy)
-//   POST /apps/:repoName/canary/begin      called by scripts/deploy.sh with the pipeline API key only
-//   POST /apps/:repoName/bluegreen/switch  { to: 'blue' | 'green' } move all traffic instantly (app.deploy)
 
 const express = require('express');
 const fs = require('fs');
@@ -27,10 +18,9 @@ function fail(res, err) {
   return res.status(500).json({ message: 'Canary operation failed' });
 }
 
-/** Can this app be split? It needs an nginx config with the Sentinel upstream block (written by nginx-config.sh). */
 function readiness(repoName) {
   let confPath = '';
-  try { confPath = fs.readFileSync(path.join(config.REPOS_BASE_PATH, repoName, 'nginx_conf.txt'), 'utf8').trim(); } catch { /* none */ }
+  try { confPath = fs.readFileSync(path.join(config.REPOS_BASE_PATH, repoName, 'nginx_conf.txt'), 'utf8').trim(); } catch {}
   if (!confPath) return { ok: false, reason: 'This app has no domain yet. Canary splits traffic through nginx, so deploy it once with a domain first.' };
   if (!trafficService.inspectConfig(confPath)) return { ok: false, reason: 'The nginx configuration is from an older version of Sentinel. Deploy once more and it will be regenerated.' };
   return { ok: true, reason: null };
@@ -61,7 +51,6 @@ router.post('/apps/:repoName/canary/abort', authMiddleware, apiRateLimiter, asyn
   try { res.json(await canaryService.abort(req.params.repoName, reason, req.user)); } catch (err) { fail(res, err); }
 });
 
-// The pipeline (scripts/deploy.sh) announces a canary that is already running and healthy.
 router.post('/apps/:repoName/canary/begin', authMiddleware, apiRateLimiter, async (req, res) => {
   if (req.user.id !== 0) return res.status(403).json({ message: 'Only the pipeline API key can start a canary' });
   try { res.status(201).json(await canaryService.begin(req.params.repoName, req.body, null)); } catch (err) { fail(res, err); }

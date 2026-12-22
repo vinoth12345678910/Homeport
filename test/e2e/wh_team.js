@@ -1,5 +1,3 @@
-// Signed GitHub-style push webhook to Sentinel for the Team test repo.
-// usage: WHS=<webhook secret> node wh_team.js <ref> <after> [flags: deleted,nosig,badsig,badurl,stranger,badhash]
 const crypto = require('crypto'); const http = require('http');
 const [ref, after, flags = ''] = process.argv.slice(2); const f = new Set(flags.split(',').filter(Boolean));
 const repo = { name: 'Team', full_name: f.has('stranger') ? 'someone-else/Team' : 'vinoth12345678910/Team', clone_url: f.has('badurl') ? 'https://evil.example/Team.git' : 'https://github.com/vinoth12345678910/Team.git' };

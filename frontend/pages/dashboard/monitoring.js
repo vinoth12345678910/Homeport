@@ -1,7 +1,3 @@
-// Monitoring: are my apps up, and is the server they run on healthy?
-// Data: GET /overview (apps and incidents, filtered by access), GET /monitoring/health (CPU, memory, disk, load,
-// containers, deploy counts) and GET /health (uptime, version). Refreshes every 10 seconds; the CPU and memory
-// history is kept in the page since it was opened.
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -21,10 +17,9 @@ import { useGuard } from '@/lib/AuthContext'
 import { formatDate, timeAgo } from '@/lib/utils'
 
 const EVERY = 10000
-const HISTORY = 60 // readings kept for the history charts (10 minutes at one every 10 s)
+const HISTORY = 60
 const UP = ['up', 'running', 'healthy']
 
-// Status of a usage percentage: word, text colour, ring colour, bar class. Always shown with the word.
 const level = (p) => (p >= 90 ? ['critical', 'text-destructive', '#FF6A4D', '[&>[data-slot=progress-indicator]]:bg-destructive', CircleX]
   : p >= 75 ? ['high', 'text-warning', '#E0A030', '[&>[data-slot=progress-indicator]]:bg-warning', TriangleAlert]
     : ['normal', 'text-success', '#3DBE7A', '[&>[data-slot=progress-indicator]]:bg-success', CircleCheck])
@@ -36,7 +31,6 @@ const duration = (s) => {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
 }
 
-// A round gauge for the dark banner: the ring fills with the percentage, the word under it says how bad it is.
 function Gauge({ icon: Icon, label, percent, sub }) {
   const [word, , ring] = level(percent)
   const r = 34; const c = 2 * Math.PI * r
@@ -60,7 +54,6 @@ function Gauge({ icon: Icon, label, percent, sub }) {
   )
 }
 
-// One series over time with a hover readout. With a single reading it draws a flat line until the next one arrives.
 function HistoryChart({ label, icon: Icon, points, unit = '%' }) {
   const [hover, setHover] = useState(null)
   const W = 400; const H = 110
@@ -142,7 +135,7 @@ export default function MonitoringPage() {
     if (authLoading || !user) return undefined
     load()
     const id = setInterval(load, EVERY)
-    const t = setInterval(() => tick(n => n + 1), 1000) // keeps "updated Xs ago" honest
+    const t = setInterval(() => tick(n => n + 1), 1000)
     return () => { clearInterval(id); clearInterval(t) }
   }, [user, authLoading, load])
 
@@ -159,7 +152,6 @@ export default function MonitoringPage() {
   const ago = Math.max(0, Math.round((Date.now() - updated) / 1000))
   const disk = server?.disk?.use_percent || 0
 
-  // The banner's headline: the most urgent thing first.
   const hot = sys ? [['Memory', sys.memory.usage_percent], ['CPU', sys.cpu.usage_percent], ['Disk', disk]].filter(([, v]) => v >= 90) : []
   const down = attention.filter(a => a.status === 'down' || String(a.status).startsWith('fail'))
   const [headline, tone, Icon] = down.length ? [`${down.length} app${down.length > 1 ? 's are' : ' is'} down`, 'text-[#FF6A4D]', CircleX]
@@ -169,7 +161,6 @@ export default function MonitoringPage() {
 
   return (
     <AppShell title="Monitoring">
-      {/* Live banner: headline, the counts that matter, and the server gauges. */}
       <section className="relative mb-6 overflow-hidden rounded-2xl bg-[#121210] p-6 text-white shadow-lg md:p-8">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07]"
           style={{ backgroundImage: 'linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px)', backgroundSize: '28px 28px' }} />

@@ -1,6 +1,3 @@
-// Run: node test/unit/auditChain.test.js
-// Add-on 3 (tamper-evident audit log): chaining on insert, migration of old rows, and detection of edits,
-// deletions and injected rows. Real SQLite in a temp folder; never touches the real database.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -20,7 +17,6 @@ const { getDb } = require('../../src/db');
 const auditLogService = require('../../src/services/auditLogService');
 const auditChain = require('../../src/services/auditChain');
 const app = require('../../src/app');
-// A developer's local .env may switch the chain on (config loads it above): these tests control it themselves.
 delete process.env.AUDIT_CHAIN;
 
 const KEY = process.env.SENTINEL_API_KEY;
@@ -68,7 +64,7 @@ t('editing a row is detected, and the report names that row', () => {
   assert.strictEqual(v.intact, false);
   assert.strictEqual(v.first_broken_id, target.id);
   assert.ok(/altered/.test(v.reason));
-  db.prepare("UPDATE audit_log SET username = 'alice' WHERE id = ?").run(target.id); // restore
+  db.prepare("UPDATE audit_log SET username = 'alice' WHERE id = ?").run(target.id);
   assert.strictEqual(auditChain.verifyChain().intact, true);
 });
 

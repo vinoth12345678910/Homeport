@@ -1,6 +1,3 @@
-// Run: node test/unit/keys_api.test.js
-// Key manager over real HTTP (Round 2 step 1): the real app, a temp database and keyring.
-// Rotation re-wraps every stored secret, the values stay the same, only the owner may see or rotate keys.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -21,7 +18,7 @@ const appConfigService = require('../../src/services/appConfigService');
 const authService = require('../../src/services/authService');
 const encryption = require('../../src/services/encryption');
 const app = require('../../src/app');
-delete process.env.ENCRYPTION_KEY; // a local .env may set it: this test uses its own keyring
+delete process.env.ENCRYPTION_KEY;
 encryption._reset();
 
 let base; let server;
@@ -53,7 +50,6 @@ t('secrets saved through the API use envelope format with key version 1', async 
   for (const [key, value] of [['DATABASE_URL', 'postgres://u:p@db/x'], ['API_TOKEN', 's3cr3t']]) {
     assert.strictEqual((await call('POST', '/apps/shop/env', { as: people.olivia, body: { key, value } })).status, 200);
   }
-  // one old-format secret, as written by Sentinel before the key manager
   const legacy = require('crypto');
   const key = encryption.loadKeyring().keys[0].key;
   const iv = legacy.randomBytes(16); const c = legacy.createCipheriv('aes-256-gcm', key, iv);

@@ -1,8 +1,3 @@
-// The one Cloudflare tunnel of this server: `cloudflared tunnel run`, kept alive.
-//
-// Unlike a per-app quick tunnel this one carries every app and the dashboard, so it restarts forever with a growing
-// pause (2 s, 4 s ... at most 60 s) instead of giving up. The token goes in the environment (not the command line, so
-// process listings never show it).
 
 const { spawn } = require('child_process');
 const logger = require('./loggerService');
@@ -46,7 +41,6 @@ function launch(token) {
     state = { ...state, status: 'error', pid: null, error: err.code === 'ENOENT' ? 'cloudflared is not installed on this server' : err.message };
   });
   me.on('exit', (code) => {
-    // A process that was replaced or stopped on purpose is not a crash (its exit arrives after start()/stop() ran).
     if (child !== me) return;
     child = null;
     if (stopping) return;
@@ -69,7 +63,7 @@ function start(token) {
 function stop() {
   stopping = true;
   if (timer) { clearTimeout(timer); timer = null; }
-  if (child) { try { child.kill('SIGTERM'); } catch { /* already gone */ } child = null; }
+  if (child) { try { child.kill('SIGTERM'); } catch {} child = null; }
   state = { status: 'stopped', pid: null, since: null, restarts: 0, error: null };
 }
 

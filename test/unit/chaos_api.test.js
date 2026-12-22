@@ -1,5 +1,3 @@
-// Run: node test/unit/chaos_api.test.js
-// Add-on 6 (Chaos Drill) over real HTTP: the real app, a temp data dir, a fake docker and a controllable health server.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -82,7 +80,7 @@ t('confirmed drill: 202 with a poll URL; the timeline goes down, then recovered'
   const down = await json(await call('GET', r.body.poll));
   assert.strictEqual(down.status, 200);
   assert.strictEqual(down.body.status, 'down');
-  fs.writeFileSync(UP_FILE, 'up'); // the platform recovers the app
+  fs.writeFileSync(UP_FILE, 'up');
   await chaosService.waitForDrill(drillId);
   const done = await json(await call('GET', r.body.poll));
   assert.strictEqual(done.body.status, 'recovered');

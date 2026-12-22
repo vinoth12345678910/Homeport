@@ -89,14 +89,12 @@ export default function Dashboard() {
         <SectionTitle />
 
         <div className="relative">
-          {/* Background glow */}
           <div className="absolute inset-0 bg-gradient-to-b from-cyan-500/8 via-blue-500/5 to-transparent rounded-3xl blur-[100px]" />
 
           <div className="relative p-[1px] rounded-3xl bg-gradient-to-b from-white/[0.06] to-transparent overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/10 via-transparent to-blue-500/10 rounded-3xl" />
 
             <div className="relative bg-[#060b18]/95 backdrop-blur-2xl rounded-[calc(1.5rem-1px)] overflow-hidden">
-              {/* Tabs */}
               <div className="flex items-center gap-6 px-6 py-4 border-b border-white/[0.06] overflow-x-auto">
                 {tabs.map((tab) => (
                   <button
@@ -114,12 +112,9 @@ export default function Dashboard() {
                 ))}
               </div>
 
-              {/* Dashboard body */}
               <div className="p-6 lg:p-8">
                 <div className="grid lg:grid-cols-3 gap-4 lg:gap-6">
-                  {/* Left: Timeline + Deployments */}
                   <div className="lg:col-span-2 space-y-4">
-                    {/* Deployment graph */}
                     <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] p-5">
                       <div className="flex items-center justify-between mb-4">
                         <span className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
@@ -131,7 +126,6 @@ export default function Dashboard() {
                         </div>
                       </div>
 
-                      {/* Sparkline */}
                       <svg className="w-full h-16" viewBox="0 0 400 40" preserveAspectRatio="none">
                         <defs>
                           <linearGradient id="tl-grad" x1="0" y1="0" x2="0" y2="1">
@@ -151,7 +145,6 @@ export default function Dashboard() {
                         />
                       </svg>
 
-                      {/* Timeline cards */}
                       <div className="grid grid-cols-4 gap-3 mt-4">
                         {timeline.map((evt, i) => (
                           <div key={i} className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.04]">
@@ -179,7 +172,6 @@ export default function Dashboard() {
                       </div>
                     </div>
 
-                    {/* Deployments table */}
                     <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] p-5">
                       <div className="flex items-center justify-between mb-4">
                         <span className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
@@ -215,9 +207,7 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  {/* Right: Metrics */}
                   <div className="space-y-4">
-                    {/* CPU */}
                     <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] p-5">
                       <div className="flex items-center gap-2 mb-5">
                         <Cpu className="w-3.5 h-3.5 text-cyan-400" />
@@ -242,7 +232,6 @@ export default function Dashboard() {
                       </div>
                     </div>
 
-                    {/* Memory */}
                     <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] p-5">
                       <div className="flex items-center gap-2 mb-5">
                         <HardDrive className="w-3.5 h-3.5 text-blue-400" />
@@ -267,7 +256,6 @@ export default function Dashboard() {
                       </div>
                     </div>
 
-                    {/* Network */}
                     <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] p-5">
                       <div className="flex items-center gap-2 mb-5">
                         <Activity className="w-3.5 h-3.5 text-purple-400" />
@@ -283,7 +271,6 @@ export default function Dashboard() {
                           <span className="text-[10px] text-slate-500 ml-1">GB↑</span>
                         </div>
                       </div>
-                      {/* Bar chart */}
                       <div className="flex gap-1 items-end h-8">
                         {[...Array(12)].map((_, i) => (
                           <div key={i} className="flex-1 h-full rounded-sm bg-white/[0.04] overflow-hidden flex flex-col justify-end">
@@ -293,7 +280,6 @@ export default function Dashboard() {
                       </div>
                     </div>
 
-                    {/* Git commits */}
                     <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] p-5">
                       <div className="flex items-center gap-2 mb-4">
                         <GitCommit className="w-3.5 h-3.5 text-green-400" />

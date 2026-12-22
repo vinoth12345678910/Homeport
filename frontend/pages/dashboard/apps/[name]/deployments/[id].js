@@ -1,5 +1,3 @@
-// One deployment: details and the build log (saved lines, then a live stream while it runs).
-// Data: GET /deployments/:id, GET /deployments/:id/logs, SSE /deployments/:id/logs/stream.
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
@@ -36,7 +34,6 @@ export default function DeploymentDetailPage() {
       .then(([d, l]) => { setDep(d); if (Array.isArray(l?.logs)) setLogs(l.logs) })
   }, [id])
 
-  // Live build log while the deployment runs.
   useEffect(() => {
     if (!id || !name || !api.token) return undefined
     const es = new EventSource(`${process.env.NEXT_PUBLIC_API_URL || ''}/deployments/${encodeURIComponent(id)}/logs/stream?token=${encodeURIComponent(api.token)}`)

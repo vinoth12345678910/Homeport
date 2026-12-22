@@ -1,6 +1,3 @@
-// One app. Five tabs: Overview, Deployments, Logs, Pre-flight and Settings (which has its own side menu).
-// ?tab=<id> opens a tab and ?section=<id> a settings section (alert links and the Failure Playbook use them);
-// the old one-tab-per-feature ids (env, versions, autopsies, …) still work. ?key= prefills Environment.
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
@@ -50,13 +47,11 @@ const depId = (d) => d.deployment_id || d.id
 const depState = (d) => d.state || d.status || 'pending'
 const depHref = (app, d) => `/dashboard/apps/${encodeURIComponent(app)}/deployments/${encodeURIComponent(depId(d))}`
 
-// Old tab ids from before the tabs were merged, and where they live now.
 const LEGACY = {
   versions: ['deployments'], strategy: ['settings', 'rollout'], public: ['settings', 'public'], autopsies: ['logs'],
   alerts: ['settings', 'alerts'], env: ['settings', 'env'], access: ['settings', 'access'], security: ['settings', 'danger'],
 }
 
-// Answers "are you sure?" for one action. confirm: { title, body, label, run } or null.
 function Confirm({ confirm, onClose }) {
   return (
     <AlertDialog open={!!confirm} onOpenChange={o => { if (!o) onClose() }}>
@@ -152,7 +147,6 @@ function DeploymentsTable({ app, appConfig, deployments, limit, canDeploy, onRol
 
 function Incidents({ repoName, list, canCheck, onReload }) {
   const [checking, setChecking] = useState(false)
-  // Asks the server to inspect the container right now instead of waiting for the crash monitor.
   const check = async () => {
     setChecking(true)
     try {
@@ -206,7 +200,6 @@ const SCOPE_LABEL = { production: 'production only', preview: 'previews and fork
 
 function EnvSection({ repoName, canWrite, initialKey, onConfirm }) {
   const { can, mode } = useAuth()
-  // In a team a developer can only set preview variables; owners choose where a variable is used.
   const canProd = can('app.deploy.production', repoName)
   const scopeChoices = mode === 'team' && !canProd ? ['preview'] : ['production', 'preview', 'all']
   const [scope, setScope] = useState('')
@@ -291,7 +284,7 @@ function Detail({ label, children }) {
 
 export default function AppDetailPage() {
   useGuard()
-  const { can, access, refreshAccess } = useAuth() // what this person's role allows (the server enforces it as well)
+  const { can, access, refreshAccess } = useAuth()
   const router = useRouter()
   const name = typeof router.query.name === 'string' ? router.query.name : ''
   const [app, setApp] = useState(undefined)
@@ -300,7 +293,6 @@ export default function AppDetailPage() {
   const [crashes, setCrashes] = useState(null)
   const [confirm, setConfirm] = useState(null)
 
-  // The open tab and settings section live in the URL, so links and the back button work.
   const rawTab = typeof router.query.tab === 'string' ? router.query.tab : 'overview'
   const [tab, legacySection] = LEGACY[rawTab] || [rawTab]
   const section = (typeof router.query.section === 'string' && router.query.section) || legacySection || ''
@@ -310,7 +302,6 @@ export default function AppDetailPage() {
     router.replace({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false })
   }
 
-  // Deployments, with whether each one's image still exists (from the versions list) so rollback can say so up front.
   const loadDeployments = useCallback(() => Promise.all([
     api.listAppDeployments(name).catch(() => null),
     api.getVersions(name).catch(() => []),
@@ -330,8 +321,6 @@ export default function AppDetailPage() {
     loadDeployments()
   }, [name, loadDeployments, loadCrashes])
 
-  // The permissions list is loaded at sign-in. If this app loaded but is not in it (it was just created, or someone
-  // just gave access), reload the list once instead of showing a read-only page until the next refresh.
   const reloadedAccessFor = useRef('')
   useEffect(() => {
     if (!app || !access || !name) return
@@ -379,7 +368,6 @@ export default function AppDetailPage() {
   const deploy = async () => {
     try {
       const r = await api.triggerDeploy(name, { branch: app.branch || 'main' })
-      // A developer asking for production only creates a request: an owner approves it.
       if (r && r.state === 'AWAITING_APPROVAL') toast.success('Request sent', { description: 'An owner has to approve this production deploy.' })
       else toast.success('Deployment started')
       loadDeployments()
@@ -408,7 +396,6 @@ export default function AppDetailPage() {
     } catch (e) { toast.error(e.message) }
   }
 
-  // Settings sections follow what this person's role allows on this app (the server enforces it too).
   const sections = [
     can('app.env.read', name) && ['env', 'Environment', 'Secrets and config'],
     ['rollout', 'Deploy strategy', 'Standard, canary or blue-green'],

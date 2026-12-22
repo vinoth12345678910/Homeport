@@ -14,8 +14,6 @@ BRANCH="${9:-main}"
 
 HEALTH_URL="http://${HEALTH_HOST:-localhost}:$HOST_PORT$HEALTH_PATH"
 
-# Where this deploy's code lives under repos/<app>/ ("source", or "source-<slug>" for a fork). It becomes a folder
-# name, so only that shape is accepted.
 SOURCE_SUBDIR="${SOURCE_SUBDIR:-source}"
 case "$SOURCE_SUBDIR" in
     source|source-[a-z0-9]*) ;;
@@ -27,7 +25,6 @@ export SOURCE_SUBDIR
 IS_PREVIEW=false
 PREVIEW_SLUG=""
 if [ -n "${PRODUCTION_BRANCH:-}" ]; then
-    # The app names its own production branch.
     [ "$BRANCH" = "$PRODUCTION_BRANCH" ] || IS_PREVIEW=true
 else
     case "$BRANCH" in
@@ -38,7 +35,6 @@ fi
 # The server knows which it is and says so; the rule above is for a pipeline started by hand.
 case "${DEPLOY_KIND:-}" in preview) IS_PREVIEW=true ;; production) IS_PREVIEW=false ;; esac
 if [ "$IS_PREVIEW" = true ]; then
-    # Same rules as slugify() in src/services/previewNaming.js (a test keeps them identical).
     PREVIEW_SLUG=$(printf '%s' "$BRANCH" | sed 's/[^a-zA-Z0-9-]/-/g' | sed 's/--*/-/g' | sed 's/^-//;s/-$//' | tr '[:upper:]' '[:lower:]' | cut -c1-40 | sed 's/-$//')
     [ -n "$PREVIEW_SLUG" ] || PREVIEW_SLUG="branch"
     export PREVIEW_SLUG
@@ -62,19 +58,17 @@ fi
 log_info "Pipeline started for $REPO_NAME (deployment: $DEPLOYMENT_ID)"
 update_state "STARTED"
 
-# A quarantined app is frozen on purpose; a deploy would replace the evidence. Release it first.
 if [ -f "$REPOS_DIR/$REPO_NAME/quarantined.txt" ]; then
     log_error "App is quarantined — release it before deploying"
     update_state "FAILED" "App is quarantined; release it before deploying"
     exit 1
 fi
 
-STEP_TIMEOUT=600  # 10 minutes per step
+STEP_TIMEOUT=600
 run_step() {
   local label="$1"
   shift
   log_info "Step: $label"
-  # GNU timeout is missing on macOS (coreutils installs it as gtimeout); without either, run with no time limit.
   local TIMEOUT_BIN=""
   if command -v timeout >/dev/null 2>&1; then TIMEOUT_BIN=timeout
   elif command -v gtimeout >/dev/null 2>&1; then TIMEOUT_BIN=gtimeout; fi
@@ -163,8 +157,6 @@ fi
 
 if [ "$IS_SENTINEL" = true ]; then
     log_info "Stage 2: Deploying Sentinel via PM2"
-    # NOTE: under `set -e` a bare failing run_step would exit before $? is read,
-    # so capture the exit code with `|| VAR=$?`.
     DEPLOY_EXIT=0
     run_step "Deploy-Sentinel" ./deploy-sentinel.sh "$REPO_NAME" "$DEPLOYMENT_ID" "$HOST_PORT" "$HEALTH_PATH" || DEPLOY_EXIT=$?
     if [ "$DEPLOY_EXIT" -ne 0 ]; then
@@ -183,18 +175,14 @@ else
     DEPLOY_EXIT=0
     run_step "Deploy" ./deploy.sh "$REPO_NAME" "$DEPLOYMENT_ID" "$HOST_PORT" "$CONTAINER_PORT" "$HEALTH_PATH" "$ENV_FILE" || DEPLOY_EXIT=$?
     if [ "$DEPLOY_EXIT" -eq 20 ]; then
-        # Safe Rollout rejected the new version before switching; the old version is still live.
         log_error "Safe Rollout rejected the new version — the previous version is still running (no rollback needed)"
         exit 1
     fi
     if [ "$DEPLOY_EXIT" -eq 21 ]; then
-        # Canary: the new version runs next to the stable one and Sentinel promotes or aborts it. The stable
-        # version, its nginx config and its domain are unchanged, so the remaining stages must not run.
         log_info "Canary rollout started — Sentinel takes it from here (see the app's Deploy strategy tab)"
         exit 0
     fi
     if [ "$DEPLOY_EXIT" -ne 0 ] && [ "$IS_PREVIEW" = true ]; then
-        # A failed preview is removed; there is nothing to roll back and production must stay untouched.
         log_error "Preview deploy failed — removing the preview container (production is untouched)"
         remove_helper "${REPO_NAME}-pv-${PREVIEW_SLUG}" || true
         update_state "FAILED_AT_DEPLOY"
@@ -232,7 +220,6 @@ fi
 
 log_info "Stage 5: Configuring Nginx reverse proxy"
 
-# Fetch custom domains from backend for this app
 CUSTOM_DOMAINS=""
 if [ "$IS_PREVIEW" = false ]; then
     APP_DATA=$(curl -s -H "x-api-key: $SENTINEL_API_KEY" "$BACKEND_URL/apps/$REPO_NAME" 2>/dev/null || echo "{}")
@@ -241,7 +228,6 @@ import sys,json
 try:
     d=json.load(sys.stdin)
     cds=d.get('custom_domains',{})
-    # only domains whose owner has been proven (TXT record) are routed
     print(','.join(k for k,v in cds.items() if isinstance(v,dict) and v.get('verified')))
 except: print('')
 " 2>/dev/null || echo "")
@@ -251,10 +237,6 @@ except: print('')
     fi
 fi
 
-# How this app gets its address (set by Sentinel: services/domainService.js routingMode):
-#   tunnel  Cloudflare tunnel: Sentinel pushes the routes itself; no nginx, no certificate (Cloudflare serves HTTPS)
-#   nginx   nginx on this server (+ certbot)
-#   none    no base domain set: the app stays on its port (Admin, Domain sets one up)
 BASE_DOMAIN="${BASE_DOMAIN:-}"
 ROUTING_MODE="${ROUTING_MODE:-nginx}"
 [ -n "$BASE_DOMAIN" ] || ROUTING_MODE="none"
@@ -286,7 +268,6 @@ elif [ "$IS_PREVIEW" = true ]; then
     log_info "Preview domain: $PREVIEW_DOMAIN"
     if [ "$ROUTING_MODE" = "tunnel" ]; then
         NGINX_DOMAIN="$PREVIEW_DOMAIN"
-        # In the Docker install the tunnel points at nginx inside the container (INTERNAL_NGINX=1), so it needs a server block
         [ "${INTERNAL_NGINX:-0}" = "1" ] && { run_step "Nginx-Config" ./nginx-config.sh "$REPO_NAME" "$HOST_PORT" "$PREVIEW_DOMAIN" >/dev/null || log_warn "Could not configure nginx for the preview"; }
     else NGINX_DOMAIN=$(run_step "Nginx-Config" ./nginx-config.sh "$REPO_NAME" "$HOST_PORT" "$PREVIEW_DOMAIN" || echo ""); fi
 else
@@ -299,16 +280,14 @@ else
 fi
 
 SSL_ENABLED=0
-[ "$ROUTING_MODE" = "tunnel" ] && [ -n "$NGINX_DOMAIN" ] && SSL_ENABLED=1   # HTTPS is terminated by Cloudflare
+[ "$ROUTING_MODE" = "tunnel" ] && [ -n "$NGINX_DOMAIN" ] && SSL_ENABLED=1
 if [ -n "$NGINX_DOMAIN" ]; then
     log_info "Address: $NGINX_DOMAIN (routing: $ROUTING_MODE)"
 
     if [ "$IS_PREVIEW" = false ] && [ "$ROUTING_MODE" != "tunnel" ]; then
-        # Stage 6: Provision SSL certificate (non-blocking — HTTP fallback)
         log_info "Stage 6: Provisioning SSL certificate for $NGINX_DOMAIN"
         update_state "SSL_PROVISIONING"
 
-        # Collect custom domains for multi-domain cert
         SSL_DOMAINS=("$NGINX_DOMAIN")
         if [ -n "${CUSTOM_DOMAINS:-}" ]; then
             IFS=',' read -ra CDS <<< "$CUSTOM_DOMAINS"
@@ -320,7 +299,6 @@ if [ -n "$NGINX_DOMAIN" ]; then
             done
         fi
 
-        # Retry up to 3 times with 30s delay for DNS propagation
         for attempt in 1 2 3; do
             if ./provision-ssl.sh "${SSL_DOMAINS[@]}" 2>&1; then
                 SSL_ENABLED=1
@@ -341,7 +319,6 @@ if [ -n "$NGINX_DOMAIN" ]; then
         fi
     fi
 
-    # Register domain with backend
     if [ "$IS_PREVIEW" = true ]; then
         PREVIEW_DATA=$(export BRANCH HOST_PORT NGINX_DOMAIN DEPLOYMENT_ID; python3 -c "
 import os,json,sys
@@ -382,7 +359,6 @@ sys.stdout.write(json.dumps({
 elif [ "$ROUTING_MODE" = "none" ]; then
     log_info "Deployment healthy; no domain configured"
     if [ "$IS_PREVIEW" = true ]; then
-        # no address to give it, but its PORT must still be recorded so the preview can be found (and cleaned up later)
         PREVIEW_DATA=$(export BRANCH HOST_PORT DEPLOYMENT_ID; python3 -c "
 import os,json,sys
 sys.stdout.write(json.dumps({'preview_branch': os.environ['BRANCH'], 'host_port': int(os.environ['HOST_PORT']), 'domain': '', 'deployment_id': os.environ['DEPLOYMENT_ID']}))
@@ -397,8 +373,6 @@ else
 fi
 
 if [ "$IS_SENTINEL" = false ]; then
-    # Only Sentinel's own leftovers: images built by build.sh carry the sentinel.managed label. A global
-    # `docker system prune` would also delete other projects' stopped containers, networks and images on this host.
     docker image prune -f --filter "label=sentinel.managed=true" --filter "until=24h" >/dev/null 2>&1 || true
 fi
 

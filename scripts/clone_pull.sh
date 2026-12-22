@@ -10,14 +10,12 @@ BRANCH="${5:-main}"
 
 validate_args "REPO_NAME" "$REPO_NAME" "REPO_URL" "$REPO_URL" "COMMIT_HASH" "$COMMIT_HASH" "DEPLOYMENT_ID" "$DEPLOYMENT_ID"
 
-# Validate repo_url is from github.com
 if ! echo "$REPO_URL" | grep -qE '^https://github\.com/'; then
     log_error "Invalid repository URL: only GitHub.com URLs are allowed"
     update_state "FAILED_AT_CLONE" "Invalid repository URL"
     exit 1
 fi
 
-# Validate commit hash is 40-char hex (or 'initial-import' for first deploy)
 if echo "$COMMIT_HASH" | grep -qE '^[a-f0-9]{40}$'; then
     HAS_VALID_HASH=true
 else
@@ -35,11 +33,8 @@ fi
 
 log_info "Starting clone/pull for $REPO_NAME"
 
-# Turn git's error into something a person can act on, report it as the deployment's failure reason, and stop.
-# (The GitHub token, when there is one, reaches git through the environment, so it can never appear in this output.)
 clone_fail() {
     local raw="$1" reason detail
-    # The line that says what went wrong: the first "fatal:"/"error:" line, else the last non-empty one.
     detail="$(printf '%s\n' "$raw" | grep -m1 -E '^(fatal|error):' || printf '%s\n' "$raw" | grep -v '^$' | tail -1)"
     case "$raw" in
         *"could not read Username"*|*"Authentication failed"*|*"Repository not found"*|*"terminal prompts disabled"*|*"returned error: 403"*|*"returned error: 401"*|*"Could not read from remote repository"*)
@@ -57,9 +52,6 @@ clone_fail() {
 }
 
 
-# A git command that may carry the user's GitHub token (through GIT_CONFIG_*). GitHub rejects an expired or revoked token
-# even for a PUBLIC repository, so when the token is refused the command is tried once more without it: public repositories
-# keep working, private ones fail with the usual "connect GitHub" message.
 git_net() {
     local out
     if out=$("$@" 2>&1); then printf '%s\n' "$out"; return 0; fi

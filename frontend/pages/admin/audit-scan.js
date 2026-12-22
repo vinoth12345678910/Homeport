@@ -1,5 +1,3 @@
-// Security audit scan (owner only): score, what to fix (with the exact fix), passed checks, and recent scores.
-// Data: POST /audit-scan, GET /audit-scan/latest, GET /audit-scan/history (newest first).
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { ScanSearch, ChevronDown, CircleX, TriangleAlert, CircleCheck, Copy, ShieldCheck, CircleMinus } from 'lucide-react'
@@ -15,7 +13,6 @@ import { formatDate, timeAgo } from '@/lib/utils'
 
 const SEV_ORDER = { high: 0, medium: 1, low: 2 }
 const SEV = { high: ['High', 'danger'], medium: ['Medium', 'warning'], low: ['Low', 'secondary'] }
-// Score bands, always shown as a word next to the colour.
 const band = (s) => (s >= 80 ? ['Good', 'text-success', 'stroke-success'] : s >= 60 ? ['Needs work', 'text-warning', 'stroke-warning'] : ['At risk', 'text-destructive', 'stroke-destructive'])
 
 function ScoreRing({ score }) {
@@ -111,7 +108,7 @@ export default function AuditScanPage() {
   const prev = hist.length > 1 ? hist[1].score : null
   const diff = prev != null ? scan.score - prev : null
   const [word, tone] = band(scan.score)
-  const recent = hist.slice(0, 5) // newest first
+  const recent = hist.slice(0, 5)
 
   return (
     <AdminLayout title="Security audit">

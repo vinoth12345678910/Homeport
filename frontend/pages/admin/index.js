@@ -1,5 +1,3 @@
-// Admin overview (owner): members, keys, activity, server logs, security audit and public tunnels at a glance.
-// Data: GET /overview/admin, GET /health.
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'

@@ -1,7 +1,3 @@
-// Run: node test/unit/rbac_policy.test.js
-// The safety net for roles: every route of the real app must have an access rule, and every rule must belong to a
-// real route. Add a route without a rule in services/policy.js and THIS TEST FAILS (and the server refuses the route
-// anyway: deny by default).
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');

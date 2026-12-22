@@ -52,27 +52,22 @@ export default function Pricing() {
         <SectionTitle />
 
         <div className="relative group p-[1px] rounded-3xl bg-gradient-to-b from-cyan-400/30 via-blue-500/20 to-transparent hover:from-cyan-400/40 hover:via-blue-500/30 transition-all duration-500">
-          {/* Outer glow on hover */}
           <div className="absolute inset-0 rounded-3xl bg-gradient-to-b from-cyan-400/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 blur-2xl" />
 
           <div className="relative p-10 md:p-12 rounded-[calc(1.5rem-1px)] bg-[#060b18]/95 backdrop-blur-xl text-center border border-white/[0.04]">
-            {/* Popular badge */}
             <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 text-[10px] font-semibold text-white uppercase tracking-wider shadow-lg">
               Open Source
             </div>
 
-            {/* Icon */}
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-cyan-400/10 to-blue-500/10 border border-cyan-400/10 flex items-center justify-center mx-auto mb-8 mt-4">
               <Shield className="w-8 h-8 text-cyan-400" />
             </div>
 
-            {/* Price */}
             <div className="mb-8">
               <span className="text-6xl font-bold text-white">$0</span>
               <span className="text-slate-500 ml-2 text-lg">/ month</span>
             </div>
 
-            {/* Feature checklist */}
             <ul className="text-left space-y-4 mb-10 max-w-xs mx-auto">
               {benefits.map((benefit, i) => (
                 <motion.li
@@ -89,7 +84,6 @@ export default function Pricing() {
               ))}
             </ul>
 
-            {/* CTA */}
             <a
               href="https://github.com"
               target="_blank"

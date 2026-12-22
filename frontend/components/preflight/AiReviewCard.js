@@ -1,5 +1,3 @@
-// AI Review (add-on 7). Renders report.ai_review as PLAIN TEXT only: the text comes from a model that read
-// untrusted repository content, so it is never inserted as HTML and nothing acts on it automatically.
 import { Sparkles } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'

@@ -1,4 +1,3 @@
-// Run: node test/unit/dependencyScanner.test.js
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -20,13 +19,11 @@ function repo(files) {
   return dir;
 }
 
-// package-lock v3 builder: deps = { 'name': ['1.0.0', dev?] }
 const lockV3 = (deps) => ({
   lockfileVersion: 3,
   packages: { '': { name: 'app' }, ...Object.fromEntries(Object.entries(deps).map(([n, [v, dev]]) => [`node_modules/${n}`, { version: v, ...(dev ? { dev: true } : {}) }])) },
 });
 
-// ---- fake OSV ----
 function fakeOsv({ vulnsByPkg = {}, details = {}, failBatch = false, failDetail = false, status = 200, rawBatch } = {}) {
   const calls = { batch: [], detail: [] };
   const res = (body, code = 200) => ({ ok: code >= 200 && code < 300, status: code, json: async () => body });
@@ -57,7 +54,6 @@ const detail = (severity, pkgName, ...fixes) => ({
   affected: [{ package: { name: pkgName, ecosystem: 'npm' }, ranges: [{ events: [{ introduced: '0' }, ...fixes.map((f) => ({ fixed: f }))] }] }],
 });
 
-// ---- parsing ----
 t('package-lock v3: installed packages only, nested + scoped names, dev flag, dedupe', () => {
   const lock = JSON.stringify({
     lockfileVersion: 3,
@@ -67,7 +63,7 @@ t('package-lock v3: installed packages only, nested + scoped names, dev flag, de
       'node_modules/a/node_modules/b': { version: '2.0.0', dev: true },
       'node_modules/@scope/pkg': { version: '3.1.0' },
       'node_modules/c': { version: '1.0.0', dev: true },
-      'node_modules/x/node_modules/c': { version: '1.0.0' }, // same c@1.0.0 also used in production
+      'node_modules/x/node_modules/c': { version: '1.0.0' },
       'packages/workspace-app': { version: '0.0.1' },
       'node_modules/linked': { link: true, resolved: 'packages/linked' },
       'node_modules/noversion': {},
@@ -110,7 +106,6 @@ t('mergeIntoReport adds findings, recomputes passed and records the summary', ()
   assert.strictEqual(clean.passed, true);
 });
 
-// ---- scanning ----
 t('no lockfile: nothing to do and no network call', async () => {
   const { fetchImpl, calls } = fakeOsv();
   const r = await scanDependencies(repo({ 'server.js': 'x' }), { fetchImpl });
@@ -130,7 +125,6 @@ t('critical production vulnerability blocks; message has id, severity and fix; r
   assert.strictEqual(f.file, 'package-lock.json');
   assert.ok(f.message.includes('lodash@4.17.15') && f.message.includes('GHSA-aaaa (critical, fixed in 4.17.21)'), f.message);
   assert.deepStrictEqual([r.checked, r.vulnerable, r.skipped], [2, 1, null]);
-  // privacy: the only thing sent is package name, ecosystem and version
   const sent = JSON.stringify(calls.batch);
   assert.deepStrictEqual(Object.keys(calls.batch[0]), ['queries']);
   assert.ok(calls.batch[0].queries.every((q) => Object.keys(q).sort().join() === 'package,version' && Object.keys(q.package).sort().join() === 'ecosystem,name'));
@@ -205,7 +199,6 @@ t('more than 60 advisories: details capped with a warning', async () => {
   assert.ok(r.warnings.some((w) => w.rule === 'dependency-scan-truncated' && w.message.includes('60 of 70')));
 });
 
-// ---- fail-open ----
 const withLock = () => repo({ 'package-lock.json': lockV3({ a: ['1.0.0'] }) });
 t('network error: skipped with a warning, never blocking', async () => {
   const r = await scanDependencies(withLock(), { fetchImpl: fakeOsv({ failBatch: true }).fetchImpl });
@@ -240,7 +233,6 @@ t('unreadable source directory does not throw', async () => {
   assert.deepStrictEqual([r.blocking, r.warnings, r.skipped], [[], [], null]);
 });
 
-// ---- real fetch against a local OSV look-alike ----
 t('works over real HTTP (local fake OSV server), including a slow server hitting the timeout', async () => {
   const server = http.createServer((req, res) => {
     let body = '';
@@ -248,7 +240,7 @@ t('works over real HTTP (local fake OSV server), including a slow server hitting
     req.on('end', () => {
       if (req.url === '/v1/querybatch') {
         const q = JSON.parse(body).queries;
-        if (q.some((x) => x.package.name === 'slow')) return; // never answer
+        if (q.some((x) => x.package.name === 'slow')) return;
         res.setHeader('Content-Type', 'application/json');
         return res.end(JSON.stringify({ results: q.map((x) => (x.package.name === 'lodash' ? { vulns: [{ id: 'GHSA-real' }] } : {})) }));
       }

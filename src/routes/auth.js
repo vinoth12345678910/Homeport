@@ -17,8 +17,6 @@ const router = express.Router();
 // Compared against when the username is unknown, so that answer takes as long as a wrong password.
 const NO_USER_HASH = bcrypt.hashSync(authService.generateApiKey(), 12);
 
-// Tells the login page whether "Create account" can work: only for the very first user, or with OPEN_SIGNUP=1.
-// Everyone else signs up through an invite link.
 router.get('/auth/signup-status', apiRateLimiter, (req, res) => {
   res.json(inviteService.signupStatus());
 });
@@ -34,7 +32,6 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
     if (weak) return res.status(400).json({ message: weak });
 
     const db = getDb();
-    // Sign-up rule: the first user is the Owner; everyone else needs a valid invite link (or OPEN_SIGNUP=1).
     const signup = inviteService.signupDecision(body.invite);
     if (!signup.allowed) return res.status(403).json({ message: signup.message });
 
@@ -48,8 +45,6 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
     const apiKeyHash = authService.hashToken(apiKey);
     let result;
     try {
-      // Create the user and use up the invite together, so one invite can never create two users.
-      // Re-check first-user bootstrap inside the transaction to prevent concurrent uninvited owner races.
       result = db.transaction(() => {
         if (!signup.invite && signup.role === 'owner' && process.env.OPEN_SIGNUP !== '1') {
           const count = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;

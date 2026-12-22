@@ -1,4 +1,3 @@
-// OWNER: Mirudull | PLAN: docs/PLAN.md — USP 1 (Flight Recorder)
 const cp = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -40,12 +39,10 @@ function clampTail(tail) {
 }
 
 function formatDockerTimestamp(line) {
-  // Docker --timestamps prefixes lines with RFC3339Nano: "2026-12-04T21:41:07.123456789Z msg"
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?Z\s?(.*)$/.exec(line);
   return m ? `[${m[1]} ${m[2]}] ${m[3]}` : line;
 }
 
-/** Last `tail` lines of the running app's container logs (`docker logs --timestamps --tail`). Returns string[]. */
 function getRecentLogs(repoName, tail = DEFAULT_TAIL) {
   if (!validateRepoName(repoName)) throw new Error('Invalid repository name');
   const n = clampTail(tail);
@@ -56,7 +53,6 @@ function getRecentLogs(repoName, tail = DEFAULT_TAIL) {
     encoding: 'utf8',
   });
   if (res.error || res.status !== 0) return [];
-  // docker logs writes container stdout to stdout and container stderr to stderr; sort by RFC3339 prefix to preserve chronological order.
   const splitLines = (s) => {
     if (!s) return [];
     const arr = s.replace(/\r\n/g, '\n').split('\n');
@@ -72,10 +68,6 @@ function getRecentLogs(repoName, tail = DEFAULT_TAIL) {
   return redactLines(lines.slice(-n).map(formatDockerTimestamp), getAppSecretValues(repoName));
 }
 
-/**
- * Stream live container logs to an SSE response (`docker logs -f --timestamps`).
- * Kills the child process when the client disconnects. Returns a stop() function.
- */
 function streamLogs(repoName, res, tail = 50) {
   if (!validateRepoName(repoName)) throw new Error('Invalid repository name');
   const container = getContainerName(repoName);

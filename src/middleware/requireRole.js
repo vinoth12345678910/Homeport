@@ -3,7 +3,6 @@ function requireRole(...roles) {
     if (!req.user) {
       return res.status(401).json({ message: 'Authentication required' });
     }
-    // Owner role can do anything
     if (req.user.role === 'owner' || roles.includes(req.user.role)) {
       return next();
     }

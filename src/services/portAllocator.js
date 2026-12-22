@@ -1,10 +1,3 @@
-// Picks a host port for an app or preview.
-//
-// A port is only handed out when ALL of these hold:
-//   - it is not Sentinel's own port,
-//   - no other app or preview in the database already uses it,
-//   - nothing on this machine is listening on it right now (checked by trying to bind it).
-// Starts at 4000 so it can never land on the usual dev/Sentinel port 3000.
 
 const fs = require('fs');
 const net = require('net');
@@ -25,7 +18,6 @@ function isFree(port) {
   });
 }
 
-/** Ports already promised to apps and previews, except those of `exceptRepo`'s main port. */
 function reservedPorts(exceptRepo) {
   const used = new Set([config.PORT]);
   for (const c of appConfigService.getAllAppConfigs()) {
@@ -35,10 +27,6 @@ function reservedPorts(exceptRepo) {
   return used;
 }
 
-/**
- * Host ports that Docker containers publish right now. When Sentinel itself runs in a container it cannot see what the
- * HOST listens on, but it can ask Docker, which covers every other app on the machine. Empty when Docker is unreachable.
- */
 function dockerPublishedPorts() {
   return new Promise((resolve) => {
     execFile('docker', ['ps', '--format', '{{.Ports}}'], { timeout: 4000 }, (err, stdout) => {
@@ -69,10 +57,6 @@ async function allocatePort(repoName, { start = START, isPortFree = isFree, publ
   throw new Error('No free host port available');
 }
 
-/**
- * The port a preview used last time (so redeploying it replaces the old container instead of creeping to a new
- * port every push). Returns null when there is none, or when another app/preview has since been given that port.
- */
 function reusablePreviewPort(repoName, slug) {
   try {
     const file = path.join(config.REPOS_BASE_PATH, repoName, 'previews', slug, 'host_port.txt');

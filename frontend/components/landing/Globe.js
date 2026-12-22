@@ -1,7 +1,3 @@
-// The hero globe: a rotating 3D sphere of points drawn on a canvas (no WebGL, no libraries).
-// Sentinel sits on it as an orange core; app servers are bright nodes. Deploys fly from the core to the apps as
-// arcs; attacks fly in from space and are blocked at the core; apps crash at random (or when clicked) and get
-// rolled back by a green arc. `onStats` receives running counters for the overlay.
 import { useEffect, useRef } from 'react'
 
 const ORANGE = '#FF4F00'
@@ -13,7 +9,6 @@ const APPS = [
   ['api', 18], ['web', 42], ['worker', 7], ['billing', 5], ['auth', 11], ['shop', 23], ['docs', 9],
 ]
 
-// Evenly spread points on a unit sphere (Fibonacci lattice).
 function fibonacci(n) {
   const pts = []
   const g = Math.PI * (3 - Math.sqrt(5))
@@ -25,7 +20,6 @@ function fibonacci(n) {
   return pts
 }
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l] }
-// Spherical interpolation between two unit vectors.
 function slerp(a, b, t) {
   const dot = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))
   const om = Math.acos(dot)
@@ -48,7 +42,6 @@ export default function Globe({ onStats, className = '' }) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const dots = fibonacci(POINTS)
 
-    // Scene state.
     const core = { dir: norm([0.25, 0.15, 1]), name: 'SENTINEL' }
     const used = new Set()
     const nodes = APPS.map(([name, v], i) => {
@@ -77,7 +70,6 @@ export default function Globe({ onStats, className = '' }) {
       R = Math.min(W, H) * 0.34; cx = W / 2; cy = H / 2
     }
 
-    // Rotate a unit/scene vector by the current yaw and tilt, then project with perspective.
     const project = (v, scale = 1) => {
       const yaw = rotY + yawOffset
       const cy1 = Math.cos(yaw); const sy1 = Math.sin(yaw)
@@ -104,7 +96,6 @@ export default function Globe({ onStats, className = '' }) {
 
     const tick = (dt) => {
       clock += dt
-      // Scheduler: deploys, random crashes, attacks.
       timers.deploy -= dt * 1000; timers.crash -= dt * 1000; timers.attack -= dt * 1000
       if (timers.deploy <= 0) {
         timers.deploy = 650 + Math.random() * 500
@@ -123,7 +114,6 @@ export default function Globe({ onStats, className = '' }) {
         const from = norm([Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5])
         spawnArc(from, core.dir, 'attack', () => { burst(core.dir, RED, 46); say(core.dir, 'BLOCKED · AWS key', RED); stats.blocked++ })
       }
-      // Crashed apps get a rollback arc from the core.
       nodes.forEach(n => {
         if (n.state === 'down' && clock >= n.until) {
           n.state = 'healing'
@@ -135,7 +125,6 @@ export default function Globe({ onStats, className = '' }) {
         }
         if (n.state === 'healed' && clock >= n.until) n.state = 'ok'
       })
-      // Arcs move; finished ones fire their callback.
       for (let i = arcs.length - 1; i >= 0; i--) {
         const a = arcs[i]
         a.t += dt * a.speed
@@ -147,13 +136,11 @@ export default function Globe({ onStats, className = '' }) {
       floaters.forEach(f => { f.life -= dt * 0.6 })
       for (let i = floaters.length - 1; i >= 0; i--) if (floaters[i].life <= 0) floaters.splice(i, 1)
 
-      // Rotation: auto spin, plus drag momentum and a lean toward the cursor.
       if (!dragging) { rotY += dt * 0.18 + spinVel; spinVel *= 0.94 }
       tilt += (targetTilt - tilt) * Math.min(1, dt * 3)
       yawOffset += (targetYaw - yawOffset) * Math.min(1, dt * 3)
     }
 
-    // Position of a point along an arc: over the surface, lifted in the middle. Attacks come from far out.
     const arcPoint = (a, t) => {
       if (a.kind === 'attack') {
         const s = 2.6 - 1.6 * t
@@ -169,12 +156,10 @@ export default function Globe({ onStats, className = '' }) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, W, H)
 
-      // Halo behind the sphere.
       const g = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.7)
       g.addColorStop(0, 'rgba(255,79,0,0.22)'); g.addColorStop(0.55, 'rgba(255,79,0,0.06)'); g.addColorStop(1, 'rgba(255,79,0,0)')
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
 
-      // Sphere of points, back to front by brightness.
       for (let i = 0; i < dots.length; i++) {
         const q = project(dots[i])
         const front = q.z
@@ -186,7 +171,6 @@ export default function Globe({ onStats, className = '' }) {
       }
       ctx.globalAlpha = 1
 
-      // Two tilted orbit rings with a satellite each.
       ;[[0.5, 1.32, 0], [-0.9, 1.5, 2.1]].forEach(([inc, rad, phase], k) => {
         for (let d = 0; d < 360; d += 5) {
           const th = (d * Math.PI) / 180
@@ -204,7 +188,6 @@ export default function Globe({ onStats, className = '' }) {
       })
       ctx.globalAlpha = 1
 
-      // Arcs: a fading trail and a glowing head.
       arcs.forEach(a => {
         const col = a.kind === 'attack' ? RED : a.kind === 'rollback' ? GREEN : ORANGE
         const t0 = Math.max(0, a.t - (a.kind === 'rollback' ? 0.45 : 0.28))
@@ -229,7 +212,6 @@ export default function Globe({ onStats, className = '' }) {
       })
       ctx.globalAlpha = 1
 
-      // Shockwave rings.
       rings.forEach(r => {
         const q = project(r.dir)
         if (q.z < -0.2) return
@@ -238,7 +220,6 @@ export default function Globe({ onStats, className = '' }) {
       })
       ctx.globalAlpha = 1
 
-      // App nodes with labels.
       ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace'
       nodes.forEach(n => {
         const q = project(n.dir)
@@ -263,7 +244,6 @@ export default function Globe({ onStats, className = '' }) {
       })
       ctx.globalAlpha = 1
 
-      // The Sentinel core: glowing node with a spinning shield ring.
       const c = project(core.dir)
       if (c.z > -0.3) {
         ctx.globalAlpha = Math.min(1, 0.5 + c.z)
@@ -281,7 +261,6 @@ export default function Globe({ onStats, className = '' }) {
       }
       ctx.globalAlpha = 1
 
-      // Floating "BLOCKED" tags.
       floaters.forEach(f => {
         const q = project(f.dir)
         const y = q.y - 40 - (1 - f.life) * 30
@@ -303,7 +282,6 @@ export default function Globe({ onStats, className = '' }) {
       raf = requestAnimationFrame(loop)
     }
 
-    // Input: lean toward the cursor, drag to spin, click a server to crash it.
     const onMove = (e) => {
       const r = cv.getBoundingClientRect()
       const nx = (e.clientX - r.left) / r.width - 0.5; const ny = (e.clientY - r.top) / r.height - 0.5

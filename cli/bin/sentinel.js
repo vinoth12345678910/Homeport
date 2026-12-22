@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Sentinel CLI (sentinel-cloud) — zero-dependency Node 18+ CLI.
-// Controls the local Sentinel Docker container (`up`/`down`) and talks to any Sentinel server over HTTP/SSE.
 const cp = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -13,8 +11,6 @@ const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 const DEFAULT_URL = 'http://localhost:3000';
 const PKG = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')); } catch { return {}; } })();
 const VERSION = PKG.version || '0.0.0';
-// The image is built from the source that ships inside this package, so installing the package is all it takes (no
-// registry). SENTINEL_IMAGE / --image points at a ready-made image instead.
 const DEFAULT_IMAGE = process.env.SENTINEL_IMAGE || `sentinel:${VERSION}`;
 const VOLUME = 'sentinel-data';
 
@@ -63,7 +59,6 @@ function parseArgs(argv) {
       if (eq !== -1) {
         flags[a.slice(2, eq)] = a.slice(eq + 1);
       } else if (argv[i + 1] && !argv[i + 1].startsWith('--') && argv[i + 1] !== '-f' && argv[i + 1] !== '-h') {
-        // A value may start with a single "-" (invite tokens are base64url, so some do): only another flag ends it.
         flags[a.slice(2)] = argv[++i];
       } else {
         flags[a.slice(2)] = true;
@@ -95,8 +90,6 @@ function serverUrl(flags) {
   return raw.replace(/\/+$/, '');
 }
 
-// The server sends the long-lived session in an httpOnly `refreshToken` cookie. The CLI keeps it (mode 600 file)
-// and uses it to get a new 15-minute access token, so a login lasts days instead of 15 minutes.
 function refreshTokenFrom(headers) {
   const all = typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : [headers.get('set-cookie') || ''];
   for (const c of all) {
@@ -115,7 +108,6 @@ async function renewSession(flags) {
     if (!res.ok) return false;
     const data = await res.json().catch(() => null);
     if (!data || !data.accessToken) return false;
-    // The server rotates the refresh token on every use: keep the new one.
     saveSession(url, { token: data.accessToken, refreshToken: refreshTokenFrom(res.headers) || sess.refreshToken });
     return true;
   } catch { return false; }
@@ -158,9 +150,7 @@ function die(msg) {
   process.exit(1);
 }
 
-// ---- Docker lifecycle commands ------------------------------------------------
 
-// Where the server's source and Dockerfile are: inside this package (app/), or the repository when run from a checkout.
 function findContext() {
   for (const dir of [path.join(__dirname, '..', 'app'), path.join(__dirname, '..', '..')]) {
     if (fs.existsSync(path.join(dir, 'Dockerfile')) && fs.existsSync(path.join(dir, 'server.js'))) return dir;
@@ -177,7 +167,6 @@ function requireDocker() {
   }
 }
 
-/** Build the image from the bundled source. The npm package ships the dashboard already built, so only that is used. */
 function buildImage(image) {
   const ctx = findContext();
   if (!ctx) die('This install has no server source to build from. Use a ready-made image: `sentinel up --image <name>`.');
@@ -197,7 +186,6 @@ function ensureImage(image, flags) {
   buildImage(image);
 }
 
-/** The `docker run` arguments: everything in one /data volume, no secrets on the command line (the server makes its own). */
 function upArgs({ name, image, port, bind, flags }) {
   const args = [
     'run', '-d', '--name', name, '--restart', 'unless-stopped',
@@ -206,7 +194,6 @@ function upArgs({ name, image, port, bind, flags }) {
     '-v', `${flags.volume || VOLUME}:/data`,
     '--add-host=host.docker.internal:host-gateway',
   ];
-  // Without a Cloudflare tunnel, publish the nginx inside the container (apps are served by hostname from there)
   if (flags['http-port']) args.push('-p', `${bind}:${Number(flags['http-port'])}:8080`);
   if (flags['public-url']) args.push('-e', `PUBLIC_URL=${flags['public-url']}`);
   if (flags['allowed-hosts']) args.push('-e', `ALLOWED_HOSTS=${flags['allowed-hosts']}`);
@@ -237,16 +224,15 @@ async function cmdUp(flags) {
   process.stdout.write(`Starting Sentinel (${name}) on ${url}`);
   let up = false;
   for (let i = 0; i < 120 && !up; i++) {
-    try { up = (await fetch(`${url}/health`)).ok; } catch { /* not yet */ }
+    try { up = (await fetch(`${url}/health`)).ok; } catch {}
     if (!up) { process.stdout.write('.'); await sleep(500); }
   }
   if (!up) die(`\nIt did not become healthy in a minute. See: docker logs ${name}`);
   console.log(' ready!\n');
   console.log(`  Dashboard:  ${url}/sentinel`);
 
-  // The first account becomes the Owner. Offer to create it now (only when someone is at the keyboard).
   let first = false;
-  try { first = (await (await fetch(`${url}/auth/signup-status`)).json()).first_user === true; } catch { /* ignore */ }
+  try { first = (await (await fetch(`${url}/auth/signup-status`)).json()).first_user === true; } catch {}
   if (first && !flags['no-signup'] && process.stdin.isTTY && !(flags['admin-user'] && flags['admin-pass'])) {
     console.log('\nCreate the Owner account (the first account is the Owner; add people later with invite links):');
     await cmdSignup([url], flags);
@@ -285,7 +271,6 @@ async function cmdStatus(flags) {
   console.log(`User:      ${getSession(cfg, url).username || '(not logged in)'}`);
 }
 
-// ---- Auth commands ------------------------------------------------------------
 
 async function cmdLogin(pos, flags) {
   const url = (pos[0] || flags.url || process.env.SENTINEL_URL || loadConfig().url || DEFAULT_URL).replace(/\/+$/, '');
@@ -307,7 +292,7 @@ async function cmdSignup(pos, flags) {
   const email = flags.email || await ask('Email: ');
   const password = flags.password || await ask('Password (8+ chars): ', true);
   const body = { username, email, password };
-  if (flags.invite) body.invite = flags.invite; // the API reads `invite` (routes/auth.js)
+  if (flags.invite) body.invite = flags.invite;
   const capture = {};
   const res = await api('POST', '/auth/register', { body, flags: { ...flags, url }, auth: false, capture });
   const token = res.accessToken || res.token;
@@ -315,7 +300,6 @@ async function cmdSignup(pos, flags) {
   console.log(`Signed up as ${res.user?.username || username} (${res.user?.role || 'owner'}) at ${url}`);
 }
 
-// ---- App & Deploy commands ----------------------------------------------------
 
 function parseRepoTarget(target, customName) {
   try {
@@ -327,7 +311,7 @@ function parseRepoTarget(target, customName) {
         return { isUrl: true, repoUrl: `${clean}.git`, repoName: customName || segs[1] };
       }
     }
-  } catch { /* not a URL */ }
+  } catch {}
   return { isUrl: false, repoUrl: null, repoName: customName || target };
 }
 
@@ -368,11 +352,9 @@ async function cmdDeploy(pos, flags) {
     if (!isUrl) die(`App "${repoName}" not found. Pass a GitHub URL to import and deploy it.`);
     console.log(`Importing ${repoName} from ${repoUrl}...`);
     const created = await api('POST', '/apps/import', {
-      // No --branch: the repository's own default branch is used.
       body: { repo_name: repoName, repo_url: repoUrl, container_port: containerPort, health_path: flags.health || '/health', ...(flags.branch ? { branch: flags.branch } : {}) },
       flags,
     });
-    // The import already starts the first deployment (its id is inside `app`): starting another here deployed twice.
     deploymentId = (created.app && created.app.deployment_id) || null;
     if (created.webhook && !created.webhook.registered && created.webhook.message) console.log(`Note: ${created.webhook.message}`);
     if (created.pending_approval) { console.log('Imported. The first production deploy is waiting for an owner to approve it (Dashboard, the app, Overview).'); return; }
@@ -452,11 +434,6 @@ async function cmdTunnel(pos, flags) {
   die(`Unknown tunnel action "${action}". Use status, on, or off.`);
 }
 
-// sentinel github                      status: is GitHub set up, are you connected, can GitHub reach this server
-// sentinel github login                connect your GitHub account with a device code (works behind NAT)
-// sentinel github client-id <id>       (owner) save the GitHub OAuth app's Client ID once
-// sentinel github webhook <app>        (re)register the push webhook for an app
-// The central account service runs from the same image: `sentinel central up|down`
 async function cmdCentral(pos, flags) {
   const [action = 'up'] = pos;
   const name = flags.name || 'sentinel-central';
@@ -485,7 +462,7 @@ async function cmdCentral(pos, flags) {
   if (run.status !== 0) die((run.stderr || run.stdout || 'docker run failed').trim());
   const url = `http://localhost:${port}`;
   let up = false;
-  for (let i = 0; i < 60 && !up; i++) { try { up = (await fetch(`${url}/health`)).ok; } catch { /* not yet */ } if (!up) await sleep(500); }
+  for (let i = 0; i < 60 && !up; i++) { try { up = (await fetch(`${url}/health`)).ok; } catch {} if (!up) await sleep(500); }
   if (!up) die(`It did not become healthy. See: docker logs ${name}`);
   console.log(`Central account service is running on ${url}`);
   console.log('Put it behind HTTPS (a Cloudflare tunnel or a reverse proxy), then on each Sentinel server run:');
@@ -564,12 +541,6 @@ async function cmdGithub(pos, flags) {
   die(`Unknown github action "${action}". Use status, login, client-id or webhook.`);
 }
 
-// sentinel domain                               show the base domain and how apps are routed
-// sentinel domain set <domain>                  use a domain (nginx routing on this server)
-// sentinel domain cloudflare <domain> [--token]  connect Cloudflare: one tunnel, wildcard DNS, automatic subdomains
-// sentinel domain disconnect [--cleanup]        disconnect Cloudflare (--cleanup also removes the DNS record and tunnel)
-// sentinel domain add <app> <domain>            give an app its own domain (prints the DNS record that proves it is yours)
-// sentinel domain verify <app> <domain>         check that record
 async function cmdDomain(pos, flags) {
   const [action = 'status', a, b] = pos;
   const show = (s) => {

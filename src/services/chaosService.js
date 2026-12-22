@@ -1,14 +1,3 @@
-// OWNER: Vinoth | docs/ADDONS.md §6 — Chaos Drill
-//
-// "Test my recovery": kill the app container on purpose and MEASURE what the platform does.
-//   killed -> down (first failed health check) -> recovered (health is back)
-// Docker's restart policy does NOT restart a container that was `docker kill`ed, so recovery comes from
-// Sentinel's own safety net (monitor.sh rolls back after 5 failed checks; later the crash handler).
-// If nothing recovers the app within the timeout, the drill restores it itself (`docker start`) so a drill
-// never leaves an app dead, and reports status "not_recovered".
-//
-// Records: repos/<app>/chaos/<drillId>.json. Switch: CHAOS_DRILL=1 (default off).
-// Tuning (seconds unless noted): CHAOS_COOLDOWN_SECONDS=600, CHAOS_RECOVERY_TIMEOUT_SECONDS=240, CHAOS_POLL_MS=1000.
 
 const fs = require('fs');
 const path = require('path');
@@ -21,14 +10,14 @@ const auditLogService = require('./auditLogService');
 const DOCKER_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
 const DRILL_ID = /^drill-[A-Za-z0-9_-]{1,100}-\d{10,}$/;
 const IN_PROGRESS_STATES = new Set(['PENDING', 'STARTED', 'CLONED', 'BUILT', 'DEPLOYED', 'VERIFYING', 'HEALTHY', 'SSL_PROVISIONING', 'CANARY', 'ROLLBACK_STARTED', 'ROLLING_BACK']);
-const DEPLOY_FRESH_MS = 20 * 60 * 1000; // an "in progress" deployment older than this is considered abandoned
+const DEPLOY_FRESH_MS = 20 * 60 * 1000;
 const RUNNING_STATUSES = new Set(['killed', 'down']);
 
 class ChaosError extends Error {
   constructor(code, message) {
     super(message);
     this.name = 'ChaosError';
-    this.code = code; // INVALID | DISABLED | BUSY | COOLDOWN | QUARANTINED | NO_CONTAINER
+    this.code = code;
   }
 }
 
@@ -74,11 +63,6 @@ function listDrillRecords(repoName) {
   } catch { return []; }
 }
 
-/**
- * Safety checks. Returns { allowed: true } or { allowed: false, code, reason }.
- * Not allowed when: disabled, quarantined, a deploy/rollback is in progress, another drill is running,
- * the cooldown has not passed, or the app has no running container.
- */
 function canRunDrill(repoName) {
   try {
     if (process.env.CHAOS_DRILL !== '1') return { allowed: false, code: 'DISABLED', reason: 'Chaos drill is disabled on this server' };
@@ -119,13 +103,12 @@ async function probe(healthUrl, container) {
   try { return docker(['inspect', '-f', '{{.State.Running}}', container]) === 'true'; } catch { return false; }
 }
 
-const watchers = new Map(); // drillId -> promise (tests and shutdown can await it)
+const watchers = new Map();
 
 async function watch(repoName, drill, container, healthUrl, startedAtOfContainer) {
   const { pollMs, recoveryTimeoutMs } = settings();
   const killedMs = new Date(drill.killed_at).getTime();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  // The Flight Recorder may link its autopsy to this drill while we watch; never overwrite that link.
   const persist = () => {
     const current = readDrill(repoName, drill.drill_id);
     if (current && current.autopsy_id) drill.autopsy_id = current.autopsy_id;
@@ -152,13 +135,12 @@ async function watch(repoName, drill, container, healthUrl, startedAtOfContainer
         drill.detected_at = isoNow();
         persist();
       } else if (healthy && (drill.status === 'down' || (drill.status === 'killed' && restartedSince(container, startedAtOfContainer)))) {
-        if (!drill.detected_at) drill.detected_at = isoNow(); // came back before the first failed probe
+        if (!drill.detected_at) drill.detected_at = isoNow();
         return finish('recovered', { recovered_at: isoNow() });
       }
     }
-    // Nothing recovered the app in time: restore it ourselves so the drill never leaves it dead.
     let restored = false;
-    try { docker(['start', container]); restored = true; } catch { /* maybe it is already running or gone */ }
+    try { docker(['start', container]); restored = true; } catch {}
     if (restored) {
       const end = Date.now() + 30000;
       while (Date.now() < end && !(await probe(healthUrl, container))) await sleep(pollMs);
@@ -173,10 +155,6 @@ function restartedSince(container, startedAt) {
   try { return !!startedAt && docker(['inspect', '-f', '{{.State.StartedAt}}', container]) !== startedAt; } catch { return false; }
 }
 
-/**
- * Start a drill. Returns { drill_id, killed_at, status } immediately; a background watcher keeps the record
- * up to date (poll getDrill). Throws ChaosError (INVALID, DISABLED, BUSY, COOLDOWN, QUARANTINED, NO_CONTAINER).
- */
 function runDrill(repoName, user) {
   const check = canRunDrill(repoName);
   if (!check.allowed) throw new ChaosError(check.code, check.reason);
@@ -188,7 +166,7 @@ function runDrill(repoName, user) {
   const healthUrl = hostPort && /^\d{2,5}$/.test(hostPort) ? `http://127.0.0.1:${hostPort}${healthPath.startsWith('/') ? healthPath : `/${healthPath}`}` : null;
 
   let startedAtOfContainer = null;
-  try { startedAtOfContainer = docker(['inspect', '-f', '{{.State.StartedAt}}', container]); } catch { /* checked above */ }
+  try { startedAtOfContainer = docker(['inspect', '-f', '{{.State.StartedAt}}', container]); } catch {}
 
   const drill = {
     drill_id: `drill-${repoName}-${Date.now()}`,
@@ -209,7 +187,7 @@ function runDrill(repoName, user) {
     image_after: null,
     rolled_back: false,
     restored_by_sentinel: false,
-    autopsy_id: null, // filled in by the Flight Recorder when it records this crash
+    autopsy_id: null,
   };
   writeDrill(repoName, drill);
 
@@ -231,7 +209,6 @@ function runDrill(repoName, user) {
   return { drill_id: drill.drill_id, killed_at: drill.killed_at, status: drill.status };
 }
 
-/** The drill currently in progress for an app (killed or down), or null. The Flight Recorder uses this to label autopsies drill: true. */
 function activeDrill(repoName) {
   try {
     const d = listDrillRecords(repoName)[0];
@@ -239,7 +216,6 @@ function activeDrill(repoName) {
   } catch { return null; }
 }
 
-/** Timeline of a drill, or null. A record left "running" by a restarted server is reported as abandoned. */
 function getDrill(repoName, drillId) {
   repoDir(repoName);
   const d = readDrill(repoName, drillId);
@@ -251,7 +227,6 @@ function getDrill(repoName, drillId) {
   return d;
 }
 
-/** Called by the Flight Recorder: remember which autopsy recorded this drill's crash. Returns true when linked. */
 function linkAutopsy(repoName, drillId, autopsyId) {
   const d = readDrill(repoName, drillId);
   if (!d || !/^aut_[A-Za-z0-9]+$/.test(String(autopsyId))) return false;
@@ -259,7 +234,6 @@ function linkAutopsy(repoName, drillId, autopsyId) {
   return true;
 }
 
-/** Wait for a drill's watcher to finish (used by tests and graceful shutdown). */
 function waitForDrill(drillId) {
   return watchers.get(drillId) || Promise.resolve();
 }

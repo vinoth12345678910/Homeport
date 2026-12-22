@@ -1,6 +1,3 @@
-// Run: node test/unit/trail_api.test.js
-// Activity Trail (Round 2 MVP item 3) over real HTTP: the real app on a random port, a temp database.
-// Every change and every refused request is recorded once, with the caller's IP; tokens and passwords never are.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -21,7 +18,7 @@ const { getDb } = require('../../src/db');
 const appConfigService = require('../../src/services/appConfigService');
 const authService = require('../../src/services/authService');
 const app = require('../../src/app');
-delete process.env.AUDIT_CHAIN; // a local .env may switch it on
+delete process.env.AUDIT_CHAIN;
 
 let base; let server;
 const tests = [];

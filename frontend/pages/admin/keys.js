@@ -1,4 +1,3 @@
-// Key manager (owner only): master key versions, how many secrets use each, and Rotate. Data: GET /keys, POST /keys/rotate.
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { RotateCw, TriangleAlert } from 'lucide-react'

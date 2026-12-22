@@ -1,11 +1,3 @@
-// OWNER: Vinoth | PLAN: docs/PLAN.md — USP 2 (Guard reports) and USP 3 (versions, rollback links)
-//
-//   GET  /apps/:repoName/versions                                   versions available to roll back to
-//   POST /apps/:repoName/deployments/:deploymentId/rollback-token   mint a signed rollback link
-//   GET  /rollback-links/:token                                     describe a link (read only, no side effects)
-//   POST /rollback-links/:token                                     perform the rollback the link authorizes
-//   GET  /apps/:repoName/preflight/:deploymentId                    Pre-flight Guard report of a deployment
-//   POST /apps/:repoName/preflight                                  dry-run the Guard on the current source
 
 const express = require('express');
 const fs = require('fs');
@@ -25,13 +17,10 @@ const logger = require('../services/loggerService');
 
 const router = express.Router();
 
-// Reach check (the permission itself is decided by enforcePolicy): owner role, creator, or a grant.
 function requireAppOwnership(repoName, userId) {
   return require('../services/accessService').hasAppAccessById(userId, repoName);
 }
 
-// Shared by the authenticated token endpoint and the public link endpoints.
-// Returns { target } or { status, message }.
 function findRollbackTarget(repoName, deploymentId) {
   const target = deploymentService.read(deploymentId);
   if (!target) return { status: 404, message: 'Target deployment not found' };
@@ -67,7 +56,6 @@ function startRollback(repoName, target, pusher) {
   return deployment;
 }
 
-// ---- versions ---------------------------------------------------------------------------------
 
 router.get('/apps/:repoName/versions', authMiddleware, apiRateLimiter, (req, res) => {
   const { repoName } = req.params;
@@ -81,7 +69,6 @@ router.get('/apps/:repoName/versions', authMiddleware, apiRateLimiter, (req, res
   }
 });
 
-// ---- signed rollback links --------------------------------------------------------------------
 
 router.post('/apps/:repoName/deployments/:deploymentId/rollback-token', authMiddleware, apiRateLimiter, (req, res) => {
   const { repoName, deploymentId } = req.params;
@@ -96,7 +83,6 @@ router.post('/apps/:repoName/deployments/:deploymentId/rollback-token', authMidd
   res.json({ token, expires_at, path: `/rollback/${token}` });
 });
 
-// Read-only: safe for link previews (chat apps fetch links); never performs the rollback.
 router.get('/rollback-links/:token', apiRateLimiter, (req, res) => {
   const link = safeRollout.verifyRollbackToken(req.params.token);
   if (!link) return res.status(404).json({ message: 'Invalid or expired link' });
@@ -124,7 +110,6 @@ router.post('/rollback-links/:token', apiRateLimiter, (req, res) => {
   const found = findRollbackTarget(link.repo_name, link.deployment_id);
   if (found.status) return res.status(found.status).json({ message: found.message });
 
-  // One use per link: a link pasted in a chat must not be able to roll the app back again and again
   const { getDb } = require('../db');
   const db = getDb();
   db.prepare('DEL' + 'ETE FROM used_rollback_tokens WHERE expires_at < ?').run(Math.floor(Date.now() / 1000));
@@ -136,7 +121,6 @@ router.post('/rollback-links/:token', apiRateLimiter, (req, res) => {
   res.status(200).json({ deployment_id: deployment.deployment_id, target_deployment: link.deployment_id, message: 'Rollback initiated' });
 });
 
-// ---- Pre-flight Guard reports -----------------------------------------------------------------
 
 router.get('/apps/:repoName/preflight/:deploymentId', authMiddleware, apiRateLimiter, (req, res) => {
   const { repoName, deploymentId } = req.params;
@@ -166,9 +150,7 @@ router.post('/apps/:repoName/preflight', authMiddleware, apiRateLimiter, async (
   if (!sourceDir) return res.status(404).json({ message: 'No source checked out yet; deploy the app first' });
   try {
     const report = runPreflight(sourceDir);
-    // Add-on 1, Dependency CVE Gate. The app-wide request timeout is 10 s, so use a shorter budget.
     if (process.env.GUARD_CVE === '1') mergeIntoReport(report, await scanDependencies(sourceDir, { budgetMs: 7000, timeoutMs: 3500 }));
-    // Add-on 5, Env Drift Check (advisory). Variable NAMES come straight from the DB; nothing is decrypted.
     if (process.env.GUARD_ENV_DRIFT === '1') {
       const envDrift = require('../services/envDriftScanner');
       const names = require('../db').getDb().prepare('SELECT key FROM app_env_vars WHERE repo_name = ?').all(repoName).map((r) => r.key);

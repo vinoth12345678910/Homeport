@@ -1,11 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useCrash } from './Chaos'
 
-/*
-  Canvas behind the hero: every graph-paper intersection is a "server".
-  A radar sweep lights them up, the cursor wakes them, random pings fire,
-  and during an outage every dot turns orange and shakes.
-*/
 
 const GAP = 32
 const TAU = Math.PI * 2
@@ -81,7 +76,6 @@ export default function RadarField({ dark = false, focus }) {
 
       if (!reduce) angle += crashed ? 0 : recovering ? 0.09 : 0.018
 
-      // sweep wedge
       if (!crashed) {
         const g = ctx.createConicGradient ? ctx.createConicGradient(angle - 0.9, c.x, c.y) : null
         if (g) {
@@ -94,7 +88,6 @@ export default function RadarField({ dark = false, focus }) {
           ctx.arc(c.x, c.y, R, 0, TAU)
           ctx.fill()
         }
-        // range rings
         ctx.strokeStyle = `rgba(${INK},${dark ? 0.06 : 0.07})`
         ctx.lineWidth = 1
         for (let k = 1; k <= 5; k++) {
@@ -104,7 +97,6 @@ export default function RadarField({ dark = false, focus }) {
         }
       }
 
-      // random deploy pings
       if (!crashed && t - lastPing > 650 && dots.length) {
         lastPing = t
         const d = dots[(Math.random() * dots.length) | 0]
@@ -145,7 +137,6 @@ export default function RadarField({ dark = false, focus }) {
         ctx.fill()
       }
 
-      // cursor crosshair
       if (mouse.x > 0 && !crashed) {
         ctx.strokeStyle = 'rgba(255,79,0,0.55)'
         ctx.lineWidth = 1.5
@@ -160,7 +151,6 @@ export default function RadarField({ dark = false, focus }) {
         ctx.stroke()
       }
 
-      // pings
       for (let i = pings.length - 1; i >= 0; i--) {
         const p = pings[i]
         const age = (t - p.born) / 1600

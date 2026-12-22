@@ -1,4 +1,3 @@
-// Projects: groups of apps. Data: GET /projects.
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { FolderKanban, ChevronRight } from 'lucide-react'

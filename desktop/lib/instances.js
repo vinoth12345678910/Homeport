@@ -1,11 +1,7 @@
-// The list of Sentinel servers the desktop app knows, kept in one JSON file (mode 600) in the app's data folder.
-// No passwords or tokens are stored here: each server is opened in its own browser session, so signing in to one
-// server never signs you in to another.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-/** https://host[:port] only (http only for localhost / private-network addresses). Returns the origin or null. */
 function normalizeUrl(raw) {
   let s = String(raw || '').trim();
   if (!s) return null;
@@ -39,7 +35,6 @@ function add(file, { name, url }) {
 
 function remove(file, id) { save(file, load(file).filter((i) => i.id !== id)); }
 
-/** Is a Sentinel server answering at this address? */
 async function ping(url, fetchImpl = fetch) {
   try {
     const r = await fetchImpl(`${url}/health`, { signal: AbortSignal.timeout(4000) });

@@ -1,13 +1,10 @@
-// Sentinel desktop app (Electron): every Sentinel server you use, in one window.
-// The list is local to this computer. Each server opens in its own isolated browser session. If a server is linked to a
-// Sentinel account, its login page offers "Sign in with your Sentinel account".
 const { app, BrowserWindow, Menu, Tray, ipcMain, shell, nativeImage } = require('electron');
 const path = require('path');
 const inst = require('./lib/instances');
 
 const file = () => path.join(app.getPath('userData'), 'instances.json');
 let win; let tray;
-const open = new Map(); // id -> BrowserWindow
+const open = new Map();
 
 function openServer(item) {
   if (open.has(item.id)) { open.get(item.id).focus(); return; }
@@ -17,7 +14,6 @@ function openServer(item) {
   });
   open.set(item.id, w);
   w.on('closed', () => open.delete(item.id));
-  // Stay inside this server (except active OAuth/SSO sign-in flows); everything else opens in the normal browser.
   const inside = (u) => { try { return new URL(u).origin === item.url; } catch { return false; } };
   const safeExternal = (u) => { try { const p = new URL(u).protocol; return p === 'https:' || p === 'http:'; } catch { return false; } };
   let oauthActive = false;
@@ -47,7 +43,7 @@ function openServer(item) {
     if (safeExternal(url)) shell.openExternal(url);
   });
   w.webContents.on('did-fail-load', (e, code, desc) => {
-    if (code === -3) return; // aborted
+    if (code === -3) return;
     w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<h2>Cannot reach ${item.name}</h2><p>${desc} (${code})</p>`)}`);
   });
   w.loadURL(`${item.url}/login`);
@@ -75,7 +71,6 @@ ipcMain.handle('instances:open', (e, id) => { const i = inst.load(file()).find((
 app.whenReady().then(() => {
   if (process.argv.includes('--smoke')) { console.log('SMOKE_OK', app.getVersion()); app.quit(); return; }
   createWindow();
-  // 16x16 solid signal-orange PNG icon so the tray is visible on Windows and Linux.
   const trayIcon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAH0lEQVR42mP8z8DwnwEKRg0Y1QBqgFEGgwwGAQAA//8DAPsGA/6V5q5HAAAAAElFTkSuQmCC');
   tray = new Tray(trayIcon);
   tray.setToolTip('Sentinel');
@@ -86,5 +81,5 @@ app.whenReady().then(() => {
   ]));
   rebuild(); setInterval(rebuild, 30000);
 });
-app.on('window-all-closed', () => { /* stay in the tray */ });
+app.on('window-all-closed', () => {});
 app.on('activate', () => { if (!win) createWindow(); });

@@ -34,7 +34,6 @@ export default function Navbar() {
 
   return (
     <>
-      {/* Progress bar */}
       <motion.div
         className="fixed top-0 left-0 right-0 h-[2px] z-[60] bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-500 origin-left"
         style={{ scaleX: progress }}
@@ -50,7 +49,6 @@ export default function Navbar() {
         />
         <div className="relative max-w-7xl mx-auto px-6">
           <div className="flex items-center justify-between h-16 md:h-20">
-            {/* Logo */}
             <Link href="/" className="flex items-center gap-3 group">
               <motion.div
                 initial={{ opacity: 0 }}
@@ -68,7 +66,6 @@ export default function Navbar() {
               </motion.span>
             </Link>
 
-            {/* Desktop nav links */}
             <div className="hidden md:flex items-center gap-10">
               {navLinks.map((link, i) => (
                 <motion.a
@@ -84,7 +81,6 @@ export default function Navbar() {
               ))}
             </div>
 
-            {/* Right actions */}
             <motion.div
               className="flex items-center gap-4"
               initial={{ opacity: 0 }}
@@ -119,7 +115,6 @@ export default function Navbar() {
         </div>
       </nav>
 
-      {/* Mobile menu overlay */}
       <AnimatePresence>
         {mobileOpen && (
           <motion.div

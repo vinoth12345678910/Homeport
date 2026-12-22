@@ -1,6 +1,3 @@
-// Upper bound for an ordinary API request. 10s was too short: Cloudflare calls alone are allowed 20s, and GitHub,
-// domain and audit work can be slower still. Long-running work (pipelines) never holds a request open, it runs detached.
-// Override with REQUEST_TIMEOUT_MS. Log streams are exempt.
 const DEFAULT_TIMEOUT_MS = 60000;
 
 function timeoutMs() {

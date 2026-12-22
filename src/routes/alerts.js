@@ -1,9 +1,3 @@
-// OWNER: Anand | docs/PLAN.md — Alerts and public status page
-//
-//   GET  /apps/:repoName/alerts        channel settings (webhook URLs are masked)
-//   PUT  /apps/:repoName/alerts        save settings (owner or admin only)
-//   POST /apps/:repoName/alerts/test   send a test message (owner or admin only)
-//   GET  /status/:repoName             PUBLIC status page data; 404 unless the app opted in
 
 const express = require('express');
 const authMiddleware = require('../middleware/authMiddleware');
@@ -15,7 +9,6 @@ const auditLogService = require('../services/auditLogService');
 
 const router = express.Router();
 
-// Reach check. WHO may change alert settings (app.manage) is decided by enforcePolicy.
 function isOwnerOrAdmin(repoName, user) {
   return require('../services/accessService').hasAppAccess(user, repoName);
 }
@@ -56,7 +49,6 @@ router.post('/apps/:repoName/alerts/test', authMiddleware, apiRateLimiter, async
 });
 
 router.get('/status/:repoName', (req, res, next) => {
-  // Browsers ask for HTML: let the page route in app.js answer. fetch()/curl (Accept: */*) get the JSON.
   if (req.accepts(['json', 'html']) === 'html') return next('route');
   next();
 }, apiRateLimiter, (req, res) => {

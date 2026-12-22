@@ -1,5 +1,3 @@
-// Main dashboard: everyone sees the apps they can reach; owners also see the security score.
-// Data: GET /overview (filtered on the server by the person's access), refreshed every 15 s.
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -21,10 +19,8 @@ import { useGuard, useAuth } from '@/lib/AuthContext'
 const UP = ['up', 'running', 'healthy']
 const RESULT = { denied: ['danger', 'denied'], failed: ['warning', 'failed'] }
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
-// Status light for an app: colour + pulse, always next to a text badge.
 const light = (s) => (UP.includes(s) ? 'bg-success' : ['deploying', 'degraded', 'rolling out'].includes(s) ? 'bg-warning' : 'bg-destructive')
 
-// The hero's right side: how many apps are up, as a ring, with a radar sweep turning inside it.
 function HealthRadar({ up, total }) {
   const r = 52; const c = 2 * Math.PI * r
   const share = total ? up / total : 1
@@ -123,7 +119,6 @@ export default function DashboardPage() {
 
   return (
     <AppShell title="Dashboard">
-      {/* Hero: who you are, what needs you, and the health radar. */}
       <section className="relative mb-6 overflow-hidden rounded-2xl bg-[#121210] p-6 text-white shadow-lg md:p-8">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07]"
           style={{ backgroundImage: 'linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px)', backgroundSize: '28px 28px' }} />

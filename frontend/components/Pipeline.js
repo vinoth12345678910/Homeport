@@ -59,13 +59,11 @@ export default function Pipeline() {
         <SectionTitle />
 
         <div className="relative">
-          {/* Glowing track line (desktop) */}
           <div className="absolute top-12 left-[4.5rem] right-[4.5rem] h-[1px] bg-gradient-to-r from-cyan-400/0 via-cyan-400/20 to-blue-500/0 hidden lg:block" />
 
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-9 gap-6 lg:gap-2">
             {steps.map((step, i) => (
               <div key={i} className="flex flex-col items-center relative">
-                {/* Icon circle */}
                 <motion.div
                   initial={{ opacity: 0, scale: 0.5 }}
                   whileInView={{ opacity: 1, scale: 1 }}
@@ -82,12 +80,10 @@ export default function Pipeline() {
                     {step.icon}
                   </div>
 
-                  {/* Step number badge */}
                   <div className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#020617] border-2 border-cyan-400/40 flex items-center justify-center">
                     <span className="text-[10px] font-bold text-cyan-400">{i + 1}</span>
                   </div>
 
-                  {/* Connecting line (desktop) */}
                   {i < steps.length - 1 && (
                     <div className="hidden lg:block absolute top-8 -right-4 w-8">
                       <motion.div
@@ -101,7 +97,6 @@ export default function Pipeline() {
                   )}
                 </motion.div>
 
-                {/* Label */}
                 <motion.p
                   initial={{ opacity: 0, y: 8 }}
                   whileInView={{ opacity: 1, y: 0 }}

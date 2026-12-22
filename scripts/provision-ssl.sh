@@ -1,9 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 
-# provision-ssl.sh — provisions Let's Encrypt SSL via Certbot for one or more domains
-# Usage: ./provision-ssl.sh <primary-domain> [additional-domain ...]
-# Exits 0 on success, 1 on failure (deployment continues regardless)
 
 PRIMARY_DOMAIN="${1:-}"
 CERTBOT_EMAIL="${CERTBOT_EMAIL:-}"
@@ -29,7 +26,6 @@ done
 
 log_info "Provisioning SSL for: $ALL_DOMAINS"
 
-# Build certbot args using array
 DOMAIN_RE='^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-z0-9])?)+$'
 if ! echo "$PRIMARY_DOMAIN" | grep -qE "$DOMAIN_RE"; then
     log_error "Invalid primary domain: $PRIMARY_DOMAIN"
@@ -49,9 +45,6 @@ if [ -n "$ADDITIONAL_DOMAINS" ]; then
     done
 fi
 
-# Check if cert already exists and is valid for the primary domain
-# If so, run certbot install to wire it into nginx's config (which was
-# just regenerated HTTP-only by nginx-config.sh in pipeline Stage 5).
 CERT_FILE="/etc/letsencrypt/live/$PRIMARY_DOMAIN/fullchain.pem"
 if [ -f "$CERT_FILE" ]; then
     if openssl x509 -checkend $((30 * 86400)) -noout -in "$CERT_FILE" 2>/dev/null; then
@@ -71,7 +64,6 @@ if [ -z "$CERTBOT_EMAIL" ]; then
     exit 0
 fi
 
-# Run certbot
 if certbot "${CERTBOT_ARGS[@]}" --non-interactive --agree-tos -m "$CERTBOT_EMAIL" 2>&1; then
     log_info "SSL certificate issued and configured for: $ALL_DOMAINS"
     exit 0

@@ -7,7 +7,6 @@ function getDeploymentDir(repoName) {
   return path.join(config.REPOS_BASE_PATH, repoName, 'deployments');
 }
 
-// Write to a temp file and rename it into place, so a reader (the dashboard, a pipeline script) never sees half a record.
 function writeJson(filePath, value) {
   const tmp = `${filePath}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
@@ -44,8 +43,6 @@ function isFailureState(state) {
   return state && (state.startsWith('FAILED') || state === 'ROLLED_BACK');
 }
 
-// Slack/Discord per app (and the legacy ALERT_WEBHOOK_URL when an app has none) live in alertService.
-// Fire and forget: an alert problem must never affect a deployment.
 function sendAlertWebhook(deployment) {
   try {
     const res = require('./alertService').sendDeploymentAlert(deployment);
@@ -87,7 +84,6 @@ function updateState(deploymentId, newState, failureReason, commitHash) {
   return null;
 }
 
-/** Merge extra fields into a stored deployment (for example the approval details). Returns the updated record. */
 function patch(deploymentId, fields) {
   const reposDir = config.REPOS_BASE_PATH;
   if (!fs.existsSync(reposDir)) return null;
@@ -117,20 +113,15 @@ function listAll() {
     if (!fs.existsSync(deployDir)) continue;
     const files = fs.readdirSync(deployDir).filter(f => f.endsWith('.json'));
     for (const file of files) {
-      // One damaged file must not take the whole list (and the stale-deployment sweep) down.
-      try { all.push(JSON.parse(fs.readFileSync(path.join(deployDir, file), 'utf-8'))); } catch { /* skip it */ }
+      try { all.push(JSON.parse(fs.readFileSync(path.join(deployDir, file), 'utf-8'))); } catch {}
     }
   }
   all.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   return all;
 }
 
-// States a pipeline passes through while it runs. If one has not moved for a long time its process is gone
-// (server restart, crash, kill) and the record would otherwise stay "in progress" forever.
-// CANARY (a rollout that waits on purpose) and AWAITING_APPROVAL (waits for a person) are deliberately not here.
 const RUNNING_STATES = ['PENDING', 'STARTED', 'CLONED', 'BUILT', 'DEPLOYED', 'VERIFYING', 'HEALTHY', 'SSL_PROVISIONING', 'ROLLBACK_STARTED', 'ROLLING_BACK'];
 
-/** Fails every running deployment idle for more than idleMs. Returns how many were failed. */
 function failStale({ idleMs = 600000, now = Date.now() } = {}) {
   let failed = 0;
   for (const dep of listAll()) {

@@ -58,16 +58,12 @@ app.use(cookieParser());
 app.use(hostValidation);
 app.use(timeoutMiddleware);
 
-// Activity trail: the caller's IP for every audit row, and a record of every change and refused request.
 app.use(require('./services/trailService').middleware);
 
 app.use('/', webhookRoutes);
 
 app.use(express.json({ limit: '1mb' }));
 
-// The dashboard lives under the /sentinel base path. Behind nginx the prefix is already removed before it gets here;
-// without nginx (Docker, the Cloudflare tunnel, development) we remove it ourselves. Harmless when it is not there,
-// so this no longer depends on NODE_ENV (which also decides how safe cookies are).
 app.use((req, res, next) => {
   if (req.url === '/sentinel' || req.url.startsWith('/sentinel/') || req.url.startsWith('/sentinel?')) {
     req.url = req.url.slice('/sentinel'.length) || '/';
@@ -75,7 +71,6 @@ app.use((req, res, next) => {
   next();
 });
 
-// Access policy (services/policy.js): who may call what. Deny by default.
 app.use(enforcePolicy);
 
 app.use('/', healthRoutes);
@@ -112,10 +107,8 @@ app.use('/', apiDocsRoutes);
 
 const frontendOut = path.join(__dirname, '..', 'frontend', 'out');
 
-// Serve Next.js static assets
 app.use('/_next', express.static(path.join(frontendOut, '_next')));
 app.use('/styles', express.static(path.join(frontendOut, 'styles')));
-// No icon is shipped. Answering "no content" keeps browsers from logging a 404 error on their first visit.
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 app.get('/tailwind.css',(req, res) => res.sendFile(path.join(frontendOut, 'tailwind.css')));
 
@@ -142,16 +135,12 @@ app.get('/dashboard/monitoring', (req, res) => res.sendFile(path.join(frontendOu
 
 app.get('/dashboard/apps/:name/autopsy', (req, res) => res.sendFile(path.join(frontendOut, 'dashboard/apps/[name]/autopsy.html')));
 
-// Public pages opened from alerts and links (no login needed: the data routes decide what is shown)
 app.get('/rollback/:token', (req, res) => res.sendFile(path.join(frontendOut, 'rollback/[token].html')));
-// Same URL as the JSON API in routes/alerts.js: that route hands browsers (Accept: text/html) over to this page.
 app.get('/status/:repoName', (req, res) => res.sendFile(path.join(frontendOut, 'status/[repoName].html')));
 
-// Admin pages
 app.get('/admin',(req, res) => res.sendFile(path.join(frontendOut, 'admin.html')));
 app.get('/admin/users', (req, res) => res.sendFile(path.join(frontendOut, 'admin/users.html')));
 app.get('/admin/members', (req, res) => res.sendFile(path.join(frontendOut, 'admin/members.html')));
-// Sign-up page for an invite link (public: the link is the credential)
 app.get('/invite/:token', (req, res) => res.sendFile(path.join(frontendOut, 'invite/[token].html')));
 app.get('/admin/security', (req, res) => res.sendFile(path.join(frontendOut, 'admin/security.html')));
 app.get('/admin/audit', (req, res) => res.sendFile(path.join(frontendOut, 'admin/audit.html')));
@@ -162,17 +151,14 @@ app.get('/admin/domain',(req, res) => res.sendFile(path.join(frontendOut, 'admin
 app.get('/admin/nodelogs', (req, res) => res.sendFile(path.join(frontendOut, 'admin/nodelogs.html')));
 app.get('/admin/audit-scan', (req, res) => res.sendFile(path.join(frontendOut, 'admin/audit-scan.html')));
 
-// Auth pages
 app.get('/login', (req, res) => res.sendFile(path.join(frontendOut, 'login.html')));
 
-// Landing page
 app.get('/', (req, res) => res.sendFile(path.join(frontendOut, 'index.html')));
 
 app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ message: 'Request body too large' });
   }
-  // A body the caller sent badly (not JSON, wrong encoding) is the caller's mistake: 400, not a server error.
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ message: 'The request body is not valid JSON' });
   }

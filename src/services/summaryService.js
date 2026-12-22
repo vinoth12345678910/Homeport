@@ -1,10 +1,3 @@
-// Dashboards (docs/ROADMAP_ROUND2.md, step 4): one call for the main dashboard and one for the admin dashboard.
-//
-//   overview(user)    every signed-in person: their apps only (an owner sees all), health, version, strategy,
-//                     public URL, recent activity on those apps, recent incidents; the security score for owners
-//   adminOverview()   owner: members, invites, keys, activity trail, node logs, security scan, public tunnels
-//
-// Everything is read-only and comes from the services that own the data.
 
 const fs = require('fs');
 const path = require('path');
@@ -27,7 +20,6 @@ function appStatus(repo, deps, incidents24h) {
   if (!everUp) return 'down';
   const live = safe(() => require('./flightRecorder').inspectContainerState(repo), null);
   if (live && (live.health === 'crashing' || live.health === 'down')) return live.health;
-  // Serving, but something went wrong lately: a crash in the last 24h or a failed latest deploy (old version still up).
   if (incidents24h > 0 || /^FAILED/.test(latest.state)) return 'degraded';
   return 'up';
 }
@@ -54,7 +46,7 @@ function activityFor(user, apps, limit) {
   const db = getDb();
   const isOwner = accessService.can(user, 'trail.view');
   const toEntry = (r) => {
-    let d = null; try { d = r.details ? JSON.parse(r.details) : null; } catch { /* not JSON */ }
+    let d = null; try { d = r.details ? JSON.parse(r.details) : null; } catch {}
     return {
       id: r.id, time: r.created_at, user: r.username || 'system', action: r.action,
       app: r.resource_type === 'app' ? r.resource_id : (d && d.app) || null,
@@ -62,7 +54,6 @@ function activityFor(user, apps, limit) {
     };
   };
   if (isOwner) return db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT ?').all(limit).map(toEntry);
-  // Others: what happened on their apps, and what they did themselves. Never other people's refused attempts.
   const ph = apps.map(() => '?').join(',');
   const appCond = apps.length ? `(resource_type = 'app' AND resource_id IN (${ph}))` : '0';
   return db.prepare(`SELECT * FROM audit_log WHERE (${appCond} AND action != 'access.denied') OR user_id = ? ORDER BY id DESC LIMIT ?`)

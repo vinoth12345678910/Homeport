@@ -1,5 +1,3 @@
-// Run: node test/unit/quarantine_api.test.js
-// Add-on 2 (Quarantine) over real HTTP: the real app on a random port, a temp data dir and a fake docker.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -56,7 +54,7 @@ t('requires authentication', async () => {
 });
 t('a user who does not own the app (and is not an admin) cannot touch it', async () => {
   const r = await json(await call('POST', '/apps/myapp/quarantine', { key: 'stranger-key-123' }));
-  assert.strictEqual(r.status, 401); // unknown key
+  assert.strictEqual(r.status, 401);
   const db = getDb();
   db.prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('mallory', 'm@x.io', 'x', 'mallory-key-123456', 'member')").run();
   clearCalls();

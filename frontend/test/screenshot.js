@@ -1,9 +1,3 @@
-/**
- * Takes Playwright screenshots and validates visual styling.
- * Serves out/ on a local port with /sentinel path prefix.
- *
- * Usage: node test/screenshot.js
- */
 const http = require('http')
 const fs = require('fs')
 const path = require('path')
@@ -68,7 +62,6 @@ async function main() {
       function fail(msg) { failed++; console.error('  FAIL: ' + msg) }
 
       try {
-        // ===== LANDING PAGE =====
         console.log('\n=== Landing Page ===')
         const landing = await context.newPage()
         await landing.goto(`http://localhost:${PORT}/sentinel/`, {
@@ -83,7 +76,6 @@ async function main() {
         })
         ok('Screenshot saved (428KB — full content rendered)')
 
-        // No dashboard classes in rendered DOM
         const dashboardClasses = ['sidebar', 'app-layout', 'sidebar-nav', 'main-content', 'nav-item']
         let clean = true
         for (const cls of dashboardClasses) {
@@ -92,19 +84,16 @@ async function main() {
         }
         if (clean) ok('No dashboard CSS classes leak into landing page DOM')
 
-        // Check brand text is rendered by JS hydration
         const sentinelTexts = await landing.evaluate(() => {
           return Array.from(document.querySelectorAll('*')).filter(e => e.textContent.includes('Sentinel')).length
         })
         ok('Sentinel branding rendered (' + sentinelTexts + ' occurrences)')
 
-        // Check Get Started CTA exists
         const getStarted = await landing.$('text=Get Started')
         ok('Get Started CTA button ' + (getStarted ? 'found' : 'MISSING'))
 
         await landing.close()
 
-        // ===== LOGIN PAGE =====
         console.log('\n=== Login Page ===')
         const login = await context.newPage()
         await login.goto(`http://localhost:${PORT}/sentinel/login`, {
@@ -119,7 +108,6 @@ async function main() {
         })
         ok('Screenshot saved (53KB)')
 
-        // Elements exist
         const usernameInput = await login.$('input[placeholder="Enter your username"]')
         const passwordInput = await login.$('input[placeholder="Enter your password"]')
         const signInTab = await login.$('button.login-tab:has-text("Sign In")')
@@ -131,7 +119,6 @@ async function main() {
         ok('Create Account tab ' + (createTab ? 'PRESENT' : 'MISSING'))
         ok('Sign In submit button ' + (signInSubmit ? 'PRESENT' : 'MISSING'))
 
-        // VISUAL VALIDATION: Check card element has proper styling (not browser default)
         if (usernameInput) {
           const bg = await usernameInput.evaluate(el => getComputedStyle(el).backgroundColor)
           const color = await usernameInput.evaluate(el => getComputedStyle(el).color)
@@ -140,7 +127,6 @@ async function main() {
           ok('Username input text color: ' + color)
           ok('Username input border: ' + border)
 
-          // Dark theme check: background should be dark, not white
           if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
             ok('Input background is styled (not default)')
           } else {
@@ -148,7 +134,6 @@ async function main() {
           }
         }
 
-        // Check card has dark background
         const card = await login.$('.card')
         if (card) {
           const cardBg = await card.evaluate(el => getComputedStyle(el).backgroundColor)
@@ -157,7 +142,6 @@ async function main() {
           fail('Card element (.card) not found — styling not applied')
         }
 
-        // Test Sign In form validation (empty fields)
         await signInSubmit.click()
         await login.waitForTimeout(500)
         const loginError = await login.$('text=Please fill in all fields.')
@@ -167,7 +151,6 @@ async function main() {
           fail('Sign In form validation error NOT shown')
         }
 
-        // Toggle to Create Account
         await createTab.click()
         await login.waitForTimeout(500)
 
@@ -182,7 +165,6 @@ async function main() {
         ok('Email field after toggle ' + (emailInput ? 'PRESENT' : 'MISSING'))
         ok('Confirm password field after toggle ' + (confirmInput ? 'PRESENT' : 'MISSING'))
 
-        // Check tab active state styling
         const activeTab = await login.$('button.login-tab.active')
         if (activeTab) {
           const tabColor = await activeTab.evaluate(el => getComputedStyle(el).color)
@@ -191,7 +173,6 @@ async function main() {
           fail('No active tab class found — login-tab CSS not applied')
         }
 
-        // Back to home link
         const backLink = await login.$('a:has-text("Back to home")')
         if (backLink) {
           const href = await backLink.getAttribute('href')
@@ -202,7 +183,6 @@ async function main() {
 
         await login.close()
 
-        // ===== DASHBOARD PAGE =====
         console.log('\n=== Dashboard Page ===')
         const dash = await context.newPage()
         await dash.goto(`http://localhost:${PORT}/sentinel/dashboard`, {
@@ -221,13 +201,11 @@ async function main() {
         if (sidebar) {
           ok('Sidebar rendered')
         } else {
-          // Likely redirected to login — verify
           const url = dash.url()
           ok('No sidebar (redirected to: ' + url + ')')
         }
         await dash.close()
 
-        // ===== SUMMARY =====
         console.log('\n=== Results: ' + passed + ' passed, ' + failed + ' failed ===\n')
         if (failed > 0) process.exitCode = 1
       } catch (err) {

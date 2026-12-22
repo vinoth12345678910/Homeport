@@ -2,10 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, RotateCcw, Skull, X } from 'lucide-react'
 
-/*
-  "Break production": a staged outage the visitor triggers themselves.
-  phase: idle → down (page dies) → recover (Sentinel takes over) → restored (toast) → idle
-*/
 
 const CrashCtx = createContext({ phase: 'idle', phaseRef: { current: 'idle' }, trigger: () => {} })
 export const useCrash = () => useContext(CrashCtx)
@@ -13,7 +9,6 @@ export const useCrash = () => useContext(CrashCtx)
 const DOWN_MS = 2200
 const RECOVER_MS = 2600
 
-/* Tiny synthesized sounds: no audio files needed. */
 function useSfx() {
   const ctxRef = useRef(null)
   const get = () => {
@@ -85,7 +80,6 @@ export function CrashProvider({ children }) {
       }, DOWN_MS + RECOVER_MS),
       setTimeout(() => set('idle'), DOWN_MS + RECOVER_MS + 7000),
     ]
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const dismiss = () => {
@@ -95,7 +89,6 @@ export function CrashProvider({ children }) {
 
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
 
-  // Lock scroll during the outage.
   useEffect(() => {
     const busy = phase === 'down' || phase === 'recover'
     document.documentElement.style.overflow = busy ? 'hidden' : ''
@@ -110,7 +103,6 @@ export function CrashProvider({ children }) {
   )
 }
 
-/* ─────────────────────────  The button  ───────────────────────── */
 
 export function BreakButton() {
   const { trigger, phase } = useCrash()
@@ -132,13 +124,11 @@ export function BreakButton() {
   )
 }
 
-/* The hero's centrepiece: a launch-console button under a hazard ring. */
 export function BigRedButton({ innerRef }) {
   const { trigger, phase } = useCrash()
   const busy = phase === 'down' || phase === 'recover'
   return (
     <div ref={innerRef} className="relative grid place-items-center w-[230px] h-[230px] sm:w-[260px] sm:h-[260px] shrink-0 group">
-      {/* rotating hazard ring with text */}
       <svg viewBox="0 0 200 200" className="absolute inset-0 w-full h-full animate-[radar_18s_linear_infinite] group-hover:animate-[radar_3s_linear_infinite]" aria-hidden="true">
         <defs>
           <path id="ring" d="M100,100 m-86,0 a86,86 0 1,1 172,0 a86,86 0 1,1 -172,0" />
@@ -148,7 +138,6 @@ export function BigRedButton({ innerRef }) {
         </text>
       </svg>
       <div className="absolute inset-[15%] rounded-full hazard opacity-90 [mask:radial-gradient(circle,transparent_62%,#000_63%)]" aria-hidden="true" />
-      {/* pulse */}
       <span className="absolute inset-[24%] rounded-full bg-signal/40 animate-ping" aria-hidden="true" />
       <button
         type="button"
@@ -171,7 +160,6 @@ export function BigRedButton({ innerRef }) {
   )
 }
 
-/* ─────────────────────────  Overlay  ───────────────────────── */
 
 const ERRORS = [
   'GET /checkout 502 Bad Gateway',
@@ -233,10 +221,8 @@ function Down() {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.5, times: [0, 0.15, 0.3, 0.45, 0.6, 1] }}
     >
-      {/* scanlines */}
       <div className="absolute inset-0 pointer-events-none opacity-30" style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.25) 0 2px, transparent 2px 5px)' }} />
 
-      {/* hazard tape */}
       {['top-[9%] -rotate-3', 'bottom-[12%] rotate-2'].map((pos, i) => (
         <div key={pos} className={`absolute -left-20 -right-20 ${pos} hazard h-12 border-y-4 border-ink overflow-hidden`}>
           <div className={`flex w-max h-full items-center ${i ? 'animate-marquee-rev' : 'animate-marquee-fast'}`}>
@@ -247,7 +233,6 @@ function Down() {
         </div>
       ))}
 
-      {/* error rain */}
       <div className="absolute inset-0 pointer-events-none">
         {ERRORS.map((e, i) => (
           <motion.div
@@ -294,7 +279,6 @@ function Recover() {
       exit={{ clipPath: 'circle(0% at 50% 50%)' }}
       transition={{ duration: 0.6, ease: [0.65, 0, 0.35, 1] }}
     >
-      {/* radar */}
       <div aria-hidden="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[140vmax] h-[140vmax] rounded-full">
         <div className="absolute inset-0 rounded-full animate-radar-fast" style={{ background: 'conic-gradient(from 0deg, transparent 0deg, transparent 290deg, rgba(255,79,0,0.45) 360deg)' }} />
         {[12, 24, 36, 48].map((r) => (
@@ -349,7 +333,6 @@ function CrashOverlay({ phase }) {
   )
 }
 
-/* ─────────────────────────  Toast  ───────────────────────── */
 
 function RecoveredToast({ show, stats, onAgain, onClose }) {
   return (

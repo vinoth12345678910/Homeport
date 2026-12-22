@@ -1,7 +1,4 @@
 #!/bin/bash
-# monitor.sh: crashes that Docker already recovered from are read from `docker events`, one line per crash.
-# An OOM kill (an "oom" event plus a "die" with 137) counts once; clean exits (0, 143), other containers and old events are ignored.
-# Run: bash test/unit/monitor_events.test.sh
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT; FAIL=0
 ok(){ echo "ok   $1"; }; bad(){ echo "FAIL $1"; FAIL=1; }
 mkdir "$TMP/bin"; sed -n '/^recovered_crash()/,/^}/p' "$ROOT/scripts/monitor.sh" > "$TMP/rc.sh"

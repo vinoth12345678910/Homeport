@@ -1,5 +1,3 @@
-// Run: node test/unit/cli.test.js
-// Tests cli/bin/sentinel.js helpers and end-to-end CLI commands against a real Express app.
 const assert = require('assert');
 const cp = require('child_process');
 const fs = require('fs');
@@ -115,7 +113,6 @@ t('CLI keeps a refresh token and renews an expired access token by itself', asyn
   assert.ok(cfg.refreshToken, 'signup/login must store the refresh token');
   assert.strictEqual(fs.statSync(cfgFile).mode & 0o777, 0o600, 'config file must stay private');
 
-  // As if the 15-minute access token had expired:
   fs.writeFileSync(cfgFile, JSON.stringify({ ...cfg, token: 'expired.invalid.token' }));
   const apps = await runCli(['apps']);
   assert.strictEqual(apps.status, 0, apps.stderr);
@@ -123,11 +120,10 @@ t('CLI keeps a refresh token and renews an expired access token by itself', asyn
   assert.notStrictEqual(renewed.token, 'expired.invalid.token', 'access token was not renewed');
   assert.ok(renewed.refreshToken && renewed.refreshToken !== cfg.refreshToken, 'refresh token must rotate');
 
-  // Refresh token gone: a clear failure, not a hang or a crash.
   fs.writeFileSync(cfgFile, JSON.stringify({ ...renewed, token: 'expired.invalid.token', refreshToken: null }));
   const lost = await runCli(['apps']);
   assert.notStrictEqual(lost.status, 0);
-  fs.writeFileSync(cfgFile, JSON.stringify(renewed)); // leave a good session for later tests
+  fs.writeFileSync(cfgFile, JSON.stringify(renewed));
 });
 
 t('CLI signup --invite sends the invite the API expects', async () => {
@@ -147,7 +143,6 @@ t('CLI signup --invite sends the invite the API expects', async () => {
   assert.notStrictEqual(none.status, 0, 'signup without an invite must still be refused');
 });
 
-// `sentinel up` / `build` / `down` against a fake docker: every argument is recorded so it can be checked.
 function fakeDocker() {
   const bin = path.join(TMP, 'fakebin'); fs.mkdirSync(bin, { recursive: true });
   const log = path.join(TMP, 'docker.log'); const has = path.join(TMP, 'has-image');
@@ -204,7 +199,7 @@ t('CLI up: an image that already exists is not rebuilt; --rebuild forces it; --i
 
 t('CLI central up/down: the central account service runs from the same image, with its own volume and no secrets on the command line', async () => {
   const d = fakeDocker(); fs.writeFileSync(d.has, '');
-  const port = new URL(base).port; // answers /health, so the CLI sees it come up
+  const port = new URL(base).port;
   const out = await runCli(['central', 'up', '--port', port, '--public-url', 'https://account.example.test', '--no-signup'], d.env);
   assert.strictEqual(out.status, 0, out.stderr + out.stdout);
   const run = d.lines().find((l) => l.startsWith('run '));

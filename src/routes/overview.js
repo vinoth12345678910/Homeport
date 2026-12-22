@@ -1,7 +1,3 @@
-// Dashboards (docs/ROADMAP_ROUND2.md, step 4).
-//
-//   GET /overview         main dashboard for anyone signed in: only the apps they can reach
-//   GET /overview/admin   admin dashboard: members, keys, trail, node logs, security score (owner, trail.view)
 
 const express = require('express');
 const { apiRateLimiter } = require('../middleware/rateLimiter');

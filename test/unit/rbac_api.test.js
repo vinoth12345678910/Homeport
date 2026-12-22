@@ -1,6 +1,3 @@
-// Run: node test/unit/rbac_api.test.js
-// Roles over real HTTP: the real app on a random port, a temp database, no Docker.
-// The founder-plus-team story: one Owner, Developers, a Viewer and a stranger, and what each may do.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -13,7 +10,7 @@ Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
   GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-  API_RATE_LIMIT_MAX: '100000', // this test makes hundreds of calls from one address
+  API_RATE_LIMIT_MAX: '100000',
 });
 delete process.env.OPEN_SIGNUP;
 
@@ -27,7 +24,6 @@ let base; let server;
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
 
-// Bearer-token or api-key call. `as` is a user record from `people`, or 'adminkey', or null (anonymous).
 const people = {};
 function call(method, url, { as = null, body, headers = {} } = {}) {
   const h = { ...headers };
@@ -59,9 +55,6 @@ function seedDeployment(repo, id) {
 }
 const names = (arr) => arr.map((a) => a.repo_name || a.name).sort();
 
-// ---------------------------------------------------------------------------------------------------------------
-// Sign-up: the first user is the Owner, everyone else needs an invite
-// ---------------------------------------------------------------------------------------------------------------
 
 t('first sign-up becomes the Owner; the page can ask whether sign-up is open', async () => {
   assert.deepStrictEqual((await j(await call('GET', '/auth/signup-status'))).body, { first_user: true, open: true });
@@ -79,9 +72,6 @@ t('after the first user, sign-up without an invite is refused (403) with a helpf
   assert.strictEqual(getDb().prepare("SELECT COUNT(*) AS c FROM users WHERE username = 'mallory'").get().c, 0);
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// The team
-// ---------------------------------------------------------------------------------------------------------------
 
 t('set up the team: dave and dana (developers), vic (viewer), sam (stranger); apps and a grant', () => {
   const olivia = people.olivia;
@@ -89,12 +79,12 @@ t('set up the team: dave and dana (developers), vic (viewer), sam (stranger); ap
   const dana = addUser('dana', 'developer');
   const vic = addUser('vic', 'viewer');
   addUser('sam', 'developer');
-  addApp('alpha', dave);       // created by dave
-  addApp('beta', olivia);      // created by the owner
-  addApp('gamma', dana);       // created by dana
+  addApp('alpha', dave);
+  addApp('beta', olivia);
+  addApp('gamma', dana);
   const db = getDb();
-  db.prepare('INSERT INTO app_access (repo_name, user_id) VALUES (?, ?)').run('alpha', vic.id);  // vic can look at alpha
-  db.prepare('INSERT INTO app_access (repo_name, user_id) VALUES (?, ?)').run('beta', dave.id);  // dave works on beta too
+  db.prepare('INSERT INTO app_access (repo_name, user_id) VALUES (?, ?)').run('alpha', vic.id);
+  db.prepare('INSERT INTO app_access (repo_name, user_id) VALUES (?, ?)').run('beta', dave.id);
   seedDeployment('alpha', 'deploy-alpha-1');
   seedDeployment('beta', 'deploy-beta-1');
   seedDeployment('gamma', 'deploy-gamma-1');
@@ -121,9 +111,6 @@ t('static dashboard pages are not blocked by the policy', async () => {
   }
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Viewer
-// ---------------------------------------------------------------------------------------------------------------
 
 t('VIEWER sees only the apps they were granted', async () => {
   const r = await j(await call('GET', '/apps', { as: people.vic }));
@@ -161,9 +148,6 @@ t('VIEWER cannot manage people, see the audit trail, or create apps and projects
   }
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Developer
-// ---------------------------------------------------------------------------------------------------------------
 
 t('DEVELOPER reaches the apps they created and the ones they were granted, nothing else', async () => {
   const r = await j(await call('GET', '/apps', { as: people.dave }));
@@ -182,7 +166,6 @@ t('DEVELOPER can edit environment variables on reachable apps, but not on others
 });
 
 t('DEVELOPER has full control (quarantine, chaos, delete) only on the apps they CREATED', async () => {
-  // 400 = the policy let the request through and the route then rejected the bad body; 403 = the policy refused.
   assert.strictEqual(await status('POST', '/apps/alpha/quarantine', { as: people.dave, body: { reason: 42 } }), 400, 'creator');
   assert.strictEqual(await status('POST', '/apps/beta/quarantine', { as: people.dave, body: { reason: 42 } }), 403, 'only granted');
   assert.strictEqual(await status('POST', '/apps/beta/chaos', { as: people.dave, body: {} }), 403);
@@ -196,9 +179,6 @@ t('DEVELOPER cannot manage people, see the audit trail or all containers', async
   }
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Owner
-// ---------------------------------------------------------------------------------------------------------------
 
 t('OWNER sees every app and can reach all the controls', async () => {
   assert.deepStrictEqual(names((await j(await call('GET', '/apps', { as: people.olivia }))).body), ['alpha', 'beta', 'gamma']);
@@ -215,9 +195,6 @@ t('the admin API key (used by the pipeline) keeps working everywhere', async () 
   assert.strictEqual(await status('GET', '/members', { as: 'adminkey' }), 200);
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Resource URLs that name another resource
-// ---------------------------------------------------------------------------------------------------------------
 
 t('deployments are filtered by what you can reach, and a deployment of a hidden app is 404', async () => {
   const vicList = (await j(await call('GET', '/deployments', { as: people.vic }))).body;
@@ -244,14 +221,10 @@ t('SSE streams refuse unreachable apps (404) and anonymous callers (401); the to
   assert.strictEqual(await status('GET', '/apps/beta/logs/stream?token=not-a-token'), 401);
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Roles take effect immediately; removed members are locked out
-// ---------------------------------------------------------------------------------------------------------------
 
 t('a role change takes effect on the SAME token at once (the token is never trusted for the role)', async () => {
   const before = await status('POST', '/apps/alpha/env', { as: people.dana, body: { key: 'A', value: 'b' } });
   assert.strictEqual(before, 404, 'dana cannot reach alpha yet');
-  // grant dana alpha, then demote her to viewer with the token she already holds
   const grant = await j(await call('PUT', '/apps/alpha/access', { as: people.olivia, body: { user_ids: [people.vic.id, people.dana.id] } }));
   assert.strictEqual(grant.status, 200);
   assert.strictEqual(await status('POST', '/apps/alpha/env', { as: people.dana, body: { key: 'A', value: 'b' } }), 200);
@@ -259,7 +232,6 @@ t('a role change takes effect on the SAME token at once (the token is never trus
   assert.strictEqual(demote.status, 200);
   assert.strictEqual(await status('POST', '/apps/alpha/env', { as: people.dana, body: { key: 'A', value: 'b' } }), 403, 'same token, new role');
   assert.strictEqual(await status('GET', '/apps/alpha', { as: people.dana }), 200);
-  // her own app gamma: as a viewer she loses creator control immediately
   assert.strictEqual(await status('POST', '/apps/gamma/quarantine', { as: people.dana, body: { reason: 42 } }), 403);
   await call('PATCH', `/members/${people.dana.id}`, { as: people.olivia, body: { role: 'developer' } });
   assert.strictEqual(await status('POST', '/apps/gamma/quarantine', { as: people.dana, body: { reason: 42 } }), 400, 'promoted again');
@@ -284,15 +256,11 @@ t('an owner can never be left out: the last owner cannot be demoted or removed, 
   assert.strictEqual(await status('PATCH', `/users/${people.olivia.id}`, { as: people.olivia, body: { role: 'viewer' } }), 409, 'the older users route obeys the same rule');
   assert.strictEqual(await status('PATCH', `/members/${people.vic.id}`, { as: people.olivia, body: { role: 'wizard' } }), 400);
   assert.strictEqual(await status('PATCH', '/members/999999', { as: people.olivia, body: { role: 'viewer' } }), 404);
-  // with a second owner the first can step down
   const second = addUser('second', 'owner');
   assert.strictEqual(await status('PATCH', `/members/${people.olivia.id}`, { as: second, body: { role: 'developer' } }), 200);
   assert.strictEqual(await status('PATCH', `/members/${people.olivia.id}`, { as: second, body: { role: 'owner' } }), 200);
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Invites
-// ---------------------------------------------------------------------------------------------------------------
 
 t('an owner creates an invite; only a hash is stored; the public page can describe it', async () => {
   const r = await j(await call('POST', '/invites', { as: people.olivia, body: { role: 'viewer', apps: ['alpha'], note: 'new designer' } }));
@@ -357,9 +325,6 @@ t('an owner invite creates another owner; OPEN_SIGNUP=1 lets people in as viewer
   } finally { delete process.env.OPEN_SIGNUP; }
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Members, access, the organization
-// ---------------------------------------------------------------------------------------------------------------
 
 t('GET /orgs/me tells the frontend the role, permissions and per-app permissions', async () => {
   const dave = (await j(await call('GET', '/orgs/me', { as: people.dave }))).body;
@@ -401,9 +366,6 @@ t('who can reach an app: the owner reads and sets it, and the change is live', a
   assert.strictEqual(await status('PUT', '/apps/nope/access', { as: people.olivia, body: { user_ids: [] } }), 404);
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Audit: denied attempts are recorded
-// ---------------------------------------------------------------------------------------------------------------
 
 t('denied attempts and role changes are written to the audit log, with who and what', async () => {
   await call('GET', '/members', { as: people.vic });

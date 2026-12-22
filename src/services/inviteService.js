@@ -1,13 +1,3 @@
-// Invite links and the sign-up rule (docs/ROADMAP_ROUND2.md, MVP item 1).
-//
-// Sign-up rule:
-//   - the very first user becomes the Owner
-//   - after that, only someone holding a valid invite link can sign up, and they get the role the invite carries
-//   - OPEN_SIGNUP=1 restores self sign-up (as Viewer) for installs that want it
-//
-// An invite link is shown ONCE when it is created: only a SHA-256 hash of the token is stored, so a copy of the
-// database cannot be used to sign up. Invites are single-use, expire (default 72 hours, at most 30 days) and can
-// be revoked. There is no email server: the owner copies the link and sends it.
 
 const crypto = require('crypto');
 const { getDb } = require('../db');
@@ -56,7 +46,6 @@ function createInvite({ role, apps = [], teamId = null, note = '', ttlHours = DE
   return { id: Number(info.lastInsertRowid), token, role: normalized, apps: wanted, team_id: joins, note: cleanNote, expires_at: expiresAt };
 }
 
-/** The invite row for a token if it can still be used, otherwise null. */
 function findValidInvite(token) {
   if (typeof token !== 'string' || token.length < 16 || token.length > 200) return null;
   const row = getDb().prepare('SELECT * FROM invites WHERE token_hash = ?').get(hashToken(token));
@@ -64,7 +53,6 @@ function findValidInvite(token) {
   return row;
 }
 
-/** Public description of an invite (what the sign-up page shows). */
 function describeInvite(token) {
   const row = findValidInvite(token);
   if (!row) return null;
@@ -76,13 +64,11 @@ function userCount() {
   return getDb().prepare('SELECT COUNT(*) AS c FROM users').get().c;
 }
 
-/** Is self sign-up available right now? (the first user, or OPEN_SIGNUP=1) */
 function signupStatus() {
   const first = userCount() === 0;
   return { first_user: first, open: first || process.env.OPEN_SIGNUP === '1' };
 }
 
-/** Decide whether this sign-up may go ahead and with which role. */
 function signupDecision(inviteToken) {
   if (userCount() === 0) return { allowed: true, role: 'owner', invite: null };
   if (inviteToken) {
@@ -94,10 +80,6 @@ function signupDecision(inviteToken) {
   return { allowed: false, message: 'Sign-up is by invitation. Ask your organization owner for an invite link.' };
 }
 
-/**
- * Mark an invite as used by a new user and give them the apps it carries. Call inside the same transaction
- * that creates the user: the UPDATE only succeeds while the invite is unused, so it can never be used twice.
- */
 function consumeInvite(db, invite, userId) {
   const changed = db.prepare('UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL')
     .run(nowSql(), userId, invite.id).changes;

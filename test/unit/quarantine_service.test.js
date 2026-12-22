@@ -1,5 +1,3 @@
-// Run: node test/unit/quarantine_service.test.js
-// Add-on 2 (Quarantine) service logic against a fake `docker` that records every call.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -17,7 +15,6 @@ Object.assign(process.env, {
 });
 process.env.PATH = `${BIN}:${process.env.PATH}`;
 
-// FAKE_FAIL = comma list of docker subcommands that should fail (e.g. "pause,logs")
 fs.writeFileSync(path.join(BIN, 'docker'), `#!/bin/bash
 echo "$*" >> "$DOCKER_LOG"
 case ",$FAKE_FAIL," in *",$1,"*) echo "simulated failure" >&2; exit 1;; esac
@@ -53,7 +50,7 @@ function reset(repo = 'myapp', { active = 'myapp', env = {} } = {}) {
   if (active) fs.writeFileSync(path.join(REPOS, repo, 'active_container.txt'), active);
   fs.writeFileSync(INSPECT, JSON.stringify(INSPECT_JSON));
   fs.writeFileSync(DOCKER_LOG, '');
-  getDb().prepare('DELETE FROM audit_log').run(); // audit rows from earlier tests share the app name
+  getDb().prepare('DELETE FROM audit_log').run();
   delete process.env.FAKE_FAIL; delete process.env.FAKE_NO_CONTAINER;
   Object.assign(process.env, env);
 }

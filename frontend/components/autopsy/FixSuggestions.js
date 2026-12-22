@@ -1,6 +1,3 @@
-// Failure Playbooks: "likely cause" suggestions on the autopsy page.
-// Suggestion: { id, title, explanation, confidence: 'likely', action: { type, label, ... } | null }
-// These are heuristics, so they are always labelled "likely" and nothing is applied without a click.
 import { useState } from 'react'
 import Link from 'next/link'
 import { Lightbulb } from 'lucide-react'

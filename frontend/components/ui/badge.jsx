@@ -17,7 +17,6 @@ const badgeVariants = cva(
           "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-primary underline-offset-4 [a&]:hover:underline",
-        // Soft status colors (Sentinel additions).
         success: "bg-success-soft text-success",
         warning: "bg-warning-soft text-warning",
         danger: "bg-destructive/10 text-destructive",

@@ -1,7 +1,3 @@
-// Flight Recorder: the crash autopsy. Data: GET /autopsies/:id
-// { id, deployment_id, repo_name, detected_at, reason, exit_code, oom_killed, drill, log_tail[], metrics,
-//   commit: { bad, good, changed_files[], diff_stat }, rolled_back_to, rollback_status, alert_sent,
-//   suggestions[], ai_root_cause }
 import { useState } from 'react'
 import { Siren, GitCompareArrows, Undo2, BellRing, Sparkles } from 'lucide-react'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'

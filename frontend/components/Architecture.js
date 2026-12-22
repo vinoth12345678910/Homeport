@@ -59,7 +59,6 @@ export default function Architecture() {
         <SectionTitle />
 
         <div className="relative p-[1px] rounded-3xl bg-gradient-to-b from-white/[0.06] to-transparent overflow-hidden">
-          {/* Inner glow */}
           <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/5 via-transparent to-blue-500/5 rounded-3xl" />
 
           <div className="relative bg-[#060b18]/95 backdrop-blur-2xl rounded-[calc(1.5rem-1px)] p-8 md:p-12">
@@ -76,7 +75,6 @@ export default function Architecture() {
                     <div
                       className={`flex items-center gap-3 px-6 py-4 rounded-2xl bg-gradient-to-r ${layer.color} shadow-lg hover:shadow-xl transition-shadow relative overflow-hidden group`}
                     >
-                      {/* Hover overlay */}
                       <div className="absolute inset-0 bg-white/0 group-hover:bg-white/5 transition-colors" />
                       <div className="relative flex items-center gap-3">
                         {layer.icon}
@@ -85,7 +83,6 @@ export default function Architecture() {
                     </div>
                   </motion.div>
 
-                  {/* Connector line */}
                   {i < layers.length - 1 && (
                     <motion.div
                       initial={{ opacity: 0, scaleY: 0 }}

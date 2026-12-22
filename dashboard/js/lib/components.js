@@ -1,7 +1,6 @@
 (function () {
   'use strict';
 
-  /* ---- SVG Icons ---- */
   var ICONS = {
     home: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
     folder: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
@@ -69,7 +68,6 @@
   }
 
   var SentinelUI = {
-    /* ============ LAYOUT ============ */
 
     sidebar: function (sections, activePath) {
       activePath = activePath || '';
@@ -200,7 +198,6 @@
       return html;
     },
 
-    /* ============ CARD ============ */
 
     card: function (title, bodyHtml, options) {
       options = options || {};
@@ -286,7 +283,6 @@
         '</div>';
     },
 
-    /* ============ TABLES ============ */
 
     table: function (headers, rows, emptyText) {
       if (!rows || rows.length === 0) {
@@ -334,7 +330,6 @@
       return html;
     },
 
-    /* ============ BADGES ============ */
 
     badge: function (text, type) {
       type = type || 'neutral';
@@ -368,7 +363,6 @@
       return '<span class="status-chip ' + esc(status) + '">' + esc(status.charAt(0).toUpperCase() + status.slice(1)) + '</span>';
     },
 
-    /* ============ FORM ELEMENTS ============ */
 
     input: function (label, name, type, value, placeholder, options) {
       options = options || {};
@@ -434,7 +428,6 @@
       return '<div class="form-row">' + children.join('') + '</div>';
     },
 
-    /* ============ BUTTONS ============ */
 
     button: function (text, type, size, options) {
       options = options || {};
@@ -467,7 +460,6 @@
         '</button>';
     },
 
-    /* ============ MODALS ============ */
 
     modal: function (title, bodyHtml, footerHtml) {
       return '<div class="modal-overlay">' +
@@ -497,7 +489,6 @@
       return SentinelUI.modal('Confirm', body, footer);
     },
 
-    /* ============ TABS ============ */
 
     tabs: function (tabDefs, activeTab) {
       if (!tabDefs || !tabDefs.length) return '';
@@ -521,7 +512,6 @@
         '</div>';
     },
 
-    /* ============ TERMINAL ============ */
 
     terminal: function (lines, options) {
       options = options || {};
@@ -551,7 +541,6 @@
       return html;
     },
 
-    /* ============ PROGRESS ============ */
 
     progressBar: function (percent, type) {
       type = type || '';
@@ -561,7 +550,6 @@
         '</div>';
     },
 
-    /* ============ DEPLOYMENT STAGES ============ */
 
     deployStage: function (name, detail, status) {
       status = status || 'pending';
@@ -613,7 +601,6 @@
       return html;
     },
 
-    /* ============ WIZARD STEPS ============ */
 
     wizardSteps: function (steps, currentStep) {
       if (!steps || !steps.length) return '';
@@ -637,7 +624,6 @@
       return html;
     },
 
-    /* ============ STATES ============ */
 
     emptyState: function (title, message, icon) {
       icon = icon || ICONS.inbox;
@@ -666,7 +652,6 @@
         '</div>';
     },
 
-    /* ============ UTILITY ============ */
 
     dropdown: function (triggerHtml, items) {
       var html = '<div class="dropdown">' + triggerHtml + '<div class="dropdown-menu">';

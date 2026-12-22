@@ -1,6 +1,3 @@
-// Run: node test/unit/ai_review_stage.test.js
-// Add-on 7 end to end: scripts/preflight.sh -> preflight-cli.js -> aiReview.js -> the REAL @anthropic-ai/sdk,
-// talking to a local fake of the Claude API (no real key, no network, no cost).
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -14,7 +11,6 @@ const REPOS = path.join(TMP, 'repos');
 const API_KEY = 'test-key-123';
 const AWS = 'AKIA' + 'ABCDEFGHIJKLMNOP';
 
-// ---- fake Claude API ----
 const requests = [];
 let mode = 'ok';
 const REVIEW = { summary: 'The new query is built from user input.', findings: [{ severity: 'critical', file: 'src/app.js', line: 2, issue: 'SQL injection via req.query.id', fix: 'Use a parameterized query.' }] };
@@ -23,13 +19,12 @@ const server = http.createServer((req, res) => {
   req.on('data', (c) => (body += c));
   req.on('end', () => {
     let parsed = null;
-    try { parsed = JSON.parse(body); } catch { /* not json */ }
+    try { parsed = JSON.parse(body); } catch {}
     requests.push({ method: req.method, url: req.url, headers: req.headers, body: parsed });
     const send = (code, obj) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(obj)); };
-    if (mode === 'hang') return; // never answer
+    if (mode === 'hang') return;
     if (mode === '401') return send(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
     if (mode === '500') return send(500, { type: 'error', error: { type: 'api_error', message: 'boom' } });
-    // the SDK marks beta requests with the anthropic-beta header (the URL stays /v1/messages)
     if (mode === 'beta400' && String(req.headers['anthropic-beta'] || '').includes('server-side-fallback')) return send(400, { type: 'error', error: { type: 'invalid_request_error', message: 'fallbacks is not supported' } });
     send(200, {
       id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason: 'end_turn', stop_sequence: null,
@@ -38,7 +33,6 @@ const server = http.createServer((req, res) => {
   });
 });
 
-// ---- repositories ----
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t.io', ...args], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
 function makeApp(name, { leak = false } = {}) {
   const app = path.join(REPOS, name);
@@ -97,7 +91,6 @@ t('real SDK request: path, auth headers, fallback beta, body shape, and only the
   const q = requests[0];
   assert.strictEqual(q.method, 'POST');
   assert.ok(q.url.startsWith('/v1/messages'), q.url);
-  // SDK 1.x sends "Authorization: Bearer <key>"; older ones sent x-api-key. Either is fine, the key must be there.
   assert.ok([q.headers['x-api-key'], q.headers.authorization].some((v) => v && String(v).includes(API_KEY)), 'the API key is sent');
   assert.ok(q.headers['anthropic-version']);
   assert.ok(String(q.headers['anthropic-beta']).includes('server-side-fallback-2026-07-01'), q.headers['anthropic-beta']);

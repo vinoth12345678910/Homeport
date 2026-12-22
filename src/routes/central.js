@@ -1,14 +1,3 @@
-// Central account: link this server to a Sentinel account and sign in with it.
-//
-//   GET    /central/public                 { linked } for the login page: show "Sign in with your Sentinel account"?   (public)
-//   GET    /central/status                 link status                                                                  (any signed-in user)
-//   POST   /central/link/start             { central?, name?, url? } ask for a link code                                (settings.manage)
-//   POST   /central/link/poll              has the code been approved?                                                  (settings.manage)
-//   DELETE /central                        unlink this server                                                           (settings.manage)
-//   POST   /central/connect                connect MY central account to MY user: returns { url } to go to              (any signed-in user)
-//   DELETE /central/connect                disconnect it again                                                          (any signed-in user)
-//   GET    /central/start                  begin "sign in with your Sentinel account" (redirects)                       (public)
-//   GET    /central/callback               where the control plane sends the browser back to                            (public, token + state checked)
 
 const express = require('express');
 const authMiddleware = require('../middleware/authMiddleware');
@@ -18,7 +7,7 @@ const auditLogService = require('../services/auditLogService');
 const central = require('../services/centralService');
 
 const router = express.Router();
-const CODE = { NOT_LINKED: 409, ALREADY_LINKED: 409, NO_CENTRAL: 400, INVALID: 400, CENTRAL: 502, STATE: 400 }; // never 401: that would sign the person out
+const CODE = { NOT_LINKED: 409, ALREADY_LINKED: 409, NO_CENTRAL: 400, INVALID: 400, CENTRAL: 502, STATE: 400 };
 const fail = (res, err) => {
   if (err instanceof central.CentralError) return res.status(CODE[err.code] || 400).json({ message: err.message });
   console.error('Central error:', err);

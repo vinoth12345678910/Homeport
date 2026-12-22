@@ -1,7 +1,3 @@
-// OWNER: Vinoth | docs/ADDONS.md §6 — Chaos Drill
-//
-//   POST /apps/:repoName/chaos           start a drill (owner/admin only; body { confirm: true }; CHAOS_DRILL=1)
-//   GET  /apps/:repoName/chaos/:drillId  live timeline of a drill (poll this)
 
 const express = require('express');
 const authMiddleware = require('../middleware/authMiddleware');
@@ -13,7 +9,6 @@ const router = express.Router();
 
 const STATUS_BY_CODE = { INVALID: 400, DISABLED: 403, BUSY: 409, QUARANTINED: 409, COOLDOWN: 429, NO_CONTAINER: 404 };
 
-// Reach check. WHO may run a drill (owner, or the developer who created the app) is decided by enforcePolicy.
 function isOwnerOrAdmin(repoName, user) {
   return require('../services/accessService').hasAppAccess(user, repoName);
 }
@@ -28,7 +23,6 @@ function guard(req, res) {
 router.post('/apps/:repoName/chaos', authMiddleware, apiRateLimiter, (req, res) => {
   if (!guard(req, res)) return;
   if (process.env.CHAOS_DRILL !== '1') return res.status(403).json({ message: 'Chaos drill is disabled on this server' });
-  // The UI shows a dialog; the API needs the same explicit confirmation so a stray call can never take an app down.
   if (!req.body || req.body.confirm !== true) {
     return res.status(400).json({ message: 'Send { "confirm": true }: this really takes the app down until it recovers' });
   }

@@ -1,10 +1,3 @@
-// Server-wide settings kept in the database (table `settings`), changeable from the dashboard, CLI or API.
-//
-//   get / set / del        plain values (the base domain, routing mode, ...)
-//   getSecret / setSecret  secrets (Cloudflare API token, tunnel token): stored envelope-encrypted, never returned by
-//                          the API
-//   baseDomain()           the domain apps get subdomains of: BASE_DOMAIN from the environment wins, otherwise the
-//                          saved one, otherwise "" (no domain: apps are reached by port or a quick tunnel)
 
 const { getDb } = require('../db');
 const { encrypt, decrypt } = require('./encryption');
@@ -39,14 +32,12 @@ function getSecret(key) {
   try { return decrypt(v); } catch { return null; }
 }
 
-/** A hostname: letters, digits, dashes and dots, at least one dot, no wildcard. Lower-cased. null if invalid. */
 function cleanDomain(raw) {
   const d = String(raw || '').trim().toLowerCase().replace(/\.$/, '');
   if (d.length > 253) return null;
   return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(d) ? d : null;
 }
 
-/** The domain apps get subdomains of ("" when none is set). */
 function baseDomain() {
   const fromEnv = cleanDomain(process.env.BASE_DOMAIN);
   if (fromEnv) return fromEnv;

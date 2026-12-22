@@ -1,4 +1,3 @@
-// Run: node desktop/test/instances.test.js — the desktop app's server list (no Electron needed)
 const assert = require('assert'); const fs = require('fs'); const os = require('os'); const path = require('path'); const http = require('http');
 const inst = require('../lib/instances');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-desk-')); const file = path.join(dir, 'x', 'instances.json');

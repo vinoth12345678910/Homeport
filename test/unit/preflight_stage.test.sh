@@ -1,6 +1,4 @@
 #!/bin/bash
-# preflight.sh + preflight-cli.js end to end (real node, no Docker needed).
-# Run: bash test/unit/preflight_stage.test.sh
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -8,16 +6,14 @@ FAIL=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected [$3], got [$2])"; FAIL=1; fi; }
 
 REPOS="$TMP/repos"
-# fake key assembled at runtime so this file holds no secret-shaped literal
 LEAK_PREFIX="AKIA"; LEAK="${LEAK_PREFIX}ABCDEFGHIJKLMNOP"
-make_repo() { # $1 name, $2 = secret|clean
+make_repo() {
   local src="$REPOS/$1/source"; mkdir -p "$src"
   printf 'FROM node:20-alpine\nUSER node\n' > "$src/Dockerfile"
   rm -f "$src/leak.js"
-  # fixture assembled at runtime so this file holds no secret-shaped literal
   if [ "$2" = "secret" ]; then echo "const k = \"$LEAK\";" > "$src/leak.js"; fi
 }
-run_stage() { # $1 repo, rest = env assignments ; sets RC and OUT
+run_stage() {
   local repo="$1"; shift
   OUT="$(cd "$ROOT/scripts" && env "$@" REPOS_DIR="$REPOS" bash ./preflight.sh "$repo" dep-1 2>&1)"; RC=$?
 }

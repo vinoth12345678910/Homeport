@@ -101,7 +101,6 @@ export default function TerminalSection() {
         <SectionTitle />
 
         <div className="relative rounded-3xl border border-white/[0.08] bg-white/[0.02] shadow-2xl shadow-cyan-500/5 overflow-hidden">
-          {/* Terminal header */}
           <div className="flex items-center gap-2 px-6 py-3.5 border-b border-white/[0.06] bg-white/[0.02]">
             <div className="flex gap-1.5">
               <div className="w-2.5 h-2.5 rounded-full bg-red-500/60" />
@@ -115,7 +114,6 @@ export default function TerminalSection() {
             </span>
           </div>
 
-          {/* Terminal body */}
           <div className="p-6 md:p-8 font-mono text-sm leading-relaxed bg-[#03050a] min-h-[480px]">
             <Typewriter />
           </div>

@@ -1,10 +1,3 @@
-// The team model: solo vs team, protected production, member branch rules, fork sources.
-//
-//   solo   one person; every deploy goes straight through.
-//   team   an Owner (founder / product manager) controls production. Developers deploy PREVIEWS from their own
-//          branches (or their own fork) and ask for a production deploy, which an Owner approves.
-//
-// Nothing here runs a deploy: callers ask `deployDecision` what should happen and act on it.
 
 const { getDb } = require('../db');
 const accessService = require('./accessService');
@@ -12,14 +5,12 @@ const { isProductionBranch, slugify } = require('./previewNaming');
 
 const MODES = ['solo', 'team'];
 
-// ---- organization mode ----------------------------------------------------------------------------------------
 
 function getMode() {
   const row = getDb().prepare('SELECT mode FROM organizations ORDER BY id LIMIT 1').get();
   return row && MODES.includes(row.mode) ? row.mode : 'solo';
 }
 
-/** Switch mode. Going to team turns on "approval for production" for every app (owners can relax it per app). */
 function setMode(mode) {
   if (!MODES.includes(mode)) throw new Error('mode must be "solo" or "team"');
   const db = getDb();
@@ -36,18 +27,15 @@ function setMode(mode) {
   return mode;
 }
 
-/** Inviting a second person makes it a team. Safe to call any time. */
 function ensureTeam() {
   if (getMode() !== 'team') setMode('team');
 }
 
-// ---- production vs preview -------------------------------------------------------------------------------------
 
 function appSettings(repoName) {
   return getDb().prepare('SELECT repo_name, repo_url, require_approval, production_branch, preview_branches FROM app_configs WHERE repo_name = ?').get(repoName) || null;
 }
 
-/** Is this branch the production branch of the app? (`main`/`master` unless the app names its own.) */
 function isProduction(repoName, branch) {
   const app = appSettings(repoName);
   if (app && app.production_branch) return branch === app.production_branch;
@@ -119,19 +107,16 @@ function cleanBranchRules(list) {
   return out.length ? out : null;
 }
 
-/** "alice/*" matches alice/anything; "alice" matches alice and alice/anything; no wildcard = exact or sub-path. */
 function ruleMatches(rule, branch) {
   if (rule.endsWith('*')) return branch.startsWith(rule.slice(0, -1));
   return branch === rule || branch.startsWith(`${rule}/`);
 }
 
-/** The branch rules that apply to one person on one app (null = any non-production branch). */
 function branchRulesFor(user, repoName) {
   const row = getDb().prepare('SELECT branches FROM app_access WHERE repo_name = ? AND user_id = ?').get(repoName, user.id);
   return row ? parseBranches(row.branches) : null;
 }
 
-/** May this person deploy this (non-production) branch of the app? */
 function branchAllowed(user, repoName, branch) {
   if (!user || user.id === 0 || user.role === 'owner') return true;
   if (accessService.isCreator(user, repoName)) return true;
@@ -139,14 +124,7 @@ function branchAllowed(user, repoName, branch) {
   return !rules || rules.some((r) => ruleMatches(r, branch));
 }
 
-// ---- the deploy decision ---------------------------------------------------------------------------------------
 
-/**
- * What should happen when `user` asks to deploy `branch` of `repoName`?
- *   { action: 'deploy',  production }   go ahead
- *   { action: 'request', production }   production, but this person may not deploy it: ask an owner
- *   { action: 'deny',    reason }       not allowed (branch outside the member's rules)
- */
 function deployDecision({ user, repoName, branch }) {
   if (isProduction(repoName, branch)) {
     return accessService.can(user, 'app.deploy.production', repoName)
@@ -160,9 +138,7 @@ function deployDecision({ user, repoName, branch }) {
   return { action: 'deploy', production: false };
 }
 
-// ---- sources: the upstream repo and members' forks ---------------------------------------------------------------
 
-/** "https://github.com/acme/demo.git" -> "acme/demo". null if it is not a GitHub URL. */
 function fullNameFromUrl(url) {
   const m = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(String(url || '').trim());
   return m ? `${m[1]}/${m[2]}` : null;
@@ -264,22 +240,19 @@ function resolveSource({ repoName, fullName }) {
   if (!app) return { status: 'new' };
   const appFull = fullNameFromUrl(app.repo_url);
   if (!fullName || !appFull || appFull.toLowerCase() === String(fullName).toLowerCase()) {
-    // The app's own repository (or an older webhook payload without a full name): remember it as the upstream source.
     if (fullName && validFullName(fullName)) {
-      try { registerSource({ repoName, fullName, kind: 'upstream' }); } catch { /* another app owns that name: ignore */ }
+      try { registerSource({ repoName, fullName, kind: 'upstream' }); } catch {}
     }
     return { status: 'known', repo_name: repoName, kind: 'upstream' };
   }
   return { status: 'unregistered' };
 }
 
-/** A fork's previews are named after its owner so two people's `feature` branches never collide. */
 function forkPreviewKey(fullName, branch) {
   const owner = String(fullName).split('/')[0];
   return `${slugify(owner)}-${branch}`;
 }
 
-/** Which env file a deploy gets: production secrets never reach previews, and forks never get shared ones. */
 function envKind({ production, fork }) {
   if (fork) return 'fork';
   return production ? 'production' : 'preview';

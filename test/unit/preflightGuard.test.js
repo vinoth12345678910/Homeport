@@ -1,4 +1,3 @@
-// Run: node test/unit/preflightGuard.test.js
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -24,7 +23,6 @@ function repo(files) {
 const GOOD_DOCKERFILE = 'FROM node:20-alpine\nUSER node\nCOPY . .\nCMD ["node","server.js"]\n';
 const rules = (list) => list.map((f) => f.rule);
 
-// Secret fixtures are assembled at runtime so this test file itself holds no secret-shaped literals.
 const AWS = 'AKIA' + 'ABCDEFGHIJKLMNOP';
 const GH = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8';
 const STRIPE = 'sk_live_' + 'abcdefghijklmnop1234';

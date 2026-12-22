@@ -1,17 +1,3 @@
-// Sentinel central account service ("control plane").
-//
-// One small server that holds people's Sentinel accounts and knows which Sentinel servers belong to them. It is NOT in the
-// path of any deploy: every server keeps running, deploying and logging in locally if this service is down.
-//
-//   POST /api/signup, /api/login, /api/logout   GET /api/me
-//   POST /api/link/start                        a server asks for a code            (called by `sentinel link`)
-//   POST /api/link/poll                         the server waits for approval
-//   POST /api/link/approve                      the signed-in person approves the code
-//   GET  /api/instances                         my servers (+ online / last seen)   DELETE /api/instances/:id
-//   POST /api/instances/heartbeat               a server reports in                 DELETE /api/instances/self
-//   GET  /sso/authorize                         sends the browser back to a server with a one-minute signed token
-//
-// Run: node control-plane/server.js   (CP_PORT, CP_DATA, CP_PUBLIC_URL, CP_OPEN_SIGNUP=0 to close sign-up)
 
 const express = require('express');
 const cookieParser = require('cookie-parser');
@@ -32,7 +18,7 @@ function openDb(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   const file = path.join(dataDir, 'control-plane.db');
   const db = new Database(file);
-  try { fs.chmodSync(file, 0o600); } catch { /* best effort */ }
+  try { fs.chmodSync(file, 0o600); } catch {}
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(`
@@ -50,13 +36,12 @@ function openDb(dataDir) {
 
 function loadKeys(dataDir) {
   const f = path.join(dataDir, 'signing-key.json');
-  try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* first start */ }
+  try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
   const keys = token.generateKeyPair();
   fs.writeFileSync(f, JSON.stringify(keys), { mode: 0o600 });
   return keys;
 }
 
-/** A tiny per-IP limiter (this service has a handful of users; no dependency needed). */
 function limiter(max, windowMs) {
   const hits = new Map();
   return (req, res, next) => {
@@ -101,7 +86,6 @@ function createApp({ dataDir = process.env.CP_DATA || path.join(__dirname, 'data
 
   app.get('/health', (req, res) => res.json({ ok: true }));
 
-  // ---- accounts ---------------------------------------------------------------------------------------------
   function newSession(accountId) {
     const t = crypto.randomBytes(32).toString('base64url');
     db.prepare('INSERT INTO sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)').run(sha(t), accountId, now() + SESSION_DAYS * 86400000);
@@ -133,7 +117,6 @@ function createApp({ dataDir = process.env.CP_DATA || path.join(__dirname, 'data
   app.post('/api/login', strict, async (req, res) => {
     const { email, password } = req.body || {};
     const row = db.prepare('SELECT * FROM accounts WHERE email = ?').get(String(email || '').trim().toLowerCase());
-    // Same work and same answer whether or not the account exists
     const ok = await bcrypt.compare(String(password || ''), row ? row.password_hash : '$2b$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidinva');
     if (!row || !ok) return res.status(401).json({ message: 'Invalid email or password' });
     const t = newSession(row.id); setCookie(req, res, t);
@@ -153,7 +136,6 @@ function createApp({ dataDir = process.env.CP_DATA || path.join(__dirname, 'data
     return res.json({ account: { id: s.id, email: s.email, name: s.name }, open_signup: openSignup });
   });
 
-  // ---- linking a server ---------------------------------------------------------------------------------------
   app.post('/api/link/start', strict, (req, res) => {
     const url = cleanUrl(req.body && req.body.url);
     const name = String((req.body && req.body.name) || '').trim().slice(0, 60);
@@ -172,7 +154,6 @@ function createApp({ dataDir = process.env.CP_DATA || path.join(__dirname, 'data
     const row = db.prepare('SELECT * FROM link_codes WHERE device_hash = ?').get(h);
     if (!row || row.expires_at < now()) return res.json({ state: 'expired' });
     if (!row.account_id) return res.json({ state: 'pending' });
-    // Approved: hand the credentials over once, then forget the code
     db.prepare('DELETE FROM link_codes WHERE device_hash = ?').run(h);
     return res.json({ state: 'approved', instance_id: row.instance_id, instance_secret: row.instance_secret, public_key: keys.publicKey });
   });
@@ -191,14 +172,12 @@ function createApp({ dataDir = process.env.CP_DATA || path.join(__dirname, 'data
     return res.json({ message: 'Linked', name: row.name, url: row.url });
   });
 
-  // What the approving person sees before they confirm
   app.get('/api/link/preview', strict, needSession, (req, res) => {
     const row = db.prepare('SELECT name, url, expires_at, account_id FROM link_codes WHERE user_code = ?').get(String(req.query.code || '').trim().toUpperCase());
     if (!row || row.expires_at < now() || row.account_id) return res.status(404).json({ message: 'That code is wrong or has expired' });
     return res.json({ name: row.name, url: row.url });
   });
 
-  // ---- my servers --------------------------------------------------------------------------------------------------
   const present = (i) => ({ id: i.id, name: i.name, url: i.url, version: i.version, apps: i.apps, last_seen: i.last_seen, online: !!(i.last_seen && now() - i.last_seen < ONLINE_MS) });
 
   app.get('/api/instances', needSession, (req, res) => {
@@ -234,9 +213,6 @@ function createApp({ dataDir = process.env.CP_DATA || path.join(__dirname, 'data
     return res.json({ message: 'Removed' });
   });
 
-  // ---- sign in to a server --------------------------------------------------------------------------------------------
-  // The server sends the browser here with its state. If the person is signed in and owns the server, the browser goes
-  // straight back with one-minute signed tokens. The redirect target must be that server's own callback: never anything else.
   app.get('/sso/authorize', strict, (req, res) => {
     const { instance, state, redirect } = req.query;
     const inst = db.prepare('SELECT * FROM instances WHERE id = ?').get(String(instance || ''));
@@ -246,7 +222,6 @@ function createApp({ dataDir = process.env.CP_DATA || path.join(__dirname, 'data
     if (inst.account_id !== s.id) return res.status(403).send('This server belongs to another account');
     const exp = Math.floor(now() / 1000) + 60;
     const make = (purpose) => token.sign({ sub: s.id, email: s.email, aud: inst.id, purpose, state: String(state), jti: token.randomId(12), exp }, keys.privateKey);
-    // The server remembers which purpose (login or connect) it started for this state and only accepts that token.
     const q = new URLSearchParams({ state: String(state), token: make('login'), link_token: make('link') });
     return res.redirect(`${redirect}?${q}`);
   });

@@ -34,7 +34,6 @@ PREVIOUS_IMAGE_FILE="$REPO_DIR/previous_image.txt"
 HOST_PORT_FILE="$REPO_DIR/host_port.txt"
 CONTAINER_PORT_FILE="$REPO_DIR/container_port.txt"
 
-# PROMOTE_IMAGE is set only when Sentinel promotes a canary: deploy exactly the image the canary proved healthy.
 if [ -z "${PROMOTE_IMAGE:-}" ] && [ ! -f "$BUILD_FILE" ]; then
     log_error "Build file not found: $BUILD_FILE"
     update_state "FAILED_AT_DEPLOY"
@@ -44,10 +43,6 @@ fi
 IMAGE_TAG="${PROMOTE_IMAGE:-$(cat "$BUILD_FILE")}"
 log_info "Current image tag: $IMAGE_TAG"
 
-# --- Preview deploy (a branch other than main/master) ---------------------------------------------------------
-# A preview must NEVER touch production: it gets its own container (<app>-pv-<slug>) and its own state files under
-# previews/<slug>/. It does not use canary or Safe Rollout, does not remove the live container, and does not change
-# active_container.txt, active_image.txt, previous_image.txt, host_port.txt or health_path.txt.
 if [ -n "${PREVIEW_SLUG:-}" ]; then
     if ! echo "$PREVIEW_SLUG" | grep -qE '^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$'; then
         log_error "Invalid preview slug"
@@ -68,17 +63,9 @@ if [ -n "${PREVIEW_SLUG:-}" ]; then
     log_info "Preview deploy completed successfully"
     exit 0
 fi
-# ----------------------------------------------------------------------------------------------------------
 
-# --- Canary (strategy "canary", default off) --------------------------------------------------------------
-# Instead of replacing the running version, start the new image NEXT TO it as <app>-canary and hand over to
-# Sentinel (POST /apps/<app>/canary/begin). Sentinel then sends it a growing share of traffic through nginx and
-# promotes it or aborts. Needs a running stable container and an nginx config with the Sentinel upstream block.
-# If anything is missing we fall through to the normal deploy below (fail open: a deploy is never lost).
-# Exit codes: 21 = canary started (the pipeline stops here), 20 = the canary was not healthy (stable untouched).
 DEPLOY_STRATEGY="standard"
 if [ -f "$REPO_DIR/strategy.txt" ]; then DEPLOY_STRATEGY=$(tr -d '[:space:]' < "$REPO_DIR/strategy.txt"); fi
-# "bluegreen" uses the same hand-over: the new version starts next to the old one; Sentinel moves all traffic to it.
 if { [ "$DEPLOY_STRATEGY" = "canary" ] || [ "$DEPLOY_STRATEGY" = "bluegreen" ]; } && [ "${CANARY_PROMOTE:-0}" != "1" ] && [ -f "$ACTIVE_CONTAINER_FILE" ]; then
     LIVE_CONTAINER=$(cat "$ACTIVE_CONTAINER_FILE")
     LIVE_RUNNING=$(docker inspect -f '{{.State.Running}}' "$LIVE_CONTAINER" 2>/dev/null || echo "false")
@@ -142,19 +129,13 @@ sys.stdout.write(json.dumps({
     fi
 fi
 
-# A standard deploy replaces the stable version, so an unfinished canary of an older build must end first.
 if [ "${CANARY_PROMOTE:-0}" != "1" ] && grep -qE '"status": *"(running|promoting|promote_failed)"' "$REPO_DIR/canary/state.json" 2>/dev/null; then
     log_warn "A canary rollout is still running: aborting it before this deployment replaces the stable version"
     curl -s -o /dev/null -X POST "$BACKEND_URL/apps/$REPO_NAME/canary/abort" \
         -H "Content-Type: application/json" -H "x-api-key: $SENTINEL_API_KEY" \
         -d '{"reason":"Replaced by a standard deployment"}' 2>/dev/null || true
 fi
-# ----------------------------------------------------------------------------------------------------------
 
-# --- Safe Rollout (SAFE_ROLLOUT=1, default off) ---------------------------------------------
-# Start the new image on a spare port and prove it is healthy BEFORE it replaces the running
-# version. If it is not healthy, the running version is left untouched and we exit with 20
-# (pipeline.sh then skips rollback: there is nothing to roll back).
 SAFE_ROLLOUT="${SAFE_ROLLOUT:-0}"
 if [ "$SAFE_ROLLOUT" = "1" ] && [ -f "$ACTIVE_CONTAINER_FILE" ]; then
     LIVE_CONTAINER=$(cat "$ACTIVE_CONTAINER_FILE")
@@ -169,7 +150,7 @@ if [ "$SAFE_ROLLOUT" = "1" ] && [ -f "$ACTIVE_CONTAINER_FILE" ]; then
             cleanup_candidate() { docker rm -f "$CAND_NAME" >/dev/null 2>&1 || true; }
             trap cleanup_candidate EXIT
             trap 'exit 143' TERM INT
-            cleanup_candidate   # leftover from an interrupted deploy
+            cleanup_candidate
             log_info "Safe Rollout: starting candidate $CAND_NAME on port $CAND_PORT"
             build_run_opts "$CAND_NAME" "$CAND_PORT" "$CONTAINER_PORT" "$ENV_FILE"
             CAND_OK=1
@@ -188,9 +169,7 @@ if [ "$SAFE_ROLLOUT" = "1" ] && [ -f "$ACTIVE_CONTAINER_FILE" ]; then
         fi
     fi
 fi
-# ----------------------------------------------------------------------------------------------
 
-# Save previous image info before deploying new one
 if [ -f "$ACTIVE_CONTAINER_FILE" ]; then
     OLD_CONTAINER=$(cat "$ACTIVE_CONTAINER_FILE")
     if docker inspect "$OLD_CONTAINER" > /dev/null 2>&1; then
@@ -206,7 +185,6 @@ if [ -f "$ACTIVE_CONTAINER_FILE" ]; then
     fi
 else
     log_info "No active container found. First deployment."
-    # Clean up any leftover failed container from a previous aborted first deploy.
     docker rm -f "$REPO_NAME" >/dev/null 2>&1 || true
 fi
 

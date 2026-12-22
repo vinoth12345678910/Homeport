@@ -1,6 +1,4 @@
 #!/bin/bash
-# Strict pass/fail run of the SMALL-TEAM journey: an owner and two developers against the live Sentinel (:3100) and the real
-# GitHub repo vinoth12345678910/Team. Usage: team_verify.sh T0 T1 ...   exit 0 only when every check passed
 SP=/private/tmp/claude-501/s/951314466720/scratchpad; CLI="node /Users/vinothanandgani/Dev/sentinl/cli/bin/sentinel.js"
 APP=Team; REPO=https://github.com/vinoth12345678910/Team; FULL=vinoth12345678910/Team; PW='correct-horse-staple-9'
 PASS=0; FAIL=0; FAILED=()
@@ -10,10 +8,8 @@ chk() { if eval "$2"; then ok "$1"; else no "$1" "$3"; fi; }
 hdr() { echo; echo "=== $1"; }
 jq_() { python3 -c "import sys,json;d=json.load(sys.stdin);print(eval(sys.argv[1]))" "$1" 2>/dev/null; }
 otok() { python3 -c "import json;print(json.load(open('/Users/vinothanandgani/.sentinel/config.json'))['token'])"; }
-# user tokens: login once, cache for 8 minutes
 utok() { local u=$1 f=$SP/tok.$1; if [ -f $f ] && [ $(( $(date +%s) - $(stat -f %m $f) )) -lt 480 ]; then cat $f; else
   curl -s -m 15 -X POST -H 'content-type: application/json' -d "{\"username\":\"$u\",\"password\":\"$PW\"}" http://localhost:3100/auth/login | jq_ "d['accessToken']" | tee $f; fi; }
-# sx USER METHOD PATH [json]   (USER = owner | dev1 | dev2 | anon)  -> body on stdout, status in $SP/sx.code
 sx() { local who=$1 m=$2 p=$3 d=$4 code t H
   req() { if [ "$who" = anon ]; then H=(); else H=(-H "Authorization: Bearer $t"); fi
     if [ -n "$d" ]; then curl -s -m 40 -o $SP/sx.out -w '%{http_code}' -X $m "${H[@]}" -H 'content-type: application/json' -d "$d" "http://localhost:3100$p"; else curl -s -m 40 -o $SP/sx.out -w '%{http_code}' -X $m "${H[@]}" "http://localhost:3100$p"; fi; }
@@ -25,7 +21,7 @@ sx() { local who=$1 m=$2 p=$3 d=$4 code t H
   echo "$code" > $SP/sx.code; cat $SP/sx.out; }
 code() { cat $SP/sx.code; }
 WHS=$(docker exec sentinel python3 -c "import json;print(json.load(open('/data/data/secrets.json'))['GITHUB_WEBHOOK_SECRET'])" 2>/dev/null); export WHS
-wh() { node $SP/wh_team.js "$@"; }   # ref after [flags]
+wh() { node $SP/wh_team.js "$@"; }
 ndeps() { sx owner GET /apps/$APP/deployments | jq_ "len(d)"; }
 newest() { sx owner GET /apps/$APP/deployments | jq_ "sorted(d,key=lambda x:x['created_at'])[-1]['$1']"; }
 TERMINAL='^(SUCCESS|FAILED.*|ROLLED_BACK|REJECTED|AWAITING_APPROVAL)$'
@@ -35,10 +31,10 @@ port() { sx owner GET /apps/$APP | jq_ "d['host_port']"; }
 cfg()  { curl -s -m 6 http://localhost:$1/config; }
 cid()  { docker inspect -f '{{.Id}}' $APP 2>/dev/null | cut -c1-12; }
 uid()  { sx owner GET /members | jq_ "next((m['id'] for m in d if m['username']=='$1'),None)"; }
-regcode() { # username password [invite] -> HTTP status of a sign-up attempt (JSON built with printf: no quoting surprises)
+regcode() {
   local body; if [ -n "$3" ]; then body=$(printf '{"username":"%s","email":"%s@example.test","password":"%s","invite":"%s"}' "$1" "$1" "$2" "$3"); else body=$(printf '{"username":"%s","email":"%s@example.test","password":"%s"}' "$1" "$1" "$2"); fi
   curl -s -m 15 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d "$body" http://localhost:3100/auth/register; }
-mkuser() { # username role -> registers through an invite made by the owner
+mkuser() {
   local u=$1 r=$2 inv
   inv=$(sx owner POST /invites "{\"role\":\"$r\",\"note\":\"team test\"}" | jq_ "d['token']")
   curl -s -m 15 -X POST -H 'content-type: application/json' -d "{\"username\":\"$u\",\"email\":\"$u@example.test\",\"password\":\"$PW\",\"invite\":\"$inv\"}" http://localhost:3100/auth/register >/dev/null; rm -f $SP/tok.$u; }

@@ -1,6 +1,3 @@
-// Run: node test/unit/domains_cloudflare.test.js
-// Base domain, custom domains and the Cloudflare connection, over real HTTP. Cloudflare is a local mock of its
-// documented API (no network, no account) and cloudflared is a fake script.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -13,7 +10,6 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 const CFLOG = path.join(TMP, 'cloudflared.log');
 const FAKE_BIN = path.join(TMP, 'cloudflared');
-// Fake cloudflared: records its arguments and the TUNNEL_TOKEN from the environment, then "connects".
 fs.writeFileSync(FAKE_BIN, `#!/bin/bash
 echo "ARGS: $*" >> "${CFLOG}"
 echo "TOKEN_ENV: \${TUNNEL_TOKEN:-}" >> "${CFLOG}"
@@ -30,7 +26,6 @@ Object.assign(process.env, {
 });
 delete process.env.BASE_DOMAIN; delete process.env.ROUTING_MODE; delete process.env.ALLOWED_HOSTS;
 
-// ---- a mock of the parts of the Cloudflare API we use ------------------------------------------------------------
 const cfState = { tunnels: new Map(), records: [], configs: [], calls: [], nextId: 1 };
 const cfOk = (res, result) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ success: true, errors: [], result })); };
 const cfErr = (res, code, message) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify({ success: false, errors: [{ message }], result: null })); };
@@ -103,7 +98,6 @@ function addUser(username, role) {
   people[username] = user;
   return user;
 }
-// A request with a chosen Host header (fetch will not let us set it)
 function withHost(host) {
   return new Promise((resolve, reject) => {
     const u = new URL(base);
@@ -115,7 +109,6 @@ async function waitFor(fn, ms = 4000) { const end = Date.now() + ms; while (Date
 const lastIngress = () => putCalls().slice(-1)[0].body.config.ingress;
 const hostsOf = () => lastIngress().filter((r) => r.hostname).map((r) => r.hostname);
 
-// ------------------------------------------------------------------------------------------------------------------
 
 t('set up: an owner, a developer, a viewer, and two apps with ports', () => {
   addUser('olivia', 'owner'); addUser('dave', 'developer'); addUser('vic', 'viewer');
@@ -280,7 +273,6 @@ t('changing an app\'s domain or registering a preview updates the routes by itse
   assert.strictEqual(pv, 200);
   assert(await waitFor(() => putCalls().length > n2), 'no route push after registering a preview');
   assert(hostsOf().includes('feature--api.apps.mycompany.com'));
-  // no base domain / no address: a preview is still recorded with its PORT, and a branch with a slash works when URL-encoded
   assert.strictEqual(await status('PUT', '/apps/api/previews/feature%2Fno-domain', { as: people.olivia, body: { host_port: 4402, domain: '', deployment_id: 'd3' } }), 200);
   const cfgNoDomain = (await j(await call('GET', '/apps/api', { as: people.olivia }))).body;
   assert.strictEqual(cfgNoDomain.previews['feature/no-domain'].host_port, 4402);
@@ -688,7 +680,6 @@ t('removing a custom domain removes its route; the legacy custom-domains endpoin
   assert(await waitFor(() => putCalls().length > n));
   assert(!hostsOf().includes('blog.example.org'));
   assert.strictEqual(await status('DELETE', '/apps/web/domains/blog.example.org', { as: people.olivia }), 404);
-  // legacy URLs (the dashboard client still has them)
   assert.strictEqual(await status('POST', '/apps/api/custom-domains/web.apps.mycompany.com', { as: people.olivia }), 409);
   assert.strictEqual(await status('POST', '/apps/api/custom-domains/bad_name', { as: people.olivia }), 400);
   const added = await j(await call('POST', '/apps/api/custom-domains/docs.example.org', { as: people.olivia }));

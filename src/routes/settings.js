@@ -1,10 +1,3 @@
-// Server-wide domain settings: the base domain and the Cloudflare connection.
-//
-//   GET    /settings/domain                  base domain, how apps are routed, Cloudflare status (no secrets)  (any signed-in user)
-//   PUT    /settings/domain                  { base_domain } use a domain without Cloudflare (nginx routing)    (settings.manage)
-//   POST   /settings/cloudflare              { api_token, base_domain } connect: tunnel + wildcard DNS          (settings.manage)
-//   POST   /settings/cloudflare/sync         push the current routes again                                      (settings.manage)
-//   DELETE /settings/cloudflare              disconnect; ?cleanup=1 also removes the DNS record and tunnel      (settings.manage)
 
 const express = require('express');
 const authMiddleware = require('../middleware/authMiddleware');
@@ -16,7 +9,7 @@ const accessService = require('../services/accessService');
 const auditLogService = require('../services/auditLogService');
 
 const router = express.Router();
-const CF_STATUS = { INVALID: 400, AUTH: 400, CONFLICT: 409, NOT_CONNECTED: 409, API: 502 }; // never 401: that would sign the person out
+const CF_STATUS = { INVALID: 400, AUTH: 400, CONFLICT: 409, NOT_CONNECTED: 409, API: 502 };
 
 function describe(user) {
   const base = settingsService.baseDomain();
@@ -58,7 +51,6 @@ router.put('/settings/domain', authMiddleware, apiRateLimiter, (req, res) => {
   res.json(describe(req.user));
 });
 
-// The GitHub OAuth app's Client ID (not a secret): with it, people connect GitHub by typing a code, no public callback.
 router.put('/settings/github', authMiddleware, apiRateLimiter, (req, res) => {
   if (process.env.GITHUB_OAUTH_CLIENT_ID) return res.status(409).json({ message: 'GITHUB_OAUTH_CLIENT_ID is set in the server environment; change it there' });
   const id = req.body && typeof req.body.client_id === 'string' ? req.body.client_id.trim() : '';
@@ -76,7 +68,6 @@ router.post('/settings/cloudflare', authMiddleware, apiRateLimiter, async (req, 
   const { api_token: token, base_domain: base } = req.body || {};
   try {
     await cloudflareService.connect({ token, baseDomain: base });
-    // The token is never written to the audit log.
     auditLogService.log(req.user, 'settings.cloudflare_connect', 'settings', 'cloudflare', { base_domain: settingsService.baseDomain() });
     res.status(201).json(describe(req.user));
   } catch (err) { cfFail(res, err); }

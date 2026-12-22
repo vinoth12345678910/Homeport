@@ -45,7 +45,6 @@ class ApiClient {
 
   post(path, body) { return this.request('POST', path, body) }
 
-  // Download a file from the API (sends the sign-in token, which a plain link cannot).
   async download(path, params, fallbackName) {
     let url = path
     if (params) {
@@ -79,14 +78,12 @@ class ApiClient {
   resetMemberTwoFactor(id) { return this.delete(`/members/${encodeURIComponent(id)}/2fa`) }
   getSignupStatus() { return this.get('/auth/signup-status') }
 
-  // ---- Deploy strategy and canary rollouts ----
   getCanary(name) { return this.get(`/apps/${encodeURIComponent(name)}/canary`) }
   setStrategy(name, data) { return this.put(`/apps/${encodeURIComponent(name)}/strategy`, data) }
   promoteCanary(name) { return this.post(`/apps/${encodeURIComponent(name)}/canary/promote`) }
   abortCanary(name, reason) { return this.post(`/apps/${encodeURIComponent(name)}/canary/abort`, reason ? { reason } : {}) }
   switchBlueGreen(name, to) { return this.post(`/apps/${encodeURIComponent(name)}/bluegreen/switch`, { to }) }
 
-  // ---- Roles, organization, members, invites ----
   getOrg() { return this.get('/orgs/me') }
   renameOrg(name) { return this.patch('/orgs/me', { name }) }
   listMembers() { return this.get('/members') }
@@ -97,12 +94,9 @@ class ApiClient {
   revokeInvite(id) { return this.delete(`/invites/${encodeURIComponent(id)}`) }
   describeInvite(token) { return this.get(`/invites/${encodeURIComponent(token)}`) }
   getAppAccess(name) { return this.get(`/apps/${encodeURIComponent(name)}/access`) }
-  // branches (optional): { "<member id>": ["alice/*", "hotfix"] }. Omitted = keep each member's current rules.
   setAppAccess(name, userIds, branches) { return this.put(`/apps/${encodeURIComponent(name)}/access`, { user_ids: userIds, ...(branches ? { branches } : {}) }) }
   setOrgMode(mode) { return this.patch('/orgs/me', { mode }) }
 
-  // ---- Domain: base domain, Cloudflare, custom domains ----
-  // ---- Central account ----
   getCentralPublic() { return this.get('/central/public') }
   getCentralStatus() { return this.get('/central/status') }
   startCentralLink(body) { return this.post('/central/link/start', body || {}) }
@@ -120,7 +114,6 @@ class ApiClient {
   verifyDomain(name, domain) { return this.post(`/apps/${encodeURIComponent(name)}/domains/${encodeURIComponent(domain)}/verify`) }
   removeDomain(name, domain) { return this.delete(`/apps/${encodeURIComponent(name)}/domains/${encodeURIComponent(domain)}`) }
 
-  // ---- Team model: protected production, approvals, forks ----
   getProtection(name) { return this.get(`/apps/${encodeURIComponent(name)}/protection`) }
   setProtection(name, data) { return this.put(`/apps/${encodeURIComponent(name)}/protection`, data) }
   // Which branches get a preview: { branches: [rule...] | null }, null = every branch.
@@ -165,7 +158,6 @@ class ApiClient {
   listDeployments(params) { return this.get('/deployments', params) }
   triggerDeploy(name, data) { return this.post(`/apps/${encodeURIComponent(name)}/deploy`, data) }
   listEnvVars(name) { return this.get(`/apps/${encodeURIComponent(name)}/env`) }
-  // scope (optional): 'production' | 'preview' | 'all'. Omitted = the server's default for this person and mode.
   setEnvVar(name, key, value, scope) { return this.post(`/apps/${encodeURIComponent(name)}/env`, { key, value, ...(scope ? { scope } : {}) }) }
   deleteEnvVar(name, key) { return this.delete(`/apps/${encodeURIComponent(name)}/env/${encodeURIComponent(key)}`) }
   getDeploymentLogs(id) { return this.get(`/deployments/${encodeURIComponent(id)}/logs`) }
@@ -210,10 +202,8 @@ class ApiClient {
   ensureWebhook(name) { return this.post(`/apps/${encodeURIComponent(name)}/webhook`) }
   disconnectGithub() { return this.post('/auth/github/disconnect') }
 
-  // ---- Safe rollout, Pre-flight Guard, Flight Recorder, alerts, security add-ons ----
   getVersions(name) { return this.get(`/apps/${encodeURIComponent(name)}/versions`) }
   createRollbackToken(name, depId) { return this.post(`/apps/${encodeURIComponent(name)}/deployments/${encodeURIComponent(depId)}/rollback-token`) }
-  // Public (no login): the rollback link page. GET only describes; POST performs the rollback.
   describeRollbackLink(token) { return this.get(`/rollback-links/${encodeURIComponent(token)}`) }
   performRollbackLink(token) { return this.post(`/rollback-links/${encodeURIComponent(token)}`) }
   getPreflight(name, depId) { return this.get(`/apps/${encodeURIComponent(name)}/preflight/${encodeURIComponent(depId)}`) }
@@ -231,7 +221,6 @@ class ApiClient {
   releaseQuarantine(name) { return this.post(`/apps/${encodeURIComponent(name)}/quarantine/release`) }
   verifyAuditLog(head) { return this.get('/audit-log/verify', { head }) }
 
-  // The evidence bundle needs the Authorization header, so a plain <a href> cannot download it.
   downloadQuarantineEvidence(name) {
     return this.download(`/apps/${encodeURIComponent(name)}/quarantine/evidence`, null, `quarantine-${name}.tar.gz`)
   }

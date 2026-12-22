@@ -1,6 +1,3 @@
-// Run: node test/unit/tunnel_api.test.js
-// Public URL through a Cloudflare quick tunnel (Round 2 step 5), over real HTTP with a FAKE cloudflared
-// (a small script that prints a trycloudflare.com address like the real one). No network, no Cloudflare.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -11,7 +8,6 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 const BIN = path.join(TMP, 'bin'); fs.mkdirSync(BIN);
 
-// Fake cloudflared: --version, or print an address to stderr and stay up. FAKE_MODE=noaddress exits without one.
 const FAKE = path.join(BIN, 'cloudflared');
 fs.writeFileSync(FAKE, `#!/bin/bash
 if [ "$1" = "--version" ]; then echo "cloudflared version 2025.1.0 (built 2025-01-01)"; exit 0; fi
@@ -33,7 +29,7 @@ Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
   GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
-  CLOUDFLARED_BIN: FAKE, TUNNEL_START_TIMEOUT_MS: '5000', TUNNEL_REACH_TIMEOUT_MS: '0', // the fake address cannot resolve
+  CLOUDFLARED_BIN: FAKE, TUNNEL_START_TIMEOUT_MS: '5000', TUNNEL_REACH_TIMEOUT_MS: '0',
 });
 
 const { getDb } = require('../../src/db');
@@ -184,7 +180,6 @@ t('named tunnel: encrypts token at rest, passes via TUNNEL_TOKEN env, never retu
   assert.ok(fs.readFileSync(path.join(TMP, 'named.log'), 'utf8').includes(`env_token=${fakeTok}`));
   assert.ok(!fs.readFileSync(path.join(TMP, 'calls.log'), 'utf8').includes(fakeTok), 'token must not appear in CLI args');
 
-  // Stop without clearing token, then reconnect with 1 click (reusing encrypted token)
   const off = await j(await call('POST', '/apps/shop/tunnel', { as: people.olivia, body: { enabled: false } }));
   assert.strictEqual(off.status, 200);
   assert.strictEqual(off.body.has_token, true);
@@ -193,18 +188,15 @@ t('named tunnel: encrypts token at rest, passes via TUNNEL_TOKEN env, never retu
   assert.strictEqual(back.status, 200, JSON.stringify(back.body));
   assert.strictEqual(back.body.url, 'https://shop.example.com');
 
-  // Update Public URL live without restarting tunnel
   const upd = await j(await call('POST', '/apps/shop/tunnel', { as: people.olivia, body: { update_url: true, public_url: 'app.example.com' } }));
   assert.strictEqual(upd.status, 200, JSON.stringify(upd.body));
   assert.strictEqual(upd.body.url, 'https://app.example.com');
   assert.strictEqual(upd.body.status, 'running');
 
-  // Stop + forget token
   const cleared = await j(await call('POST', '/apps/shop/tunnel', { as: people.olivia, body: { enabled: false, clear_token: true } }));
   assert.strictEqual(cleared.status, 200);
   assert.strictEqual(cleared.body.has_token, false);
 
-  // Refuses invalid token or missing token
   assert.strictEqual((await call('POST', '/apps/shop/tunnel', { as: people.olivia, body: { enabled: true, mode: 'named', token: 'short' } })).status, 400);
   assert.strictEqual((await call('POST', '/apps/shop/tunnel', { as: people.olivia, body: { enabled: true, mode: 'named' } })).status, 400);
 });

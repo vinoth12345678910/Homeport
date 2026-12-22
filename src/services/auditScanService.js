@@ -1,13 +1,3 @@
-// Security audit scan (docs/ROADMAP_ROUND2.md, step 9), in the spirit of AWS Trusted Advisor / Security Hub.
-//
-// One button checks the server and every app against a checklist and gives a score out of 100 with a fix for each
-// failed check. Read-only: it never changes anything. Owner only (node.view).
-//
-// Each check returns { id, category, title, severity: high|medium|low, status: pass|warn|fail|skip, detail, fix,
-// app? }. Score = weight of passed checks / weight of checks that ran (skip = could not run, e.g. Docker missing),
-// with warn counting half. Weights: high 10, medium 5, low 2.
-//
-// History: audit_scans (last 50 scans).
 
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +22,6 @@ function check(id, category, severity, title, status, detail, fix, app) {
   return { id, category, severity, title, status, detail, fix: status === 'pass' ? null : fix, app: app || null };
 }
 
-// ---- platform checks ---------------------------------------------------------------------------------------------
 
 function platformChecks() {
   const out = [];
@@ -99,7 +88,6 @@ function platformChecks() {
     env('GUARD_CVE') === '1' ? 'pass' : 'warn', env('GUARD_CVE') === '1' ? 'CVE Gate is on.' : 'CVE Gate is off.',
     'Set GUARD_CVE=1.'));
 
-  // Per-app alert channels live in repos/<app>/alerts.json (alertService).
   const anyAppAlert = () => safe(() => fs.readdirSync(config.REPOS_BASE_PATH).some((d) => {
     const a = safe(() => JSON.parse(fs.readFileSync(path.join(config.REPOS_BASE_PATH, d, 'alerts.json'), 'utf8')), null);
     return !!(a && (a.slack_url || a.discord_url));
@@ -119,7 +107,6 @@ function platformChecks() {
   return out;
 }
 
-// ---- app checks ------------------------------------------------------------------------------------------------------
 
 function latestPreflight(repo) {
   const dir = path.join(config.REPOS_BASE_PATH, repo, 'preflight');
@@ -163,7 +150,6 @@ async function appChecks() {
     }
   }
 
-  // Containers: run as root? published on every interface (bypassing nginx and HTTPS)?
   const names = apps.map((a) => a.repo_name);
   if (names.length) {
     const ping = await run(dockerBin(), ['info', '--format', '{{.ServerVersion}}']);
@@ -190,7 +176,6 @@ async function appChecks() {
   return out;
 }
 
-// ---- score, save, read ------------------------------------------------------------------------------------------------
 
 function score(results) {
   let total = 0; let got = 0;
@@ -221,7 +206,7 @@ async function runScan(user) {
   const info = db.prepare('INSERT INTO audit_scans (at, score, counts, results, run_by) VALUES (?, ?, ?, ?, ?)')
     .run(at, s, JSON.stringify(c), JSON.stringify(results), user && user.username ? user.username : null);
   db.prepare('DELETE FROM audit_scans WHERE id NOT IN (SELECT id FROM audit_scans ORDER BY id DESC LIMIT ?)').run(KEEP);
-  try { auditLogService.log(user || null, 'security.scan', 'scan', String(info.lastInsertRowid), { score: s, ...c }); } catch { /* never block */ }
+  try { auditLogService.log(user || null, 'security.scan', 'scan', String(info.lastInsertRowid), { score: s, ...c }); } catch {}
   return { id: Number(info.lastInsertRowid), at, score: s, counts: c, results, run_by: user && user.username ? user.username : null };
 }
 
@@ -233,7 +218,6 @@ function rowToScan(r, withResults) {
 }
 function latest() { return rowToScan(getDb().prepare('SELECT * FROM audit_scans ORDER BY id DESC LIMIT 1').get(), true); }
 function history() { return getDb().prepare('SELECT * FROM audit_scans ORDER BY id DESC LIMIT ?').all(KEEP).map((r) => rowToScan(r, false)); }
-/** The latest score, or null if no scan has run (for the dashboards). */
 function latestScore() { const r = getDb().prepare('SELECT score, at FROM audit_scans ORDER BY id DESC LIMIT 1').get(); return r ? { score: r.score, at: r.at } : null; }
 
 module.exports = { runScan, latest, history, latestScore, score, WEIGHT };

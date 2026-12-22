@@ -1,17 +1,11 @@
-// OWNER: Vinoth | PLAN: docs/PLAN.md — USP 2 (Pre-flight Guard)
-// Scans a cloned repository BEFORE it is built: leaked secrets and risky Dockerfile patterns.
-// Pure and synchronous. Findings never contain the secret value itself.
-//
-// Finding: { rule, file, line, message }
-// Report:  { passed, blocking: [], warnings: [], scanned_files, truncated, generated_at }
 
 const fs = require('fs');
 const path = require('path');
 
 const MAX_FILES = 5000;
 const MAX_FILE_BYTES = 1024 * 1024;
-const MAX_LINE_LENGTH = 2000; // skip minified/generated lines
-const MAX_FINDINGS = 100; // per list
+const MAX_LINE_LENGTH = 2000;
+const MAX_FINDINGS = 100;
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', '.next', 'target', '__pycache__', '.venv', 'venv', 'coverage']);
 const SKIP_FILES = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'composer.lock', 'Gemfile.lock', 'poetry.lock', 'Cargo.lock']);
@@ -21,7 +15,6 @@ const SKIP_EXT = new Set([
   '.mp3', '.mp4', '.mov', '.map',
 ]);
 
-// Blocking: strong, low-false-positive secret formats.
 const SECRET_RULES = [
   { rule: 'aws-access-key', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, message: 'AWS access key id committed in source' },
   { rule: 'github-token', re: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/, message: 'GitHub token committed in source' },
@@ -32,7 +25,6 @@ const SECRET_RULES = [
   { rule: 'private-key', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/, message: 'Private key committed in source' },
 ];
 
-// Warning: looks like a hard-coded credential, but could be a placeholder.
 const GENERIC_ASSIGNMENT = /\b(?:password|passwd|secret|api[_-]?key|token|private[_-]?key)\b["']?\s*[:=]\s*["']([^"'\s]{12,})["']/i;
 const PLACEHOLDER = /example|changeme|change_me|your[_-]|xxx|\$\{|process\.env|<[^>]+>|replace|placeholder|dummy|test|sample|\*\*\*/i;
 
@@ -51,7 +43,7 @@ function* walk(root, state) {
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
-      if (entry.isSymbolicLink()) continue; // never follow links out of the repo
+      if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
         if (!SKIP_DIRS.has(entry.name)) stack.push(full);
         continue;
@@ -70,10 +62,6 @@ function shouldScanContent(name) {
   return !SKIP_EXT.has(path.extname(name).toLowerCase());
 }
 
-/**
- * Scan source for leaked secrets (API keys, tokens, private keys).
- * Returns { blocking: [], warnings: [], scanned_files, truncated }.
- */
 function scanSecrets(sourceDir) {
   const blocking = [];
   const warnings = [];
@@ -94,7 +82,7 @@ function scanSecrets(sourceDir) {
 
     let text;
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
-    if (text.includes('\0')) continue; // binary
+    if (text.includes('\0')) continue;
 
     const lines = text.split('\n');
     for (let i = 0; i < lines.length; i++) {
@@ -118,7 +106,6 @@ function scanSecrets(sourceDir) {
   return { blocking, warnings, scanned_files: state.files, truncated: state.truncated };
 }
 
-// Join Dockerfile continuation lines; keep the line number where each instruction starts.
 function logicalDockerfileLines(text) {
   const out = [];
   let buf = null;
@@ -129,7 +116,7 @@ function logicalDockerfileLines(text) {
       if (trimmed === '' || trimmed.startsWith('#')) continue;
       buf = { line: i + 1, text: '' };
     } else if (trimmed.startsWith('#')) {
-      continue; // comment inside a continued instruction
+      continue;
     }
     if (trimmed.endsWith('\\')) {
       buf.text += `${trimmed.slice(0, -1)} `;
@@ -143,9 +130,6 @@ function logicalDockerfileLines(text) {
   return out;
 }
 
-/**
- * Lint the Dockerfile at the repository root. Returns { blocking: [], warnings: [] }.
- */
 function scanDockerfile(sourceDir) {
   const blocking = [];
   const warnings = [];
@@ -171,7 +155,7 @@ function scanDockerfile(sourceDir) {
 
     if (keyword === 'FROM') {
       lastFromLine = line;
-      lastUser = null; // USER resets per build stage
+      lastUser = null;
       const m = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(ins);
       if (m) {
         const image = m[1];
@@ -198,7 +182,6 @@ function scanDockerfile(sourceDir) {
       push(warnings, { rule: 'insecure-download', file, line, message: 'Disables TLS certificate verification for a download' });
     }
     if (keyword === 'COPY' || keyword === 'ADD') {
-      // sources are every argument except flags (--chown=...) and the last one (the destination)
       const args = ins.split(/\s+/).slice(1).filter((a) => !a.startsWith('--'));
       const sources = args.slice(0, -1);
       const copiesEnv = sources.some((s) => {
@@ -225,17 +208,12 @@ function scanDockerfile(sourceDir) {
   return { blocking, warnings };
 }
 
-/**
- * Run all checks. Secrets and a missing Dockerfile are blocking; everything else is a warning.
- * Throws if sourceDir is not a directory.
- */
 function runPreflight(sourceDir, { requireDockerfile = true } = {}) {
   let stat;
   try { stat = fs.statSync(sourceDir); } catch { stat = null; }
   if (!stat || !stat.isDirectory()) throw new Error(`Source directory not found: ${sourceDir}`);
 
   const secrets = scanSecrets(sourceDir);
-  // Sentinel deploys itself through PM2 and has no Dockerfile; the Dockerfile checks do not apply.
   const docker = requireDockerfile ? scanDockerfile(sourceDir) : { blocking: [], warnings: [] };
   const blocking = [...docker.blocking, ...secrets.blocking];
   const warnings = [...docker.warnings, ...secrets.warnings];

@@ -1,6 +1,3 @@
-// Run: node test/unit/encryption.test.js
-// Key manager core (Round 2): keyring that survives restarts, envelope encryption, rotation by re-wrapping,
-// and compatibility with secrets saved by the old code. Temp folders only.
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -12,7 +9,6 @@ const enc = require('../../src/services/encryption');
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
 let n = 0;
-// A fresh, empty data folder per test (or a given env), and a "restart" of the key manager.
 function fresh(env) {
   for (const k of ['ENCRYPTION_KEY', 'ENCRYPTION_KEY_FILE', 'ENCRYPTION_KEYRING_FILE']) delete process.env[k];
   process.env.DATA_PATH = path.join(TMP, `d${++n}`);
@@ -22,7 +18,6 @@ function fresh(env) {
 }
 const restart = () => enc._reset();
 
-// The exact code that shipped before the key manager, to prove old ciphertext still decrypts.
 function oldEncrypt(text, keyBuf) {
   const iv = crypto.randomBytes(16);
   const c = crypto.createCipheriv('aes-256-gcm', keyBuf, iv);

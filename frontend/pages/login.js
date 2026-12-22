@@ -34,7 +34,6 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const { login, register } = useAuth()
   const router = useRouter()
-  // Only the very first account can be created here. Everyone else joins through an invite link from the owner.
   const [signupOpen, setSignupOpen] = useState(true)
   const [central, setCentral] = useState(false)
   useEffect(() => {
@@ -69,7 +68,7 @@ export default function LoginPage() {
     if (!signupOpen) { setError('Sign-up is by invitation. Ask the owner of your organization for an invite link.'); return }
     if (!username || !email || !password || !confirm) { setError('Please fill in all fields.'); return }
     if (password !== confirm) { setError('Passwords do not match.'); return }
-    if (password.length < 8) { setError('Password must be at least 8 characters.'); return } // the server's rule too
+    if (password.length < 8) { setError('Password must be at least 8 characters.'); return }
     setLoading(true)
     try {
       const ok = await register(username, email, password)
@@ -88,7 +87,6 @@ export default function LoginPage() {
         <title>{isLogin ? 'Sign in' : 'Create account'} · Sentinel</title>
       </Head>
       <div className="min-h-screen grid lg:grid-cols-[1.05fr_1fr] bg-paper text-ink">
-        {/* Left: brand panel */}
         <aside className="relative hidden lg:flex flex-col justify-between ink-grid text-paper p-12 overflow-hidden">
           <Link href="/" aria-label="Sentinel home"><Logo dark /></Link>
 
@@ -115,7 +113,6 @@ export default function LoginPage() {
             </ul>
           </div>
 
-          {/* radar */}
           <div aria-hidden="true" className="pointer-events-none absolute -right-40 -bottom-40 w-[520px] h-[520px] rounded-full border border-paper/15">
             <div className="absolute inset-[15%] rounded-full border border-paper/10" />
             <div className="absolute inset-[30%] rounded-full border border-paper/10" />
@@ -130,7 +127,6 @@ export default function LoginPage() {
           <div className="relative label-mono text-paper/40">Self-hosted · your server, your rules</div>
         </aside>
 
-        {/* Right: form */}
         <main className="relative flex flex-col paper-grid">
           <div className="flex items-center justify-between p-6 lg:p-10">
             <Link href="/" className="lg:hidden" aria-label="Sentinel home"><Logo /></Link>
@@ -141,7 +137,6 @@ export default function LoginPage() {
 
           <div className="flex-1 grid place-items-center px-6 pb-16">
             <div className="w-full max-w-[440px]">
-              {/* tabs */}
               <div className="relative grid grid-cols-2 p-1.5 rounded-full border-2 border-ink bg-card shadow-hard-sm">
                 {[['login', 'Sign in'], ['register', 'Create account']].map(([k, label]) => (
                   <button

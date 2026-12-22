@@ -1,7 +1,3 @@
-/* Admin console styles: Tailwind + the shadcn/ui neutral theme.
-   Preflight already comes from public/tailwind.css, so only theme and utilities are pulled in here.
-   The tokens live on body.admin-ui (set by AdminLayout) so they never clash with the
-   dashboard's globals.css variables, and dialogs/menus portalled into <body> still get them. */
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "tw-animate-css";
@@ -9,7 +5,6 @@
 @custom-variant dark (&:is(.dark *));
 
 .admin-ui {
-  /* Sentinel "flight control" palette: paper, ink and signal orange. */
   --radius: 0.75rem;
   --background: #F4F0E6;
   --foreground: #121210;

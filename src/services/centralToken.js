@@ -1,10 +1,3 @@
-// Short-lived signed tokens between the central account service (control-plane/) and a Sentinel server.
-//
-//   token = base64url(header) . base64url(payload) . base64url(Ed25519 signature)
-//
-// The control plane signs; a server verifies with the public key it pinned when it was linked, so a token can only
-// come from the control plane that server was linked to. Every token names its audience (the server), a purpose
-// (login / link), the state the server generated for this attempt, and expires after a minute.
 
 const crypto = require('crypto');
 
@@ -26,7 +19,6 @@ function sign(payload, privateKeyPem) {
   return `${head}.${body}.${b64(sig)}`;
 }
 
-/** The payload when the signature is valid, otherwise null. Does not check expiry or audience: see check(). */
 function verify(token, publicKeyPem) {
   const parts = String(token || '').split('.');
   if (parts.length !== 3) return null;
@@ -38,12 +30,8 @@ function verify(token, publicKeyPem) {
   } catch { return null; }
 }
 
-const used = new Map(); // jti -> expiry (a token works once)
+const used = new Map();
 
-/**
- * Verify and check a token: signature, audience, purpose, state, expiry, single use.
- * Returns { ok: true, payload } or { ok: false, reason }.
- */
 function check(token, { publicKey, audience, purpose, state, now = Date.now() }) {
   const p = verify(token, publicKey);
   if (!p) return { ok: false, reason: 'bad signature' };

@@ -1,7 +1,3 @@
-// Run: node test/unit/team_model.test.js
-// The team model over real HTTP: solo -> team, who may deploy production, approval requests, member branch rules,
-// scoped environment variables, fork sources and fork previews. The real app on a random port, a temp database,
-// and a stub pipeline.sh that records how each deploy would have been launched (no Docker needed).
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -63,7 +59,6 @@ function push({ repo = 'web', full = 'acme/web', ref = 'refs/heads/main', delete
 }
 
 const logLines = () => (fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean) : []);
-// What the stub pipeline recorded, oldest first. Waits briefly: the script is started in the background.
 async function runs(expected) {
   for (let i = 0; i < 60; i++) {
     if (logLines().length >= expected) break;
@@ -80,7 +75,6 @@ async function noNewRun(expected) {
 }
 const envLines = (file) => (file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []);
 
-// ------------------------------------------------------------------------------------------------------------------
 
 t('migration: the team-model columns and table exist, and a fresh install is solo', () => {
   const db = getDb();
@@ -234,7 +228,6 @@ t('member branch rules: eve may only deploy her own branches; rules are saved, l
   assert.strictEqual(refused.status, 403);
   assert(/eve\/\*/.test(refused.body.message), 'the message tells her which branches she may deploy');
   assert.strictEqual((await j(await call('POST', '/apps/web/deploy', { as: people.eve, body: { branch: 'main' } }))).status, 202, 'production is a request, not a refusal');
-  // a rule survives the next save that does not mention it
   await call('PUT', '/apps/web/access', { as: people.olivia, body: { user_ids: [people.eve.id, people.vic.id] } });
   assert.deepStrictEqual((await j(await call('GET', '/apps/web/access', { as: people.olivia }))).body.granted.find((u) => u.username === 'eve').branches, ['eve/*', 'hotfix']);
 });
@@ -271,7 +264,6 @@ t('protection: only owners can relax approval or rename the production branch', 
   assert.strictEqual(direct.status, 200, 'with approval off a push to production deploys at once');
   assert.strictEqual(direct.body.is_preview, false);
   await runs(n + 1);
-  // a custom production branch: "release" is production, "main" becomes a preview
   assert.strictEqual(await status('PUT', '/apps/web/protection', { as: people.olivia, body: { production_branch: 'release', require_approval: true } }), 200);
   const rel = await j(await push({ ref: 'refs/heads/release' }));
   assert.strictEqual(rel.status, 202, 'release is the production branch now');
@@ -285,7 +277,6 @@ t('protection: only owners can relax approval or rename the production branch', 
 t('forks: a member connects their own fork; the same repository cannot belong to two apps', async () => {
   assert.strictEqual(await status('POST', '/apps/web/sources', { as: people.vic, body: { full_name: 'vic/web' } }), 403);
   assert.strictEqual(await status('POST', '/apps/web/sources', { as: people.eve, body: { full_name: 'not a repo' } }), 400);
-  // your fork, your branch: a developer may only connect a repository owned by their OWN connected GitHub account
   assert.strictEqual(await status('POST', '/apps/web/sources', { as: people.eve, body: { full_name: 'eve/web' } }), 403, 'no GitHub connected: not provably her fork');
   getDb().prepare("UPDATE users SET github_username = 'eve', github_id = 7 WHERE id = ?").run(people.eve.id);
   assert.strictEqual(await status('POST', '/apps/web/sources', { as: people.eve, body: { full_name: 'someone-else/web' } }), 403, "somebody else's repository");

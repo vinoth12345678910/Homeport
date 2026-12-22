@@ -10,8 +10,6 @@ const teamService = require('../services/teamService');
 
 const router = express.Router();
 
-// A database error must never reach the caller as text (it names tables and columns). A taken name is the caller's
-// mistake (409); anything else is ours (500, generic; the details stay in the server log).
 function fail(res, err) {
   if (/UNIQUE constraint failed/i.test(String(err && err.message))) return res.status(409).json({ message: 'Team already exists' });
   console.error('team route error:', err);
@@ -72,7 +70,6 @@ router.get('/teams/:id', authMiddleware, apiRateLimiter, (req, res) => {
     const db = getDb();
     const team = db.prepare('SELECT * FROM teams WHERE id = ?').get(req.params.id);
     const all = seesAllTeams(req.user);
-    // A team you are not in looks the same as a team that does not exist.
     if (!team || (!all && !db.prepare('SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?').get(team.id, req.user.id))) {
       return res.status(404).json({ message: 'Team not found' });
     }

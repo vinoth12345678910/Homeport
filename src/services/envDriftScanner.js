@@ -1,10 +1,3 @@
-// OWNER: Vinoth | docs/ADDONS.md §5 — Env Drift Check
-//
-// Finds environment variables the code READS WITHOUT A DEFAULT but that the app does not have set.
-// Advisory only (warnings, never blocking). Names only: values are never read, stored or reported.
-// Fails open: any problem returns an "env-drift-skipped" warning.
-//
-// Result: { warnings: [{ rule, file, line, message, name }], reads, missing: [names], skipped }
 
 const fs = require('fs');
 const path = require('path');
@@ -17,7 +10,6 @@ const SKIP_DIRS = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', '.
 const LANG_BY_EXT = { '.js': 'js', '.jsx': 'js', '.mjs': 'js', '.cjs': 'js', '.ts': 'js', '.tsx': 'js', '.py': 'py', '.go': 'go' };
 const TEST_FILE = /(?:\.test\.|\.spec\.|_test\.go$|(?:^|\/)test_[^/]*\.py$|_test\.py$|(?:^|\/)conftest\.py$)/;
 
-// Set by the platform or by every shell; reading them without a default is normal.
 const WELL_KNOWN = new Set([
   'NODE_ENV', 'PORT', 'HOST', 'HOSTNAME', 'PATH', 'HOME', 'PWD', 'OLDPWD', 'USER', 'USERNAME', 'SHELL', 'LANG', 'LC_ALL', 'TZ', 'TERM',
   'TMPDIR', 'TEMP', 'TMP', 'CI', 'DEBUG', 'FORCE_COLOR', 'NO_COLOR', 'NODE_OPTIONS', 'NODE_PATH', 'PYTHONPATH', 'PYTHONUNBUFFERED',
@@ -27,7 +19,6 @@ const isIgnored = (name) => WELL_KNOWN.has(name) || /^npm_/.test(name);
 
 const ID = '[A-Za-z_][A-Za-z0-9_]*';
 
-// Blank out whole-line comments (keeps line numbers).
 function stripComments(text, lang) {
   const re = lang === 'py' ? /^\s*#/ : /^\s*(?:\/\/|\/\*|\*)/;
   return text.split('\n').map((l) => (re.test(l) ? '' : l)).join('\n');
@@ -39,12 +30,6 @@ function lineOf(text, index) {
   return n;
 }
 
-/**
- * True when the code at [index, endIndex) treats a missing value as normal, so the variable is
- * optional: a default (`|| 'd'`, `??`), a condition (`if (process.env.X)`, `!process.env.X`,
- * `process.env.X ? a : b`, `process.env.X !== '0'`) or assignment to a name that is checked later
- * (`const x = process.env.X; if (!x) ...`). Heuristic by design; the check is advisory.
- */
 function isGuarded(lang, src, index, endIndex) {
   const lineStart = src.lastIndexOf('\n', index - 1) + 1;
   const prefix = src.slice(lineStart, index);
@@ -79,13 +64,6 @@ function isGuarded(lang, src, index, endIndex) {
   return false;
 }
 
-/**
- * Find environment reads in one file's text.
- * Handles process.env.X, process.env["X"], const { A, B = 'd' } = process.env (JS/TS), os.environ[...] /
- * os.environ.get / os.getenv (Python), os.Getenv / os.LookupEnv (Go).
- * Returns [{ name, line, required }]; `required` is false when a default is given.
- * Dynamic reads (process.env[name]) are skipped.
- */
 function extractEnvReads(text, extension) {
   const lang = LANG_BY_EXT[String(extension).toLowerCase()];
   if (!lang) return [];
@@ -111,7 +89,7 @@ function extractEnvReads(text, extension) {
     }
   } else if (lang === 'py') {
     for (const m of src.matchAll(new RegExp(`os\\.environ\\[\\s*(['"])(${ID})\\1\\s*\\](\\s*=(?!=))?`, 'g'))) {
-      if (!m[3]) add(m[2], m.index, true); // `os.environ['X'] = v` sets the variable, it is not a read
+      if (!m[3]) add(m[2], m.index, true);
     }
     for (const m of src.matchAll(new RegExp(`os\\.(?:environ\\.get|getenv)\\(\\s*(['"])(${ID})\\1\\s*(,)?[^)]*\\)?`, 'g'))) {
       const hasDefault = !!m[3];
@@ -123,14 +101,11 @@ function extractEnvReads(text, extension) {
     }
     for (const m of src.matchAll(new RegExp(`os\\.LookupEnv\\(\\s*"(${ID})"\\s*\\)`, 'g'))) add(m[1], m.index, false);
   }
-  // `process.env.X ? process.env.X.split(',') : []`: the second read sits in the "it is set" branch of a
-  // guarded read of the same variable on the same line, so it is optional too.
   const guardedHere = new Set(reads.filter((r) => !r.required).map((r) => `${r.name}@${r.line}`));
   for (const r of reads) if (r.required && guardedHere.has(`${r.name}@${r.line}`)) r.required = false;
   return reads.sort((a, b) => a.line - b.line);
 }
 
-/** Variable NAMES set by `ENV` lines of a Dockerfile (ENV A=1 B=2, or ENV A 1). */
 function dockerfileEnvNames(text) {
   const names = new Set();
   for (const raw of String(text).split(/\r?\n/)) {
@@ -147,7 +122,6 @@ function dockerfileEnvNames(text) {
   return names;
 }
 
-/** Variable NAMES in a KEY=value file such as repos/<app>/.env.deployment. Values are never kept. */
 function readEnvFileNames(file) {
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
@@ -184,19 +158,14 @@ function skipped(reason) {
   return { warnings: [{ rule: 'env-drift-skipped', file: '', line: 0, message: `Env drift check skipped: ${reason}` }], reads: 0, missing: [], skipped: reason };
 }
 
-/**
- * Scan a source tree and compare with the names already set for the app (setVariableNames).
- * Variables set by Dockerfile ENV lines and well-known names (NODE_ENV, PORT, PATH, ...) are ignored.
- * Never throws.
- */
 function scanEnvDrift(sourceDir, setVariableNames = []) {
   try {
     const set = new Set(setVariableNames);
     for (const f of ['Dockerfile']) {
-      try { for (const n of dockerfileEnvNames(fs.readFileSync(path.join(sourceDir, f), 'utf8'))) set.add(n); } catch { /* no Dockerfile */ }
+      try { for (const n of dockerfileEnvNames(fs.readFileSync(path.join(sourceDir, f), 'utf8'))) set.add(n); } catch {}
     }
 
-    const byName = new Map(); // name -> { required, file, line }
+    const byName = new Map();
     let readCount = 0;
     const state = { files: 0, truncated: false };
     for (const full of walk(sourceDir, state)) {
@@ -231,7 +200,6 @@ function scanEnvDrift(sourceDir, setVariableNames = []) {
   }
 }
 
-/** Merge a scanEnvDrift() result into a Guard report. Warnings only: never changes `blocking` or `passed`. */
 function mergeIntoReport(report, drift) {
   report.warnings.push(...drift.warnings);
   report.env_drift = { reads: drift.reads, missing: drift.missing, skipped: drift.skipped };

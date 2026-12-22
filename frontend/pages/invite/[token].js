@@ -1,6 +1,3 @@
-// Sign-up page for an invite link. PUBLIC: the link is the credential.
-//   GET  /invites/:token   -> what the invite is for (role, organization) or 404 if used / expired / revoked
-//   POST /auth/register    -> { username, email, password, invite } creates the account with the invite's role
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Head from 'next/head'
@@ -19,7 +16,7 @@ export default function InvitePage() {
   const token = router.isReady ? router.query.token : null
   const { register } = useAuth()
   const [info, setInfo] = useState(null)
-  const [state, setState] = useState('loading') // loading | ready | invalid | error
+  const [state, setState] = useState('loading')
   const [form, setForm] = useState({ username: '', email: '', password: '', confirm: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -54,7 +51,6 @@ export default function InvitePage() {
       <Head>
         <title>Join — Sentinel</title>
         <meta name="robots" content="noindex" />
-        {/* This page does not use Layout, which is what normally loads the dashboard styles */}
         <link rel="stylesheet" href={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/styles/globals.css`} />
       </Head>
       <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 'var(--space-4, 24px)' }}>

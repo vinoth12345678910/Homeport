@@ -1,4 +1,3 @@
-// Account settings: who you are and the GitHub connection. Data: GET /users/me, POST /auth/github/disconnect.
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import { toast } from 'sonner'

@@ -1,27 +1,12 @@
-// Activity Trail (docs/ROADMAP_ROUND2.md, MVP item 3) — "CloudTrail" for Sentinel.
-//
-// Answers: who did what, to which app, from which IP, and was it allowed?
-//
-//   record({ user, action, app, result, ip, detail })   one place that writes a trail entry
-//   middleware                                          per request: remembers the caller's IP for every
-//                                                       audit row, and records every change (POST/PUT/PATCH/
-//                                                       DELETE) and every refused request
-//   list(filters)                                       the trail, newest first, filtered, for GET /trail
-//   exportTrail(filters, format)                        the same as CSV or JSON, for GET /trail/export
-//
-// The trail is stored in the audit_log table, so the tamper-evident hash chain (AUDIT_CHAIN=1) covers it.
-// Never throws into a request: a trail problem must not break the call being recorded.
 
 const { AsyncLocalStorage } = require('async_hooks');
 const { getDb } = require('../db');
 
 const store = new AsyncLocalStorage();
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-// Called on every page load by the session keep-alive: recording it would bury the real activity.
 const SKIP = new Set(['POST /auth/refresh']);
 const RESULTS = ['success', 'denied', 'failed'];
 
-/** "::ffff:10.0.0.1" -> "10.0.0.1". Uses req.ip, which honours app.set('trust proxy', 1) behind nginx. */
 function clientIp(req) {
   const raw = (req && (req.ip || (req.socket && req.socket.remoteAddress))) || null;
   if (!raw) return null;
@@ -34,19 +19,16 @@ function resultFor(status) {
   return 'failed';
 }
 
-/** The IP of the request being handled right now, or null outside a request. */
 function currentIp() {
   const ctx = store.getStore();
   return ctx ? ctx.ip : null;
 }
 
-/** Lets the middleware know the route already wrote its own audit row, so the request is not logged twice. */
 function markAudited() {
   const ctx = store.getStore();
   if (ctx) ctx.audited = true;
 }
 
-// resource: optional { type, id } to store instead of the app (enforcePolicy stores the refused route).
 function record({ user, action, app, result, ip, detail, resource } = {}) {
   try {
     const auditLogService = require('./auditLogService');
@@ -63,7 +45,6 @@ function record({ user, action, app, result, ip, detail, resource } = {}) {
   }
 }
 
-/** Who to name for a request nobody signed in to: the login form's username, never the password. */
 function claimedUser(req) {
   const name = req.body && typeof req.body.username === 'string' ? req.body.username.trim().slice(0, 64) : '';
   return name ? { id: null, username: name } : null;
@@ -76,12 +57,11 @@ function middleware(req, res, next) {
       try {
         const policy = require('./policy');
         const hit = policy.match(req.method, req.path);
-        // The URL pattern, never the raw path: raw paths can carry tokens (invite, rollback links).
         const route = `${req.method} ${hit ? hit.pattern : '(unknown route)'}`;
         if (SKIP.has(route)) return;
         const result = resultFor(res.statusCode);
-        if (ctx.recorded) return;                         // enforcePolicy already recorded the denial
-        if (ctx.audited && result === 'success') return;  // the route wrote a clearer audit row itself
+        if (ctx.recorded) return;
+        if (ctx.audited && result === 'success') return;
         store.run(ctx, () => record({
           user: req.user || claimedUser(req),
           action: route,
@@ -106,11 +86,9 @@ function parseDetails(text) {
   try { return JSON.parse(text); } catch { return { raw: text }; }
 }
 
-// result of a row, in SQL: details.result, else "denied" for access.denied, else "success"
 const RESULT_SQL = "COALESCE(CASE WHEN json_valid(details) THEN json_extract(details, '$.result') END, CASE WHEN action = 'access.denied' THEN 'denied' ELSE 'success' END)";
 const APP_SQL = "COALESCE(CASE WHEN resource_type = 'app' THEN resource_id END, CASE WHEN json_valid(details) THEN json_extract(details, '$.app') END)";
 
-/** WHERE clause for the filters: user, app, result, action (contains), ip, from / to (dates or ISO times). */
 function whereFor(f = {}) {
   const where = [];
   const params = [];
@@ -125,7 +103,6 @@ function whereFor(f = {}) {
   if (action) { where.push("action LIKE ? ESCAPE '\\'"); params.push(`%${action.replace(/[\\%_]/g, (c) => `\\${c}`)}%`); }
   const ip = str(f.ip, 64);
   if (ip) { where.push('ip_address = ?'); params.push(ip); }
-  // Times are stored as "YYYY-MM-DD HH:MM:SS" (UTC). A bare date "to" includes that whole day.
   const time = (v) => { const t = str(v, 30); return t && /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?/.test(t) ? t.replace('T', ' ').slice(0, 19) : null; };
   const from = time(f.from);
   if (from) { where.push('created_at >= ?'); params.push(from); }
@@ -152,7 +129,6 @@ function toEntry(r) {
   };
 }
 
-/** The trail for the admin page: newest first, filtered. Also the choices for the filter menus. */
 function list(filters = {}) {
   const db = getDb();
   const lim = Math.min(Math.max(parseInt(filters.limit, 10) || 100, 1), 500);
@@ -168,12 +144,10 @@ function list(filters = {}) {
 const EXPORT_MAX = 10000;
 function csvCell(v) {
   const s = v === null || v === undefined ? '' : String(v);
-  // Quote everything; neutralise spreadsheet formulas (=, +, -, @ at the start).
   const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-/** The filtered trail for download: { filename, type, body }. Newest first, at most 10,000 rows. */
 function exportTrail(filters = {}, format = 'csv') {
   const db = getDb();
   const w = whereFor(filters);

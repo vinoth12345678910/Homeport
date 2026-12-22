@@ -1,9 +1,6 @@
 (function () {
   'use strict';
 
-  // ================================================================
-  // Helpers
-  // ================================================================
 
   function escapeHtml(str) {
     if (str == null) return '';
@@ -61,9 +58,6 @@
     return str.slice(0, len) + '\u2026';
   }
 
-  // ================================================================
-  // Observable Store
-  // ================================================================
 
   const INITIAL_STATE = {
     user: null,
@@ -127,9 +121,6 @@
 
   var store = new Store(INITIAL_STATE);
 
-  // ================================================================
-  // Toast System
-  // ================================================================
 
   var toastIcons = {
     success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
@@ -190,9 +181,6 @@
     }
   };
 
-  // ================================================================
-  // Component System
-  // ================================================================
 
   var currentComponent = null;
   var currentContainer = null;
@@ -217,7 +205,6 @@
 
   var Sentinel = {
 
-    // ── Rendering ──
 
     render: function (containerId, html) {
       var container = document.getElementById(containerId);
@@ -244,7 +231,6 @@
       }
     },
 
-    // ── Event Delegation ──
 
     delegateEvent: function (eventType, selector, handler) {
       var delegatedHandler = function (event) {
@@ -260,7 +246,6 @@
       });
     },
 
-    // ── Loading State ──
 
     showLoading: function (containerId) {
       var container = document.getElementById(containerId);
@@ -278,7 +263,6 @@
       if (loading) loading.remove();
     },
 
-    // ── Error Display ──
 
     showError: function (containerId, message) {
       var container = document.getElementById(containerId);
@@ -302,7 +286,6 @@
       }
     },
 
-    // ── Helper Exports ──
 
     escapeHtml: escapeHtml,
     formatDate: formatDate,
@@ -311,12 +294,8 @@
     truncate: truncate
   };
 
-  // Expose cleanup for router integration
   Sentinel._cleanup = cleanup;
 
-  // ================================================================
-  // Router
-  // ================================================================
 
   function parseRoutePattern(pattern) {
     var paramNames = [];
@@ -381,7 +360,6 @@
         }
       }
 
-      // No match — redirect home
       this.navigate('/');
     },
 
@@ -408,9 +386,6 @@
     }
   };
 
-  // ================================================================
-  // Public API
-  // ================================================================
 
   window.Sentinel = Sentinel;
   window.SentinelStore = store;

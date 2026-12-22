@@ -1,5 +1,3 @@
-// The app's shell, built from shadcn/ui: one sidebar for the dashboard and (for owners) the admin pages,
-// and a slim header with the page title. Pages pass their content as children.
 import { useEffect } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
@@ -21,7 +19,6 @@ import { Toaster } from '@/components/ui/sonner'
 import { useAuth } from '@/lib/AuthContext'
 import { initials } from '@/lib/utils'
 
-// perm: shown only to people whose role has that permission (the server refuses anyway).
 const NAV = [
   {
     label: 'Workspace',
@@ -86,8 +83,6 @@ function UserMenu() {
   )
 }
 
-// crumbs: [{ label, href }] shown before the title in the header, e.g. Apps › my-app.
-// The app's mark: an orange tile with a white shield and a radar pulse, and the wordmark next to it.
 function SidebarLogo() {
   return (
     <span className="flex items-center gap-2.5">
@@ -110,7 +105,6 @@ export default function AppShell({ title, crumbs = [], children }) {
   const groups = NAV.map(g => ({ ...g, items: g.items.filter(allowed) })).filter(g => g.items.length)
   const isActive = (i) => (i.exact ? path === i.href : path === i.href || path.startsWith(`${i.href}/`))
 
-  // Dialogs and menus render into <body>, so the theme class goes there as well as on the wrapper.
   useEffect(() => {
     document.body.classList.add('admin-ui')
     return () => document.body.classList.remove('admin-ui')

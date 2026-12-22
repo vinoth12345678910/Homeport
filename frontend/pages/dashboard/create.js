@@ -1,5 +1,3 @@
-// Manual app setup: a repository URL plus a few settings, then environment variables. Data: POST /apps/import.
-// Sentinel builds from the repository's Dockerfile, so there are no build or start commands.
 import { useState } from 'react'
 import { useRouter } from 'next/router'
 import { Plus, Trash2, Rocket } from 'lucide-react'
@@ -54,7 +52,6 @@ export default function CreatePage() {
         health_path: f.health.trim() || '/health',
         env: Object.keys(vars).length ? vars : undefined,
       })
-      // The person's permissions list the apps they can reach; reload it so the new app's page is not read-only.
       await refreshAccess()
       router.push(`/dashboard/apps/${encodeURIComponent(name)}`)
     } catch (err) { setError(err.message || 'Could not create the app.') } finally { setBusy(false) }

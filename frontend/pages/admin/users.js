@@ -1,4 +1,3 @@
-// The user list now lives on Members. Kept as a redirect so old links still work.
 import { useEffect } from 'react'
 import { useRouter } from 'next/router'
 

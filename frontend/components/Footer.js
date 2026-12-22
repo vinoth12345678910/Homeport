@@ -7,7 +7,6 @@ export default function Footer() {
     <footer className="border-t border-white/[0.04] py-12 px-6">
       <div className="max-w-6xl mx-auto">
         <div className="flex flex-col md:flex-row justify-between items-center gap-6">
-          {/* Brand */}
           <div className="flex items-center gap-3">
             <div className="p-1.5 bg-gradient-to-br from-cyan-400 to-blue-500 rounded-lg">
               <Shield className="w-3.5 h-3.5 text-[#020617]" />
@@ -17,7 +16,6 @@ export default function Footer() {
             <span className="text-sm text-slate-500">Open-source deployment platform</span>
           </div>
 
-          {/* Links */}
           <div className="flex items-center gap-6">
             <a
               href="#"
@@ -42,7 +40,6 @@ export default function Footer() {
           </div>
         </div>
 
-        {/* Divider + copyright */}
         <div className="mt-8 pt-6 border-t border-white/[0.04] text-center">
           <p className="text-xs text-slate-600">
             Made with dedication for developers everywhere

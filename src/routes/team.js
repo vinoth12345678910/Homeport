@@ -1,13 +1,3 @@
-// Team model routes (see services/teamService.js and services/approvalService.js).
-//
-//   GET    /apps/:repoName/protection                       production branch, approval switch, org mode      (app.view)
-//   PUT    /apps/:repoName/protection                       { require_approval?, production_branch? }          (app.deploy.production)
-//   GET    /apps/:repoName/sources                          upstream repo and members' forks                   (app.view)
-//   POST   /apps/:repoName/sources                          { full_name } connect your fork                    (app.manage)
-//   DELETE /apps/:repoName/sources/:id                      disconnect a fork (your own, or any as an owner)   (app.manage)
-//   GET    /apps/:repoName/requests                         production requests, waiting ones first            (app.view)
-//   POST   /apps/:repoName/deployments/:deploymentId/approve                                                    (app.deploy.production)
-//   POST   /apps/:repoName/deployments/:deploymentId/reject { reason? }                                         (app.deploy.production)
 
 const express = require('express');
 const authMiddleware = require('../middleware/authMiddleware');
@@ -78,8 +68,6 @@ router.post('/apps/:repoName/sources', authMiddleware, apiRateLimiter, async (re
   const fullName = req.body && typeof req.body.full_name === 'string' ? req.body.full_name.trim() : '';
   if (!teamService.validFullName(fullName)) return res.status(400).json({ message: 'full_name must look like owner/repo' });
   let source;
-  // Your fork, your branch: a developer may only connect a repository owned by their OWN connected GitHub account.
-  // (An owner may connect any fork, for example a contractor's.)
   if (req.user.id !== 0 && !accessService.can(req.user, 'app.deploy.production', repoName)) {
     const gh = require('../services/githubService').getUserGitHubInfo(req.user.id) || {};
     const owner = fullName.split('/')[0].toLowerCase();
@@ -91,7 +79,6 @@ router.post('/apps/:repoName/sources', authMiddleware, apiRateLimiter, async (re
     source = teamService.registerSource({ repoName, fullName, kind: 'fork', userId: req.user.id === 0 ? null : req.user.id });
     auditLogService.log(req.user, 'app.source_add', 'app', repoName, { full_name: fullName });
   } catch (err) { return res.status(err.message.includes('already') ? 409 : 400).json({ message: err.message }); }
-  // Register the push webhook on the fork with the member's own GitHub account, so branches they push deploy by themselves.
   const token = req.user.id === 0 ? null : require('../services/githubService').getUserToken(req.user.id);
   const webhook = await require('./github').ensureWebhook(token, fullName);
   res.status(201).json({ ...source, webhook });

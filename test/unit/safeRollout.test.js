@@ -1,5 +1,3 @@
-// Run: node test/unit/safeRollout.test.js
-// Tokens and version listing, against temp folders (never touches the real repos/ or database).
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -24,7 +22,6 @@ function fakeDocker(body) {
   fs.writeFileSync(path.join(BIN, 'docker'), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
 }
 
-// ---- tokens ----
 t('token round-trips', () => {
   const { token, expires_at } = safeRollout.createRollbackToken('my-app', 'deploy-my-app-1');
   const link = safeRollout.verifyRollbackToken(token);
@@ -66,7 +63,6 @@ t('create rejects unsafe repo or deployment names', () => {
   assert.throws(() => safeRollout.createRollbackToken('app', 'a/b'), /Invalid deployment ID/);
 });
 
-// ---- listVersions ----
 function seedDeployment(repo, id, state, branch, createdAt) {
   const dir = path.join(REPOS, repo, 'deployments'); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({

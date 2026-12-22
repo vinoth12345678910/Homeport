@@ -1,6 +1,3 @@
-// Run: node test/unit/overview.test.js
-// Dashboards (Round 2 step 4): each person sees only their apps; status per app; the owner also sees the security
-// score, everyone's activity and the admin summary. Real app over HTTP, temp database, no Docker.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -116,7 +113,7 @@ t('admin dashboard: members, invites, keys, trail, node logs, scan — owner onl
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  await fetch(`${base}/keys`, { headers: { Authorization: `Bearer ${people.victor.token}` } }); // one refused attempt
+  await fetch(`${base}/keys`, { headers: { Authorization: `Bearer ${people.victor.token}` } });
   let failed = 0;
   for (const [name, fn] of tests) {
     try { await fn(); console.log(`  ok  ${name}`); } catch (err) { failed++; console.log(`  FAIL ${name}\n       ${err.stack.split('\n').slice(0, 3).join('\n       ')}`); }

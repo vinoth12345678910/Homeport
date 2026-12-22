@@ -1,7 +1,3 @@
-// Run: node test/unit/teams_scope.test.js
-// F1 of the security audit (docs/SECURITY_AUDIT_RUN_2026-12-09.md): GET /teams and GET /teams/:id answered every
-// signed-in user, even a viewer, with every team, its members' emails and its projects' rows.
-// Owners see everything; anyone else sees only the teams they belong to, and only their own projects inside them.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');

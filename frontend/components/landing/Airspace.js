@@ -2,14 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ShieldCheck, KeyRound, Flame } from 'lucide-react'
 import { SectionHead, Reveal } from './kit'
 
-/*
- * Airspace: a live picture of Sentinel guarding a deploy.
- * Commits fly in from GitHub, hit the Pre-flight Guard shield, and either land in your cloud
- * (blue-green swap) or bounce off (leaked key, root container, known CVE). Now and then a
- * release crashes: the black box records it and the last good version comes back.
- * Visitors can fire their own commits or crash a container. Runs only while on screen;
- * with reduced motion it waits for a click instead of playing on its own.
- */
 
 const SIGNAL = '#FF4F00'
 const PAPER = '#F4F0E6'
@@ -17,11 +9,11 @@ const GREEN = '#34D17A'
 const RED = '#FF3B30'
 const CARD = '#1B1B18'
 
-const TRAVEL = 2.0   // seconds from git push to the shield
-const LAND = 1.7     // seconds from the shield to a container
-const BOUNCE = 1.2   // seconds a blocked commit takes to fall away
-const SWAP = 1.1     // blue-green swap
-const CRASHED = 1.5  // time a crashed container stays red before the rollback
+const TRAVEL = 2.0
+const LAND = 1.7
+const BOUNCE = 1.2
+const SWAP = 1.1
+const CRASHED = 1.5
 const ROLLBACK = 0.9
 
 const THREATS = [
@@ -35,7 +27,6 @@ const THREATS = [
 const CRASHES = ['out of memory (exit 137)', 'exit code 1', 'restart loop', 'health check failed']
 const APPS = [['api', 14], ['web', 9], ['worker', 3], ['auth', 7], ['billing', 5], ['docs', 21]]
 
-/* ───────────── geometry: one layout for wide screens, one for phones ───────────── */
 
 const LAYOUTS = {
   wide: {
@@ -91,7 +82,6 @@ function slotCenter(L, i) {
   return { x: x + L.slot.w / 2, y: y + L.slot.h / 2 }
 }
 
-/** Where a commit is drawn at time `now`, or null once it is gone. */
 function packetPos(L, p, now) {
   const age = now - p.born
   const lane = L.lanes[p.lane]
@@ -111,7 +101,6 @@ function packetPos(L, p, now) {
   return { ...quad(hit, c, to, easeInOut(k)), o: k > 0.85 ? (1 - k) / 0.15 : 1, s: k > 0.85 ? 1 - (k - 0.85) * 3 : 1 }
 }
 
-/* ───────────── the simulation (plain mutable world; React only draws it) ───────────── */
 
 function makeWorld() {
   return {
@@ -192,7 +181,6 @@ function step(w, dt, L, auto) {
   w.notes = w.notes.filter((n) => now - n.born < 1.8)
 }
 
-/* ───────────── hooks ───────────── */
 
 function useLayout() {
   const [wide, setWide] = useState(true)
@@ -218,7 +206,6 @@ function useReducedMotion() {
   return reduced
 }
 
-/* ───────────── drawing ───────────── */
 
 function Cloud({ L }) {
   const { circles, body } = L.cloud
@@ -230,7 +217,6 @@ function Cloud({ L }) {
   )
   return (
     <g>
-      {/* glow, then outline, then fill: the fill hides the inner edges so only the cloud's outline shows */}
       <g opacity="0.18">{shapes({ fill: 'none', stroke: SIGNAL, strokeWidth: 26 })}</g>
       <g>{shapes({ fill: 'none', stroke: SIGNAL, strokeWidth: 5 })}</g>
       <g>{shapes({ fill: '#141412' })}</g>
@@ -317,7 +303,6 @@ function Slot({ L, s, now }) {
   return (
     <g transform={`translate(${x + shake},${y})`}>
       {s.status === 'swapping' && (
-        // the new (green) version slides in beside the old one before traffic moves
         <rect x={lerp(w * 0.55, 0, easeInOut(swapK))} y="0" width={w} height={h} rx="12"
           fill="none" stroke={GREEN} strokeWidth="2.5" strokeDasharray="6 5" opacity={0.3 + swapK * 0.7} />
       )}
@@ -410,7 +395,6 @@ function Scene({ L, w }) {
   )
 }
 
-/* ───────────── section ───────────── */
 
 const TONE = { ok: 'text-[#34D17A]', bad: 'text-[#FF6A5F]', warn: 'text-signal-2', info: 'text-paper/70' }
 
@@ -433,7 +417,6 @@ export function Airspace() {
       const w = world.current
       step(w, dt, L, !reduced)
       setFrame((f) => (f + 1) % 1e9)
-      // Keep running while on screen; with reduced motion, only until a clicked commit has finished.
       const busy = w.packets.length || w.ripples.length || w.notes.length || w.slots.some((s) => s.status !== 'live')
       if (visible.current && !document.hidden && (!reduced || busy)) raf.current = requestAnimationFrame(loop)
       else { raf.current = 0; last.current = 0 }

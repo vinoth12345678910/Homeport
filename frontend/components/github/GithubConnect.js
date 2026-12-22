@@ -1,6 +1,3 @@
-// Connect a GitHub account without a public callback: the person types a short code at github.com/login/device.
-// Owners can paste the OAuth app's Client ID here. Data: GET /github/status, POST /github/device/start|poll,
-// PUT /settings/github.
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { Copy, ExternalLink, LoaderCircle, TriangleAlert } from 'lucide-react'
@@ -14,7 +11,7 @@ import { useAuth } from '@/lib/AuthContext'
 export default function GithubConnect({ onConnected }) {
   const { can } = useAuth()
   const [status, setStatus] = useState(null)
-  const [flow, setFlow] = useState(null) // { session, user_code, verification_uri, expires_in }
+  const [flow, setFlow] = useState(null)
   const [clientId, setClientId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -23,7 +20,6 @@ export default function GithubConnect({ onConnected }) {
   const load = useCallback(() => api.getGithubStatus().then(setStatus).catch(e => setError(e.message)), [])
   useEffect(() => { load(); return () => clearTimeout(timer.current) }, [load])
 
-  // Ask GitHub whether the code was entered, at the pace GitHub asks for.
   const poll = useCallback((session, seconds) => {
     timer.current = setTimeout(async () => {
       try {

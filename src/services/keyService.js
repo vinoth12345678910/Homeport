@@ -1,11 +1,3 @@
-// Key manager (docs/ROADMAP_ROUND2.md, step 1): what the Keys page shows and the Rotate action.
-//
-//   list()          master key versions (never the key material), how many stored secrets use each one,
-//                   when the active key was made, and whether rotation is due
-//   rotate(user)    new master key version -> every stored secret's data key is re-wrapped under it, in one
-//                   database transaction; old-format secrets are moved to envelope format on the way
-//
-// Every rotation is written to the audit log (key.rotate), with the counts.
 
 const fs = require('fs');
 const path = require('path');
@@ -16,7 +8,6 @@ const auditLogService = require('./auditLogService');
 
 const ROTATE_AFTER_DAYS = 90;
 
-// Every database column that holds an encrypted value.
 const STORES = [
   { table: 'app_env_vars', column: 'value_encrypted', id: 'id', label: 'environment variables' },
   { table: 'users', column: 'github_token_encrypted', id: 'id', label: 'GitHub tokens' },
@@ -47,7 +38,6 @@ function tunnelFiles() {
   return out;
 }
 
-/** How many stored secrets use each key version ('legacy' = old format, encrypted directly with version 1). */
 function countByVersion(db) {
   const counts = {};
   let total = 0;
@@ -66,7 +56,7 @@ function countByVersion(db) {
         counts[v] = (counts[v] || 0) + 1;
         total += 1;
       }
-    } catch { /* ignore unreadable tunnel file */ }
+    } catch {}
   }
   return { counts, total };
 }
@@ -98,7 +88,6 @@ function list() {
   };
 }
 
-/** Rotate the master key and re-wrap every stored secret. Returns a summary. */
 function rotate(user) {
   const db = getDb();
   const from = encryption.keyringInfo().active;
@@ -118,7 +107,7 @@ function rotate(user) {
             if (was === 'legacy') migrated += 1; else rewrapped += 1;
           }
         } catch (err) {
-          failed.push({ store: s.label, id: r.id }); // undecryptable already; left as it is
+          failed.push({ store: s.label, id: r.id });
         }
       }
     }
@@ -142,7 +131,7 @@ function rotate(user) {
     }
   }
   const summary = { from_version: from, to_version: to, rewrapped, migrated, failed: failed.length };
-  try { auditLogService.log(user || null, 'key.rotate', 'key', String(to), summary); } catch { /* never break the rotation */ }
+  try { auditLogService.log(user || null, 'key.rotate', 'key', String(to), summary); } catch {}
   return summary;
 }
 

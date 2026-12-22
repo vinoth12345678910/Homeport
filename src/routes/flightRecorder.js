@@ -1,11 +1,3 @@
-// OWNER: Mirudull | PLAN: docs/PLAN.md — USP 1 (Runtime logs & Flight Recorder)
-//
-//   GET  /apps/:repoName/logs?tail=200   running app's recent redacted logs
-//   GET  /apps/:repoName/logs/stream     running app's live redacted logs (SSE)
-//   GET  /apps/:repoName/autopsies       crash autopsy list for an app
-//   GET  /autopsies/:id                  single crash autopsy detail
-//   POST /autopsies/:id/explain          optional AI root-cause summary (AI_ROOT_CAUSE=1)
-//   POST /apps/:repoName/crashes         record a detected crash and trigger recovery
 
 const express = require('express');
 const crypto = require('crypto');
@@ -19,12 +11,10 @@ const flightRecorder = require('../services/flightRecorder');
 
 const router = express.Router();
 
-// Reach check (the permission itself is decided by enforcePolicy): owner role, creator, or a grant.
 function requireAppOwnership(repoName, userId) {
   return require('../services/accessService').hasAppAccessById(userId, repoName);
 }
 
-// EventSource cannot set custom headers, so SSE accepts ?token= in addition to Bearer and x-api-key.
 function authSSE(req, res, next) {
   const { user, error } = require('../services/identityService').authenticate(req, { allowQueryToken: true });
   if (!user) return res.status(401).json({ message: error });
@@ -107,7 +97,7 @@ router.post('/apps/:repoName/crashes', authMiddleware, apiRateLimiter, (req, res
       exit_code: body.exit_code ?? null,
       oom_killed: Boolean(body.oom_killed),
       drill: Boolean(body.drill),
-      recovered: Boolean(body.recovered),   // already restarted by Docker and running: record it, do not roll back
+      recovered: Boolean(body.recovered),
     };
   } else {
     crashInfo = flightRecorder.detectCrash(repoName, { healthFailed: Boolean(body.health_failed) });

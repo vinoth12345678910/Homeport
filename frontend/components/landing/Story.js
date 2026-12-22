@@ -1,5 +1,3 @@
-// Landing sections for the "why" and the "how": the problem we solve, the architecture, the side-by-side with
-// named platforms, and the security model. Every claim here matches the code (see the comments next to each).
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
@@ -14,7 +12,6 @@ function useLoop(ms, n) {
   return i
 }
 
-/* ─────────────────────────  Why we built this  ───────────────────────── */
 
 const PAINS = [
   { icon: Moon, title: 'It goes down at night', bad: 'A release crashes after you log off. Users find out before you do.', good: 'Sentinel notices the crash in seconds and rolls back on its own.' },
@@ -54,9 +51,7 @@ export function WhyWeBuilt() {
   )
 }
 
-/* ─────────────────────────  Architecture  ───────────────────────── */
 
-// Deploy lane: src/routes/webhook.js (HMAC check), preflightGuard, scripts/build.sh, trafficService (nginx), safeRollout.
 const DEPLOY = [
   { icon: Webhook, name: 'GitHub webhook', tech: 'HMAC-SHA256 verified', text: 'A push to the branch starts a deploy. Unsigned requests are rejected.' },
   { icon: ScanSearch, name: 'Pre-flight Guard', tech: 'secrets · Dockerfile · CVEs', text: 'Leaked keys, root containers and vulnerable packages stop the deploy.' },
@@ -65,7 +60,6 @@ const DEPLOY = [
   { icon: ArrowLeftRight, name: 'nginx switch', tech: 'blue-green · canary', text: 'Traffic moves to the new version; the old one stays warm for an instant switch back.' },
   { icon: Globe, name: 'Live', tech: 'HTTPS · Cloudflare tunnel', text: 'Your domain with TLS, or a free public URL with no open ports.' },
 ]
-// Crash lane: flightRecorder (oom, exit_code, restart_loop, health_fail), failurePlaybooks, rollback, alertService.
 const CRASH = [
   { icon: Siren, name: 'Crash monitor', tech: 'OOM · exit · restart loop', text: 'Watches every container and its health endpoint.' },
   { icon: FileSearch, name: 'Flight recorder', tech: 'logs · metrics · diff', text: 'Saves the autopsy and matches it against 6 failure playbooks.' },
@@ -151,9 +145,7 @@ export function Architecture() {
   )
 }
 
-/* ─────────────────────────  Named comparison  ───────────────────────── */
 
-// Each cell: [mark, note]. mark: 'yes' | 'no' | 'part'. Written from each platform's public docs; keep it fair.
 const PLATFORMS = ['Vercel', 'Railway', 'Render', 'Coolify', 'Sentinel']
 const FEATURES = [
   ['Runs on your own server', [['no'], ['no'], ['no'], ['yes'], ['yes']]],
@@ -206,10 +198,7 @@ export function NamedCompare() {
   )
 }
 
-/* ─────────────────────────  Security  ───────────────────────── */
 
-// encryption.js (AES-256-GCM, a data key per secret, rotatable master key), auditChain.js (HMAC-SHA256 chain),
-// logRedaction.js, scripts/common.sh (container flags), quarantineService.js, policy.js (roles).
 const SECURITY = [
   { icon: KeyRound, title: 'Envelope encryption', text: 'Every secret gets its own data key (AES-256-GCM), wrapped by a master key you can rotate without losing a single secret.', code: 'dek#212 ← kek v4' },
   { icon: Link2, title: 'Tamper-evident audit log', text: 'Each entry is chained to the one before with HMAC-SHA256. Edit or delete a row and the chain breaks, and the page says where.', code: 'hash = HMAC(prev + row)' },

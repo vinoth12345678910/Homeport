@@ -1,17 +1,9 @@
-// OWNER: Vinoth | docs/PROJECT_UPDATE.md §3.2 — Dependency CVE Gate
-//
-// Checks the packages in package-lock.json / requirements.txt against the public OSV database
-// (https://osv.dev). Only package NAMES and VERSIONS are sent. Never throws: any network or
-// parsing problem is reported as a "skipped" warning so a deploy is never failed by this check.
-//
-// Result: { blocking: [], warnings: [], checked, vulnerable, skipped: null | "reason" }
-// Finding: { rule, file, line, message, package, version, severity, advisories: [{ id, severity, fixed }] }
 
 const fs = require('fs');
 const path = require('path');
 
 const DEFAULT_OSV_URL = 'https://api.osv.dev';
-const BATCH_SIZE = 1000; // OSV querybatch limit
+const BATCH_SIZE = 1000;
 const MAX_PACKAGES = 3000;
 const MAX_VULN_DETAILS = 60;
 const DETAIL_CONCURRENCY = 5;
@@ -27,7 +19,6 @@ const NPM_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 const VERSION = /^[0-9A-Za-z.+_~!-]{1,64}$/;
 const SEVERITY_RANK = { critical: 4, high: 3, moderate: 2, low: 1, unknown: 0 };
 
-// ---- lockfile parsing -------------------------------------------------------------------------
 
 function addPackage(map, name, version, dev, ecosystem, file) {
   if (typeof name !== 'string' || typeof version !== 'string') return;
@@ -35,7 +26,7 @@ function addPackage(map, name, version, dev, ecosystem, file) {
   if (!VERSION.test(version)) return;
   const key = `${ecosystem}|${name}|${version}`;
   const existing = map.get(key);
-  if (existing) existing.dev = existing.dev && dev; // dev-only only if every occurrence is dev
+  if (existing) existing.dev = existing.dev && dev;
   else map.set(key, { name, version, dev, ecosystem, file });
 }
 
@@ -49,7 +40,6 @@ function walkV1Dependencies(deps, map, file) {
   }
 }
 
-/** package-lock.json (lockfile v1, v2 and v3). Returns [{ name, version, dev, ecosystem, file }]. */
 function parsePackageLock(text, file = 'package-lock.json') {
   const map = new Map();
   let lock;
@@ -60,7 +50,7 @@ function parsePackageLock(text, file = 'package-lock.json') {
     for (const [key, info] of Object.entries(lock.packages)) {
       if (key === '' || !info || typeof info !== 'object' || info.link) continue;
       const idx = key.lastIndexOf('node_modules/');
-      if (idx === -1) continue; // workspace folder, not an installed package
+      if (idx === -1) continue;
       addPackage(map, key.slice(idx + 'node_modules/'.length), info.version, info.dev === true, 'npm', file);
     }
   } else {
@@ -69,7 +59,6 @@ function parsePackageLock(text, file = 'package-lock.json') {
   return [...map.values()];
 }
 
-/** requirements.txt: only exact pins (name==1.2.3). Returns [{ name, version, dev:false, ecosystem, file }]. */
 function parseRequirements(text, file = 'requirements.txt') {
   const map = new Map();
   for (const raw of String(text).split(/\r?\n/)) {
@@ -77,7 +66,7 @@ function parseRequirements(text, file = 'requirements.txt') {
     if (!line || line.startsWith('-') || /^[a-z]+:\/\//i.test(line)) continue;
     const m = /^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*===?\s*([A-Za-z0-9][A-Za-z0-9.+!_-]*)/.exec(line);
     if (!m) continue;
-    const name = m[1].toLowerCase().replace(/[-_.]+/g, '-'); // PEP 503 normalisation
+    const name = m[1].toLowerCase().replace(/[-_.]+/g, '-');
     addPackage(map, name, m[2], false, 'PyPI', file);
   }
   return [...map.values()];
@@ -122,7 +111,6 @@ function collectPackages(sourceDir) {
   return [...merged.values()];
 }
 
-// ---- OSV ----------------------------------------------------------------------------------------
 
 function compareVersions(a, b) {
   const pa = String(a).split(/[.+-]/);
@@ -150,7 +138,6 @@ function normalizeSeverity(v) {
   return 'unknown';
 }
 
-// Smallest fixed version greater than the installed one, for the matching package; or null.
 function fixedVersionFor(detail, pkg) {
   const fixes = [];
   for (const aff of detail.affected || []) {
@@ -186,10 +173,6 @@ function skipped(reason, checked = 0) {
   };
 }
 
-/**
- * Scan lockfiles under sourceDir. Options (all optional): fetchImpl, baseUrl, timeoutMs, budgetMs.
- * Critical/high in a production dependency -> blocking; everything else (including dev-only) -> warning.
- */
 async function scanDependencies(sourceDir, options = {}) {
   try {
     const fetchImpl = options.fetchImpl || globalThis.fetch;
@@ -205,7 +188,6 @@ async function scanDependencies(sourceDir, options = {}) {
     let truncated = false;
     if (packages.length > MAX_PACKAGES) { packages = packages.slice(0, MAX_PACKAGES); truncated = true; }
 
-    // 1. which packages have advisories (one request per 1000 packages)
     const vulnIdsByIndex = new Array(packages.length).fill(null).map(() => []);
     for (let start = 0; start < packages.length; start += BATCH_SIZE) {
       const chunk = packages.slice(start, start + BATCH_SIZE);
@@ -224,7 +206,6 @@ async function scanDependencies(sourceDir, options = {}) {
       });
     }
 
-    // 2. severity and fixed version for each distinct advisory (capped)
     const allIds = [...new Set(vulnIdsByIndex.flat())];
     const idsToFetch = allIds.slice(0, MAX_VULN_DETAILS);
     const details = new Map();
@@ -235,12 +216,11 @@ async function scanDependencies(sourceDir, options = {}) {
         try {
           const remaining = deadline - Date.now();
           details.set(id, await fetchJson(fetchImpl, `${baseUrl}/v1/vulns/${encodeURIComponent(id)}`, {}, Math.min(timeoutMs, Math.max(remaining, 1))));
-        } catch { /* severity stays "unknown" for this advisory */ }
+        } catch {}
       }
     }
     await Promise.all(Array.from({ length: Math.min(DETAIL_CONCURRENCY, idsToFetch.length) }, worker));
 
-    // 3. findings: one per vulnerable package@version
     const blocking = [];
     const warnings = [];
     let vulnerable = 0;
@@ -275,7 +255,6 @@ async function scanDependencies(sourceDir, options = {}) {
       const list = isBlocking ? blocking : warnings;
       if (list.length < MAX_FINDINGS) list.push(finding);
     });
-    // most severe first
     const bySeverity = (a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity];
     blocking.sort(bySeverity);
     warnings.sort(bySeverity);
@@ -290,10 +269,6 @@ async function scanDependencies(sourceDir, options = {}) {
   }
 }
 
-/**
- * Merge a scanDependencies() result into a Pre-flight Guard report (mutates and returns it).
- * Adds the findings, recomputes `passed`, and records a `dependencies` summary.
- */
 function mergeIntoReport(report, dep) {
   report.blocking.push(...dep.blocking);
   report.warnings.push(...dep.warnings);

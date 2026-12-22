@@ -1,4 +1,3 @@
-// Run: node test/unit/logRedaction.test.js
 const assert = require('assert');
 const { redactLine, redactLines, MASK } = require('../../src/services/logRedaction');
 
@@ -7,7 +6,6 @@ function t(name, fn) {
   try { fn(); console.log(`ok   ${name}`); } catch (e) { failed++; console.error(`FAIL ${name}\n     ${e.message}`); }
 }
 
-// Secret-shaped fixtures are assembled at runtime so the repo itself contains no secret-like literals.
 const AWS = 'AKIA' + 'IOSFODNN7EXAMPLE';
 const KEY_HEADER = '-----BEGIN RSA ' + 'PRIVATE KEY-----';
 

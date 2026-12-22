@@ -1,15 +1,3 @@
-// OWNER: Anand | docs/ADDONS.md §3 — Tamper-evident audit log
-// Switch: AUDIT_CHAIN=1, secret key: AUDIT_CHAIN_KEY (server-side only, at least 16 characters).
-//
-// Each audit row stores hash = HMAC-SHA256(key, prev_hash + canonical(row)). Editing or deleting a row in
-// the middle of the chain breaks every hash after it, and verifyChain() reports the first broken id.
-//
-// Honest limits (also stated in the UI):
-//  - Someone with BOTH the database and AUDIT_CHAIN_KEY can rebuild the chain.
-//  - Deleting the newest rows cannot be detected from inside the database. Copy `head_hash` somewhere
-//    external and pass it to verifyChain(expectedHead) to catch that.
-//  - Rows written before the chain was switched on are chained at migration time; their history before
-//    that moment cannot be proven.
 
 const crypto = require('crypto');
 const { getDb } = require('../db');
@@ -27,12 +15,10 @@ function getKey() {
   return key && key.length >= 16 ? key : null;
 }
 
-/** Canonical form of an audit row: a fixed-order JSON array of its stored column values. */
 function canonical(entry) {
   return JSON.stringify(FIELDS.map((f) => (entry[f] === undefined ? null : entry[f])));
 }
 
-/** HMAC-SHA256(key, previousHash + canonical JSON of the entry). Returns a hex string. */
 function computeEntryHash(previousHash, entry, key) {
   return crypto.createHmac('sha256', key).update(String(previousHash) + canonical(entry)).digest('hex');
 }
@@ -42,11 +28,6 @@ function lastHash(db) {
   return row ? row.hash : GENESIS;
 }
 
-/**
- * Add `prev_hash` and `hash` to an entry before it is inserted. Returns the entry.
- * The caller must run this and the INSERT in one transaction so two writers cannot fork the chain.
- * Throws if no usable key is configured (the caller fails open to a plain insert).
- */
 function chainEntry(entry) {
   const key = getKey();
   if (!key) throw new Error(NO_KEY);
@@ -57,7 +38,6 @@ function chainEntry(entry) {
   return entry;
 }
 
-/** One-time migration: chain the rows that have no hash yet, oldest first. Returns how many were chained. */
 function migrateExisting() {
   const key = getKey();
   if (!key) throw new Error(NO_KEY);
@@ -77,12 +57,6 @@ function migrateExisting() {
   return count;
 }
 
-/**
- * Re-compute the whole chain and compare.
- * Returns { intact, checked, first_broken_id, reason, head_hash, head_matches }.
- *  - first_broken_id is null when intact.
- *  - head_matches is null unless `expectedHead` was given.
- */
 function verifyChain(expectedHead) {
   const key = getKey();
   if (!key) throw new Error(NO_KEY);
@@ -98,7 +72,6 @@ function verifyChain(expectedHead) {
 
   for (const row of rows) {
     if (!row.hash) {
-      // Unchained rows are only legitimate BEFORE the chain starts.
       if (started) return broken(row.id, 'row without a hash inside the chain (inserted outside Sentinel?)');
       continue;
     }

@@ -1,9 +1,3 @@
-// Custom domains of an app (the logic is in services/domainService.js).
-//
-//   GET    /apps/:repoName/domains               automatic address + custom domains, with the DNS proof still to publish
-//   POST   /apps/:repoName/domains               { domain } add a custom domain (not routed until verified)
-//   POST   /apps/:repoName/domains/:id/verify    check the DNS proof (:id is the domain)
-//   DELETE /apps/:repoName/domains/:id           remove it (:id is the domain)
 
 const express = require('express');
 const authMiddleware = require('../middleware/authMiddleware');

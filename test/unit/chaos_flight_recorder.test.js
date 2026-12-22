@@ -1,6 +1,3 @@
-// Run: node test/unit/chaos_flight_recorder.test.js
-// Integration of add-on 6 (Chaos Drill, Vinoth) with the Flight Recorder (Mirudull): how a crash during a drill
-// is recorded, and that normal crashes are untouched.
 const assert = require('assert');
 const cp = require('child_process');
 const fs = require('fs');

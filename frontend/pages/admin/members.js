@@ -1,4 +1,3 @@
-// Members, roles and invite links (owner only). Data: /members, /invites, /orgs/me.
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { Copy, Plus } from 'lucide-react'

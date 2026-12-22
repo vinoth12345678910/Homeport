@@ -1,5 +1,3 @@
-// Settings > Domains of one app: its automatic address and custom domains. A custom domain only starts working after
-// its owner is proven with a DNS TXT record. Data: GET/POST/DELETE /apps/:app/domains, POST .../:domain/verify.
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { Globe, Trash2, ShieldCheck, Copy } from 'lucide-react'

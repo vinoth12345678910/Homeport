@@ -1,6 +1,3 @@
-// Run: node test/unit/central_account.test.js
-// Central account: a real control plane (control-plane/server.js) and a real Sentinel server talk over HTTP.
-// Linking by code, connecting an account, signing in with it, and every way that sign-in must be refused.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -48,7 +45,6 @@ async function signup(email) {
 }
 const refused = (res) => /^\/login\?central=/.test(res.headers.get('location') || '') && !cookieOf(res, 'refreshToken');
 
-// The browser leg: instance -> control plane (with the person's central session) -> instance callback.
 async function browserLeg(startUrl, { account, stateCookie, tamper } = {}) {
   const auth = await fetch(startUrl, { redirect: 'manual', headers: account ? { Cookie: account.cookie } : {} });
   if (auth.status !== 302) return { auth };
@@ -129,7 +125,6 @@ t('connect: a signed-in local user connects their central account; nobody else c
   assert(/\/admin\/central\?connected=1/.test(leg.cb.headers.get('location')));
   const st = await (await sentinel('GET', '/central/status', { as: owner })).json();
   assert(st.my_account && st.my_account.email === 'olivia@example.test');
-  // eve owns no server here: the control plane refuses to issue a token for this server to her
   const c2 = await (await sentinel('POST', '/central/connect', { as: dev })).json();
   assert.strictEqual((await browserLeg(c2.url, { account: eve })).auth.status, 403);
 });

@@ -5,7 +5,6 @@ import { Check, Minus, FileCode2, Plug, HeartPulse, UserX, ArrowUpRight, Copy } 
 import { Reveal, SectionHead, RepoLauncher, Logo, ease } from './kit'
 import { NamedCompare } from './Story'
 
-/* ─────────────────────────  Compare  ───────────────────────── */
 
 const ROWS = [
   ['A release crashes', 'A red status badge and raw logs', 'An autopsy: reason, exit code, logs, memory, and the diff that caused it'],
@@ -60,10 +59,7 @@ export function Compare() {
   )
 }
 
-/* ─────────────────────────  CLI  ───────────────────────── */
 
-// The sentinel-cloud CLI (cli/ in this repo). Each scene is one command and the output it streams, as a demo:
-// [delay ms before the line, kind, text]. Kinds: out (plain), ok (green tick), warn, err, dim, url (the live link), bar (progress).
 const SCENES = {
   up: {
     label: 'Start Sentinel', cmd: 'npx sentinel-cloud up',
@@ -118,8 +114,6 @@ const ORDER = ['up', 'deploy', 'logs', 'crash']
 const TONE = { out: 'text-paper/85', ok: 'text-paper/85', warn: 'text-warn', err: 'text-signal', dim: 'text-paper/45', url: 'text-paper font-bold', bar: 'text-paper/85' }
 const MORE = ['sentinel apps', 'sentinel env shop set KEY=value', 'sentinel tunnel shop on', 'sentinel rollback shop', 'sentinel down']
 
-// Types one command, then streams its lines. Starts on its own the first time it scrolls into view,
-// then moves on to the next scene until someone picks one.
 function TerminalDemo() {
   const ref = useRef(null)
   const inView = useInView(ref, { once: true, margin: '-120px' })
@@ -143,7 +137,7 @@ function TerminalDemo() {
     s.lines.forEach(([delay], i) => { t += delay; later(() => setShown(i + 1), t) })
     if (auto) later(() => setScene(ORDER[(ORDER.indexOf(scene) + 1) % ORDER.length]), t + 2600)
     return () => { cancelled = true; timers.forEach(clearTimeout) }
-  }, [scene, run, inView]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scene, run, inView])
 
   useEffect(() => { if (body.current) body.current.scrollTop = body.current.scrollHeight }, [shown, typed])
 
@@ -224,7 +218,6 @@ export function FromTerminal() {
   )
 }
 
-/* ─────────────────────────  Checklist  ───────────────────────── */
 
 const ITEMS = [
   { icon: FileCode2, t: 'A Dockerfile', d: 'At the root of the repo. Sentinel builds it on every push.' },
@@ -283,7 +276,6 @@ export function Checklist() {
   )
 }
 
-/* ─────────────────────────  Final CTA + footer  ───────────────────────── */
 
 export function FinalCTA() {
   return (
@@ -308,7 +300,6 @@ export function FinalCTA() {
         </div>
       </div>
 
-      {/* oversized wordmark */}
       <div className="relative border-t-2 border-paper/15 overflow-hidden">
         <div aria-hidden="true" className="select-none font-display font-extrabold tracking-[-0.07em] leading-[0.78] text-[24vw] text-paper/[0.06] text-center translate-y-[12%]">
           sentinel

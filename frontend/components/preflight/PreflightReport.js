@@ -1,7 +1,3 @@
-// Pre-flight Guard report. With `deploymentId` it shows the report saved for that deployment
-// (GET /apps/:repo/preflight/:id); the button runs a dry-run on the current source (POST /apps/:repo/preflight).
-// Report: { passed, mode, blocking[], warnings[], scanned_files, truncated, generated_at, dependencies?, env_drift?, ai_review? }
-// Finding: { rule, file, line, message, name?, package?, version?, severity?, advisories?[] }
 import { useState, useEffect } from 'react'
 import { ScanSearch, ShieldCheck, Plus } from 'lucide-react'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,7 +8,6 @@ import api from '@/lib/api'
 import { useAuth } from '@/lib/AuthContext'
 import { formatDate } from '@/lib/utils'
 
-// Rules that come from the Dockerfile check; everything else that is not a CVE or a missing variable is a secret.
 const DOCKERFILE_RULES = new Set(['no-dockerfile', 'root-user', 'pipe-to-shell', 'remote-add', 'insecure-download', 'copy-env-file', 'chmod-777', 'unpinned-base-image'])
 const TILE = { blocked: ['danger', 'blocked'], warn: ['warning', 'warning'], off: ['secondary', 'not enabled'], clean: ['success', 'clean'] }
 
@@ -51,7 +46,7 @@ function Finding({ f, kind, onAddVariable }) {
 }
 
 export default function PreflightReport({ repoName, deploymentId, onAddVariable }) {
-  const { can } = useAuth() // a new scan needs the "deploy" permission; reading a saved report does not
+  const { can } = useAuth()
   const [report, setReport] = useState(null)
   const [loading, setLoading] = useState(!!deploymentId)
   const [running, setRunning] = useState(false)

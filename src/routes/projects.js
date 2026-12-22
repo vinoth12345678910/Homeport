@@ -6,8 +6,6 @@ const { cleanName, cleanDescription } = require('../middleware/validateInput');
 
 const router = express.Router();
 
-// A database error must never reach the caller as text (it names tables and columns). A taken name is the caller's
-// mistake (409); anything else is ours (500, generic; the details stay in the server log).
 function fail(res, err) {
   if (/UNIQUE constraint failed/i.test(String(err && err.message))) return res.status(409).json({ message: 'Project already exists' });
   console.error('project route error:', err);

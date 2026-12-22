@@ -8,9 +8,7 @@ function getDb() {
   const Database = require('better-sqlite3');
   const dbPath = path.join(config.DATA_PATH, 'sentinel.db');
   db = new Database(dbPath);
-  // The database holds password hashes, encrypted secrets and the audit log: readable by its owner only. (SQLite gives
-  // the -wal and -shm files the same permissions.) Not done with a umask: that would also hit every app's source files.
-  try { require('fs').chmodSync(dbPath, 0o600); } catch { /* not ours to change (a read-only volume, another owner) */ }
+  try { require('fs').chmodSync(dbPath, 0o600); } catch {}
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   initSchema();
@@ -92,7 +90,6 @@ function runMigrations() {
   }
 
   if (version < 6) {
-    // Tamper-evident audit log (docs/ADDONS.md §3). Columns stay NULL unless AUDIT_CHAIN=1.
     for (const col of ['prev_hash', 'hash']) {
       const exists = db.prepare(`SELECT COUNT(*) as c FROM pragma_table_info('audit_log') WHERE name = '${col}'`).get().c > 0;
       if (!exists) db.exec(`ALTER TABLE audit_log ADD COLUMN ${col} TEXT`);
@@ -101,7 +98,6 @@ function runMigrations() {
   }
 
   if (version < 7) {
-    // Roles and one organization (docs/ROADMAP_ROUND2.md, MVP item 1).
     db.exec(`
       CREATE TABLE IF NOT EXISTS organizations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,10 +135,8 @@ function runMigrations() {
     if (!db.prepare('SELECT 1 FROM organizations LIMIT 1').get()) {
       db.prepare('INSERT INTO organizations (name) VALUES (?)').run(process.env.ORG_NAME || 'My Organization');
     }
-    // Three roles: owner, developer, viewer. Old values map: admin -> owner, member -> developer.
     db.prepare("UPDATE users SET role = 'owner' WHERE role = 'admin'").run();
     db.prepare("UPDATE users SET role = 'developer' WHERE role = 'member'").run();
-    // An install must never be left without an owner: if there are users but no owner, the oldest user becomes one.
     const hasOwner = db.prepare("SELECT 1 FROM users WHERE role = 'owner' LIMIT 1").get();
     const first = db.prepare('SELECT id FROM users ORDER BY id LIMIT 1').get();
     if (!hasOwner && first) db.prepare("UPDATE users SET role = 'owner' WHERE id = ?").run(first.id);
@@ -150,7 +144,6 @@ function runMigrations() {
   }
 
   if (version < 8) {
-    // Node logs (docs/ROADMAP_ROUND2.md, step 8): the server's own logs in one searchable place.
     db.exec(`
       CREATE TABLE IF NOT EXISTS node_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -172,7 +165,6 @@ function runMigrations() {
   }
 
   if (version < 9) {
-    // Security audit scan (docs/ROADMAP_ROUND2.md, step 9): score and results of each scan.
     db.exec(`
       CREATE TABLE IF NOT EXISTS audit_scans (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -188,20 +180,15 @@ function runMigrations() {
   }
 
   if (version < 10) {
-    // Team model (solo vs team, protected production, scoped env vars, member branch rules, fork sources).
     const addColumn = (table, col, ddl) => {
       const exists = db.prepare(`SELECT COUNT(*) as c FROM pragma_table_info('${table}') WHERE name = ?`).get(col).c > 0;
       if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
     };
-    // An install that already has several people is a team; a single user is solo.
     addColumn('organizations', 'mode', "mode TEXT NOT NULL DEFAULT 'solo'");
     if (db.prepare('SELECT COUNT(*) AS c FROM users').get().c > 1) db.prepare("UPDATE organizations SET mode = 'team'").run();
-    // Pushes to the production branch wait for an owner when this is 1.
     addColumn('app_configs', 'require_approval', 'require_approval INTEGER NOT NULL DEFAULT 0');
     addColumn('app_configs', 'production_branch', 'production_branch TEXT');
-    // Existing variables keep reaching every deploy ('all'); new ones are scoped explicitly.
     addColumn('app_env_vars', 'scope', "scope TEXT NOT NULL DEFAULT 'all'");
-    // Branch prefixes a developer may deploy (JSON array). NULL = any non-production branch.
     addColumn('app_access', 'branches', 'branches TEXT');
     db.exec(`
       CREATE TABLE IF NOT EXISTS app_sources (
@@ -218,7 +205,6 @@ function runMigrations() {
   }
 
   if (version < 11) {
-    // Server-wide settings: the base domain, Cloudflare connection (secrets are stored encrypted), and so on.
     db.exec(`
       CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
@@ -230,7 +216,6 @@ function runMigrations() {
   }
 
   if (version < 12) {
-    // Central accounts connected to local users (see services/centralService.js). Sign-in by central account only works for these.
     db.exec(`
       CREATE TABLE IF NOT EXISTS central_users (
         central_user_id TEXT PRIMARY KEY,
@@ -244,7 +229,6 @@ function runMigrations() {
   }
 
   if (version < 13) {
-    // Signed rollback links work once: the hash of every link that was used is kept until the link would have expired anyway.
     db.exec(`
       CREATE TABLE IF NOT EXISTS used_rollback_tokens (
         token_hash TEXT PRIMARY KEY,

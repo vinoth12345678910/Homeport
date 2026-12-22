@@ -1,29 +1,3 @@
-// Canary deployment (docs/ROADMAP_ROUND2.md).
-//
-// A canary rollout sends a small share of traffic to the NEW version while the stable version keeps serving the
-// rest, widens that share step by step (default 10% -> 50% -> 100%), and aborts by itself if the new version
-// misbehaves. Only when every step is healthy is the new version promoted.
-//
-// How it fits together
-//   scripts/deploy.sh   starts the new image as <app>-canary on a spare port, checks it is healthy, tells this
-//                       service (POST /apps/:repo/canary/begin) and stops. The stable container is untouched.
-//   trafficService      changes the nginx upstream weights (stable vs canary).
-//   this service        runs the steps, probes both versions, and promotes or aborts.
-//
-// Promotion has no downtime: all traffic first moves to the canary, then the stable container is replaced with the
-// new image (scripts/deploy.sh, same as a normal deploy), then traffic moves back and the canary is removed.
-//
-// What it judges (honest): health probes of the canary (and the stable version, for comparison) and whether the canary
-// container is still running. It does NOT analyse real user requests: nginx access logs are not read. With little or no
-// traffic that is a limit, not a feature: the report says so.
-//
-// Blue-green (strategy "bluegreen") uses the same machinery with one difference: the new version ("green", on the
-// spare port) gets ALL traffic as soon as it is healthy, while the old version ("blue", the stable container) keeps
-// running, warm. switchTraffic() moves traffic between them instantly, in either direction. After the hold time
-// (bluegreen_hold_seconds) with green healthy and serving, green is promoted exactly like a canary (no downtime) and
-// blue is retired. If green fails its health checks while serving, traffic goes back to blue at once (abort).
-//
-// State lives in repos/<app>/canary/state.json (the current or last rollout) and history.json (the last 20).
 
 const fs = require('fs');
 const path = require('path');
@@ -40,17 +14,17 @@ class CanaryError extends Error {
   constructor(code, message) {
     super(message);
     this.name = 'CanaryError';
-    this.code = code; // INVALID | NOT_RUNNING | BUSY | NO_CANARY
+    this.code = code;
   }
 }
 
 const DEFAULT_STRATEGY = {
-  strategy: 'standard',          // 'standard' | 'canary' | 'bluegreen'
-  steps: [10, 50, 100],          // percent of traffic sent to the new version at each step
-  step_seconds: 120,             // how long each step must stay healthy before widening
-  max_error_rate: 0.05,          // abort when more than 5% of the canary's probes fail (needs at least MIN_PROBES)
-  max_consecutive_failures: 3,   // abort after this many failed probes in a row
-  bluegreen_hold_seconds: 300,   // blue-green: how long blue stays warm (instant switch back) before green is final
+  strategy: 'standard',
+  steps: [10, 50, 100],
+  step_seconds: 120,
+  max_error_rate: 0.05,
+  max_consecutive_failures: 3,
+  bluegreen_hold_seconds: 300,
 };
 const STRATEGIES = ['standard', 'canary', 'bluegreen'];
 const MIN_PROBES = 3;
@@ -59,11 +33,10 @@ const MAX_HISTORY = 20;
 const PROBE_TIMEOUT_MS = 3000;
 const PROMOTE_VERIFY_ATTEMPTS = 10;
 
-// ---- files ------------------------------------------------------------------------------------------------------
 
 const repoDir = (repo) => path.join(config.REPOS_BASE_PATH, repo);
 const strategyFile = (repo) => path.join(repoDir(repo), 'strategy.json');
-const strategyMirror = (repo) => path.join(repoDir(repo), 'strategy.txt'); // read by scripts/deploy.sh
+const strategyMirror = (repo) => path.join(repoDir(repo), 'strategy.txt');
 const stateFile = (repo) => path.join(repoDir(repo), 'canary', 'state.json');
 const historyFile = (repo) => path.join(repoDir(repo), 'canary', 'history.json');
 
@@ -74,13 +47,12 @@ function writeJson(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
-  fs.renameSync(tmp, file); // atomic: a crash never leaves half a file
+  fs.renameSync(tmp, file);
 }
 function checkRepo(repo) {
   if (!validateRepoName(repo)) throw new CanaryError('INVALID', 'Invalid repository name');
 }
 
-// ---- strategy ---------------------------------------------------------------------------------------------------
 
 function getStrategy(repo) {
   checkRepo(repo);
@@ -132,11 +104,10 @@ function setStrategy(repo, input) {
   const next = { ...getStrategy(repo), ...patch };
   fs.mkdirSync(repoDir(repo), { recursive: true });
   writeJson(strategyFile(repo), next);
-  fs.writeFileSync(strategyMirror(repo), `${next.strategy}\n`); // one word, so scripts/deploy.sh can read it without JSON
+  fs.writeFileSync(strategyMirror(repo), `${next.strategy}\n`);
   return next;
 }
 
-// ---- state --------------------------------------------------------------------------------------------------------
 
 function readState(repo) { return readJson(stateFile(repo), null); }
 function saveState(repo, state) { writeJson(stateFile(repo), state); }
@@ -183,7 +154,6 @@ function publicState(state) {
   };
 }
 
-// ---- operations on the outside world (replaceable in tests) --------------------------------------------------------
 
 function defaultProbe(port, healthPath) {
   return new Promise((resolve) => {
@@ -204,7 +174,7 @@ function dockerRun(args) {
 
 function confInfo(repo) {
   let confPath = '';
-  try { confPath = fs.readFileSync(path.join(repoDir(repo), 'nginx_conf.txt'), 'utf8').trim(); } catch { /* none */ }
+  try { confPath = fs.readFileSync(path.join(repoDir(repo), 'nginx_conf.txt'), 'utf8').trim(); } catch {}
   return confPath;
 }
 
@@ -222,14 +192,11 @@ const defaultOps = {
   async removeContainer(name) {
     await dockerRun(['rm', '-f', name]);
   },
-  // Weights of the nginx upstream: canaryPercent of the traffic goes to the canary.
   async applyWeights(state, canaryPercent) {
     return trafficService.applySplit({
       confPath: confInfo(state.repo_name), stablePort: state.stable_port, canaryPort: state.canary_port, canaryPercent,
     });
   },
-  // Replace the stable container with the new image, exactly like a normal deploy (scripts/deploy.sh), without
-  // starting another canary or safe-rollout. Resolves true when deploy.sh exits 0.
   replaceStable(state) {
     return new Promise((resolve) => {
       if (fs.existsSync(path.join(repoDir(state.repo_name), 'quarantined.txt'))) {
@@ -243,7 +210,7 @@ const defaultOps = {
       try {
         fs.writeFileSync(lockFile, `${Math.floor(Date.now() / 1000)}\n${process.pid}\n${state.deployment_id}\n`, { flag: 'wx' });
         wroteLock = true;
-      } catch { /* another lock exists */ }
+      } catch {}
       const out = fs.openSync(path.join(logDir, 'pipeline.log'), 'a');
       const env = Object.assign({}, process.env, {
         BACKEND_URL: config.BACKEND_URL, SENTINEL_API_KEY: config.SENTINEL_API_KEY, REPOS_DIR: config.REPOS_BASE_PATH,
@@ -269,18 +236,13 @@ const defaultOps = {
 let ops = { ...defaultOps };
 function setOps(partial) { ops = { ...defaultOps, ...(partial || {}) }; }
 
-// ---- lifecycle ----------------------------------------------------------------------------------------------------
 
-const busy = new Set(); // repos with a tick or an action in progress
+const busy = new Set();
 
 function audit(user, action, repo, details) {
-  try { auditLogService.log(user || null, action, 'app', repo, details); } catch { /* never break a rollout for the audit log */ }
+  try { auditLogService.log(user || null, action, 'app', repo, details); } catch {}
 }
 
-/**
- * Called by scripts/deploy.sh once the canary container is running and healthy.
- * info: { deployment_id, image, canary_port, canary_container, stable_port, container_port, health_path }
- */
 async function begin(repo, info, user) {
   checkRepo(repo);
   const i = info || {};
@@ -297,7 +259,6 @@ async function begin(repo, info, user) {
     const existing = readState(repo);
     if (existing && existing.status === 'promoting') throw new CanaryError('BUSY', 'The previous canary is being promoted: wait for it to finish');
     if (existing && existing.status === 'running') {
-      // A newer deployment replaces an unfinished canary.
       await finish(repo, existing, 'aborted', 'Replaced by a newer deployment', { user, silent: true, keepContainer: existing.canary_container === i.canary_container });
     }
 
@@ -342,10 +303,9 @@ async function begin(repo, info, user) {
   }
 }
 
-/** End a rollout without promoting. Puts all traffic back on the stable version and removes the canary. */
 async function finish(repo, state, outcome, reason, { user = null, silent = false, keepContainer = false } = {}) {
   try { await ops.applyWeights(state, 0); } catch (err) { addEvent(state, 'warn', `Could not restore traffic: ${err.message}`); }
-  if (!keepContainer) { try { await ops.removeContainer(state.canary_container); } catch { /* already gone */ } }
+  if (!keepContainer) { try { await ops.removeContainer(state.canary_container); } catch {} }
   state.status = outcome;
   state.abort_reason = reason;
   state.weight = 0;
@@ -355,8 +315,7 @@ async function finish(repo, state, outcome, reason, { user = null, silent = fals
   pushHistory(repo, state);
   audit(user, `canary.${outcome === 'aborted' ? 'abort' : outcome}`, repo, { deployment_id: state.deployment_id, reason });
   if (!silent) {
-    // A FAILED_* state also sends the "deployment failed" alert (Slack/Discord) through deploymentService.
-    try { deploymentService.updateState(state.deployment_id, 'FAILED_AT_CANARY', reason); } catch { /* the deployment record may be gone */ }
+    try { deploymentService.updateState(state.deployment_id, 'FAILED_AT_CANARY', reason); } catch {}
   }
   logger.log(repo, 'WARN', state.deployment_id, `Canary ${outcome}: ${reason}`);
 }
@@ -380,7 +339,6 @@ async function abort(repo, reason, user) {
   }
 }
 
-/** Replace the stable version with the new one, with no downtime. Allowed from "running" and after a failed attempt. */
 async function promote(repo, user) {
   checkRepo(repo);
   if (fs.existsSync(path.join(repoDir(repo), 'quarantined.txt'))) {
@@ -406,29 +364,28 @@ async function promoteLocked(repo, state, user) {
   addEvent(state, 'promoting', 'Promoting: moving all traffic to the new version, then replacing the stable one');
   saveState(repo, state);
   try {
-    await ops.applyWeights(state, 100);                              // 1. everyone is on the canary
+    await ops.applyWeights(state, 100);
     state.weight = 100;
-    const replaced = await ops.replaceStable(state);                 // 2. stable container becomes the new image
+    const replaced = await ops.replaceStable(state);
     if (!replaced) throw new Error('replacing the stable container failed (see the pipeline log)');
     let healthy = false;
-    for (let n = 0; n < PROMOTE_VERIFY_ATTEMPTS && !healthy; n++) { // 3. it must be healthy before traffic returns
+    for (let n = 0; n < PROMOTE_VERIFY_ATTEMPTS && !healthy; n++) {
       healthy = await ops.probe(state.stable_port, state.health_path);
       if (!healthy) await ops.sleep(2000);
     }
     if (!healthy) throw new Error('the new stable container did not become healthy');
-    await ops.applyWeights(state, 0);                                // 4. traffic back to the stable port
+    await ops.applyWeights(state, 0);
     state.weight = 0;
-    await ops.removeContainer(state.canary_container);               // 5. the canary is no longer needed
+    await ops.removeContainer(state.canary_container);
     state.status = 'promoted';
     state.finished_at = new Date().toISOString();
     addEvent(state, 'promoted', 'Promoted: the new version is now the stable version');
     saveState(repo, state);
     pushHistory(repo, state);
-    try { deploymentService.updateState(state.deployment_id, 'SUCCESS'); } catch { /* record may be gone */ }
+    try { deploymentService.updateState(state.deployment_id, 'SUCCESS'); } catch {}
     audit(user, 'canary.promote', repo, { deployment_id: state.deployment_id });
     logger.log(repo, 'INFO', state.deployment_id, 'Canary promoted');
   } catch (err) {
-    // The canary is healthy and serving all traffic, so users are fine. Keep it that way and let a person retry.
     state.status = 'promote_failed';
     state.abort_reason = `Promotion failed: ${err.message}. The new version is still serving all traffic from the canary; try Promote again.`;
     addEvent(state, 'promote_failed', state.abort_reason);
@@ -439,10 +396,6 @@ async function promoteLocked(repo, state, user) {
   return publicState(state);
 }
 
-/**
- * Blue-green: send all traffic to `to` ('blue' = the old version, 'green' = the new one). Instant: one nginx reload.
- * Switching to green starts the hold time again.
- */
 async function switchTraffic(repo, to, user) {
   checkRepo(repo);
   if (!['blue', 'green'].includes(to)) throw new CanaryError('INVALID', 'to must be "blue" or "green"');
@@ -470,11 +423,9 @@ async function switchTraffic(repo, to, user) {
   }
 }
 
-// ---- the control loop -------------------------------------------------------------------------------------------
 
 function bump(window, ok) { if (ok) window.ok++; else window.fail++; }
 
-/** One look at a running canary: probe both versions, then abort, widen, promote, or keep waiting. */
 async function tick(repo, nowMs = Date.now()) {
   if (busy.has(repo)) return null;
   const state = readState(repo);
@@ -487,7 +438,6 @@ async function tick(repo, nowMs = Date.now()) {
   if (fs.existsSync(path.join(repoDir(repo), 'quarantined.txt'))) return publicState(state);
   busy.add(repo);
   try {
-    // If Sentinel itself was down, do not count the silence as healthy time: restart the step's clock.
     const gap = nowMs - new Date(state.last_tick_at).getTime();
     if (gap > Math.max(30000, state.step_seconds * 250)) {
       state.step_started_at = new Date(nowMs).toISOString();
@@ -514,7 +464,6 @@ async function tick(repo, nowMs = Date.now()) {
       return await abortFromTick(repo, state, `${Math.round(w.error_rate * 100)}% of the new version's health checks failed (limit ${Math.round(state.max_error_rate * 1000) / 10}%)`);
     }
 
-    // Blue-green, traffic switched back to blue: keep watching green, but never make it final from here.
     if (state.mode === 'bluegreen' && state.weight < 100) {
       saveState(repo, state);
       return publicState(state);
@@ -526,7 +475,7 @@ async function tick(repo, nowMs = Date.now()) {
     }
 
     if (state.step_index >= state.steps.length - 1) {
-      return await promoteLocked(repo, state, null);          // the last step held: promote
+      return await promoteLocked(repo, state, null);
     }
     state.step_index += 1;
     state.weight = state.steps[state.step_index];
@@ -574,7 +523,6 @@ function startWatcher(intervalMs) {
 }
 function stopWatcher() { if (timer) { clearInterval(timer); timer = null; } }
 
-// ---- read side ------------------------------------------------------------------------------------------------------
 
 function getStatus(repo) {
   checkRepo(repo);

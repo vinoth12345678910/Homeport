@@ -5,7 +5,6 @@ import { ArrowRight } from 'lucide-react'
 
 export const ease = [0.22, 1, 0.36, 1]
 
-/** Sentinel mark: an ink tile with a radar sweep and an orange blip. */
 export function Mark({ size = 30, spin = true, dark = false }) {
   return (
     <span
@@ -50,7 +49,6 @@ export function Reveal({ children, delay = 0, y = 28, className = '', as = 'div'
   )
 }
 
-/** Section header with a mono code, like a page in a flight manual. */
 export function SectionHead({ code, label, title, kicker, dark = false, align = 'left' }) {
   return (
     <div className={`max-w-4xl ${align === 'center' ? 'mx-auto text-center' : ''}`}>
@@ -76,7 +74,6 @@ export function SectionHead({ code, label, title, kicker, dark = false, align = 
   )
 }
 
-/** "Paste a GitHub link" launcher. Sends people to sign in, where the real import lives. */
 export function RepoLauncher({ dark = false, size = 'lg' }) {
   const router = useRouter()
   const [value, setValue] = useState('')

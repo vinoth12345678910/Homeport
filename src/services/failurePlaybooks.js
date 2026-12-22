@@ -1,6 +1,3 @@
-// OWNER: Mirudull | docs/ADDONS.md §4 — Failure Playbooks
-// Heuristic crash diagnosis: matches autopsy facts + log_tail against ordered rules.
-// Fail-open: never throws; returns [] on invalid input.
 
 const appConfigService = require('./appConfigService');
 
@@ -48,9 +45,6 @@ const MISSING_MOD_RE = /Cannot find module\s+['"]([^'"]+)['"]|ModuleNotFoundErro
 const OOM_LOG_RE = /JavaScript heap out of memory|\bENOMEM\b|MemoryError|OOMKilled/i;
 const PERM_RE = /\bEACCES\b|PermissionError|permission denied/i;
 
-/**
- * Rules, most specific first. Each rule: { id, title, test(autopsy) -> boolean, explain(autopsy), action?(autopsy) }.
- */
 const RULES = [
   {
     id: 'out_of_memory',
@@ -131,10 +125,6 @@ const RULES = [
   },
 ];
 
-/**
- * Match an autopsy against RULES.
- * Returns [{ id, title, explanation, confidence: 'likely', action: { type, ...params } | null }].
- */
 function diagnose(autopsy) {
   if (!autopsy || typeof autopsy !== 'object') return [];
   const matches = [];
@@ -149,7 +139,6 @@ function diagnose(autopsy) {
         action: rule.action ? rule.action(autopsy) : null,
       });
     } catch {
-      // Fail open: a broken rule never blocks crash recovery or other playbooks.
     }
   }
   return matches;

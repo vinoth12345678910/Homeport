@@ -13,7 +13,6 @@ const { validateRepoName } = require('../middleware/validateInput');
 const router = express.Router();
 const SCOPES = ['production', 'preview', 'all'];
 
-// Reach check (the permission itself is decided by enforcePolicy): owner role, creator, or a grant.
 function requireAppOwnership(repoName, userId) {
   return require('../services/accessService').hasAppAccessById(userId, repoName);
 }
@@ -32,8 +31,6 @@ router.post('/apps/:repoName/env', authMiddleware, apiRateLimiter, (req, res) =>
       return res.status(400).json({ message: 'Invalid env var name' });
     }
 
-    // Where this variable is used. Solo: everywhere. Team: owners' variables are production-only by default, and a
-    // developer's variables can only reach previews (production secrets are the owners' business).
     const team = require('../services/teamService');
     const isOwnerLike = require('../services/accessService').can(req.user, 'app.deploy.production', repoName);
     const defaultScope = team.getMode() === 'team' ? (isOwnerLike ? 'production' : 'preview') : 'all';
@@ -110,15 +107,12 @@ router.delete('/apps/:repoName/env/:key', authMiddleware, apiRateLimiter, (req, 
   }
 });
 
-// Which variables each kind of deploy gets. Production secrets never reach previews, and a fork's build gets only
-// variables explicitly scoped "preview": code from a fork must never see anything shared with production.
 const ENV_KINDS = {
   production: { file: '.env.deployment', scopes: ['production', 'all'] },
   preview: { file: '.env.preview', scopes: ['preview', 'all'] },
   fork: { file: '.env.fork', scopes: ['preview'] },
 };
 
-/** Write one env file per kind (mode 600). A kind with no variables has its file removed so nothing stale stays. */
 function writeEnvFiles(repoName) {
   const rows = getDb().prepare('SELECT key, value_encrypted, scope FROM app_env_vars WHERE repo_name = ?').all(repoName);
   const envDir = path.join(config.REPOS_BASE_PATH, repoName);
@@ -143,7 +137,6 @@ function writeEnvFiles(repoName) {
   return written;
 }
 
-/** The production env file (what the older callers expect). Also refreshes the preview and fork files. */
 function writeEnvFile(repoName) {
   return writeEnvFiles(repoName).production;
 }
@@ -187,12 +180,11 @@ router.delete('/apps/:repoName', authMiddleware, apiRateLimiter, async (req, res
     // Log first: logging after the folder is removed would create it again
     logger.log(repoName, 'INFO', '-', 'App deleted');
 
-    // Everything that belongs to the app goes (the audit trail stays: it is the record that it existed)
     const db = getDb();
     for (const table of ['app_env_vars', 'deployments', 'app_sources', 'app_access', 'team_apps', 'autopsies', 'custom_domains']) {
       try {
         if (db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === 'repo_name')) db.prepare('DEL' + `ETE FROM ${table} WHERE repo_name = ?`).run(repoName);
-      } catch { /* table not present in this version */ }
+      } catch {}
     }
     require('../services/inviteService').forgetApp(repoName);
     appConfigService.deleteAppConfigFile(repoName);
@@ -210,7 +202,7 @@ router.delete('/apps/:repoName', authMiddleware, apiRateLimiter, async (req, res
       // its preview containers too
       child.execSync(`docker ps -a --filter label=sentinel.managed=true --format '{{.Names}}' | grep -E '^${repoName}-pv-' | xargs -r docker rm -f 2>/dev/null || true`);
       child.execSync(`docker rmi $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i "^${repoName}:") 2>/dev/null || true`);
-    } catch { /* ignore docker cleanup errors */ }
+    } catch {}
 
     // After the config is gone: the Cloudflare routes are rebuilt from the apps that remain
     if (appConfig) await require('../services/domainService').removeAppRouting(appConfig);

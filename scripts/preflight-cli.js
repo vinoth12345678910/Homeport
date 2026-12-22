@@ -31,15 +31,12 @@ async function main() {
   const report = runPreflight(sourceDir, { requireDockerfile: process.env.GUARD_REQUIRE_DOCKERFILE !== '0' });
   report.mode = mode;
 
-  // Add-on 1, Dependency CVE Gate. Never throws; an unreachable OSV only adds a warning.
   if (process.env.GUARD_CVE === '1') mergeDependencies(report, await scanDependencies(sourceDir));
 
-  // Add-on 5, Env Drift Check. Advisory: warnings only, never blocking. Never throws.
   if (process.env.GUARD_ENV_DRIFT === '1') {
     mergeEnvDrift(report, scanEnvDrift(sourceDir, readEnvFileNames(process.env.GUARD_ENV_FILE || '')));
   }
 
-  // Add-on 7, AI Review. Advisory and fail-open; never throws. Nothing is sent when the Guard found a blocker.
   if (process.env.AI_REVIEW === '1') {
     if (report.blocking.length > 0) {
       mergeAiReview(report, { status: 'skipped', reason: 'the Pre-flight Guard found blocking issues; nothing was sent', generated_at: new Date().toISOString() });
@@ -52,7 +49,6 @@ async function main() {
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
 
   const fmt = (f) => `${f.file}${f.line ? `:${f.line}` : ''} [${f.rule}] ${f.message}`;
-  // In warn mode nothing is stopped, so do not say "BLOCKING".
   const blockLabel = mode === 'block' ? 'BLOCKING' : 'would-block';
   for (const f of report.blocking) console.log(`[GUARD] ${blockLabel} ${fmt(f)}`);
   for (const f of report.warnings) console.log(`[GUARD] warning  ${fmt(f)}`);
@@ -62,7 +58,6 @@ async function main() {
 
   if (report.ai_review) {
     const r = report.ai_review;
-    // AI text is untrusted and may be long: log it on one line each, as plain text
     const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').slice(0, 300);
     for (const f of r.findings || []) console.log(`[GUARD] ai-review ${f.severity} ${f.file}${f.line ? `:${f.line}` : ''} ${oneLine(f.issue)} -> ${oneLine(f.fix)}`);
     console.log(`[GUARD] ai review: ${r.status}${r.reason ? ` (${r.reason})` : ''}${r.status === 'ok' ? `: ${(r.findings || []).length} findings, ${r.files_reviewed} files, ${r.model}${r.cached ? ', cached' : ''}` : ''} (advisory)`);

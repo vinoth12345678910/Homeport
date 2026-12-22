@@ -1,6 +1,3 @@
-// Run: node test/unit/nodelogs.test.js
-// Node logs (Round 2 step 8): collection from Sentinel / pipeline / nginx / Docker / containers, secret masking,
-// no double reads, rotation, retention, search and filters, and owner-only access. Temp files and a FAKE docker.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');

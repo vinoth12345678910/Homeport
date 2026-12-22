@@ -1,7 +1,3 @@
-// Key manager API (docs/ROADMAP_ROUND2.md, step 1). Owner only (keys.manage, see services/policy.js).
-//
-//   GET  /keys          key versions, secrets per version, rotation due or not (never key material)
-//   POST /keys/rotate   { confirm: true } -> new master key, every stored secret re-wrapped under it
 
 const express = require('express');
 const { apiRateLimiter } = require('../middleware/rateLimiter');

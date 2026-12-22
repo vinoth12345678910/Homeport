@@ -2,11 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check } from 'lucide-react'
 
-/*
-  A scripted, looping simulation of one Sentinel "flight":
-  push → guard → build → rollout → live → (bad push) → crash → autopsy → rollback.
-  Purely illustrative; it does not call the API.
-*/
 
 const STATIONS = ['Push', 'Guard', 'Build', 'Rollout', 'Live', 'Record', 'Rollback']
 
@@ -25,7 +20,6 @@ const SCRIPT = [
 const SAMPLES = 96
 
 function beat(t) {
-  // A stylised heartbeat, one beat every 22 ticks.
   const k = t % 22
   const shape = { 0: 0.52, 1: 0.3, 2: 0.96, 3: 0.12, 4: 0.58, 5: 0.5, 9: 0.6, 10: 0.64, 11: 0.58 }
   const base = shape[k] ?? 0.5
@@ -43,7 +37,6 @@ function useTelemetry(modeRef) {
       let v
       if (mode === 'crash') {
         crashT.current += 1
-        // brief arrhythmia, then flatline
         v = crashT.current < 7 ? 0.5 + (Math.random() - 0.5) * 0.9 : 0.5
       } else {
         crashT.current = 0
@@ -89,7 +82,6 @@ export default function FlightDeck() {
     setLogs((l) => [{ id: `${step}-${Date.now()}`, ...cur, at: clock }, ...l].slice(0, 4))
     const id = setTimeout(() => setStep((s) => (s + 1) % SCRIPT.length), cur.ms)
     return () => clearTimeout(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
 
   useEffect(() => {
@@ -106,7 +98,6 @@ export default function FlightDeck() {
 
   return (
     <div className="relative">
-      {/* sticker: honesty label */}
       <div className="absolute -top-4 -left-3 z-20 rotate-[-6deg] rounded-md bg-sky px-2.5 py-1 label-mono !text-[10px] font-bold text-white shadow-hard-sm">
         Live simulation
       </div>
@@ -115,7 +106,6 @@ export default function FlightDeck() {
       </div>
 
       <div className="panel overflow-hidden !shadow-hard-lg">
-        {/* header */}
         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b-2 border-ink bg-paper-2">
           <div className="flex items-center gap-2 label-mono font-bold text-ink">
             <span className="w-2 h-2 rounded-full bg-signal animate-blink" />
@@ -127,7 +117,6 @@ export default function FlightDeck() {
           </div>
         </div>
 
-        {/* status band */}
         <div className={`relative px-5 py-4 transition-colors duration-300 ${band}`}>
           <div className="label-mono opacity-70">Status</div>
           <AnimatePresence mode="wait">
@@ -145,7 +134,6 @@ export default function FlightDeck() {
           {cur.mode === 'crash' && <div className="absolute inset-x-0 bottom-0 h-1.5 hazard" />}
         </div>
 
-        {/* telemetry */}
         <div className="relative h-32 border-b-2 border-ink paper-grid-fine bg-card">
           <div className="absolute top-2 left-3 label-mono !text-[10px] text-mute">Health · /api/health</div>
           <div className="absolute top-2 right-3 label-mono !text-[10px] text-mute tabular-nums">
@@ -156,7 +144,6 @@ export default function FlightDeck() {
           </div>
         </div>
 
-        {/* stations */}
         <div className="grid grid-cols-7 border-b-2 border-ink">
           {STATIONS.map((name, i) => {
             const active = i === cur.st
@@ -178,7 +165,6 @@ export default function FlightDeck() {
           })}
         </div>
 
-        {/* log */}
         <div className="px-4 py-3 bg-card min-h-[132px]">
           <AnimatePresence initial={false}>
             {logs.map((l, i) => (

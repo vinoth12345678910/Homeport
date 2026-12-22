@@ -1,5 +1,3 @@
-// Server logs (owner only): Sentinel, pipeline, nginx, Docker and container logs of this server in one view.
-// Data: GET /nodelogs (filters, live tail with after_id), GET /nodelogs/summary, GET /nodelogs/download, POST /nodelogs/collect.
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Download, Search, Radio, TriangleAlert, ChevronDown, ArrowDown } from 'lucide-react'
 import AdminLayout from '@/components/shell/AppShell'
@@ -15,9 +13,7 @@ import { useAuth, useGuard } from '@/lib/AuthContext'
 const SOURCES = [['', 'All'], ['sentinel', 'Sentinel'], ['pipeline', 'Pipeline'], ['nginx', 'nginx'], ['docker', 'Docker'], ['container', 'Containers'], ['process', 'Process']]
 const LEVEL = { error: 'bg-[#FF8A75]/15 text-[#FF8A75]', warn: 'bg-[#F2C46D]/15 text-[#F2C46D]', info: 'text-[#8F8B80]' }
 const SOURCE_TONE = { pipeline: 'text-[#7FB8FF]', nginx: 'text-[#9BE3A5]', docker: 'text-[#C9A7FF]', container: 'text-[#FFB27F]', sentinel: 'text-[#E8E4DA]', process: 'text-[#E8E4DA]' }
-// Pipeline lines repeat "[time] [LEVEL] [deploy-id]" inside the message; the columns already show that.
 const PREFIX = /^\[\d{4}-\d\d-\d\dT[^\]]+\]\s+\[\w+\]\s+(?:\[[^\]]*\]\s+)?/
-// Why a source could not be read, in plain words.
 const why = (reason = '') => (/docker\.sock|docker API|daemon/i.test(reason) ? 'Docker is not running'
   : /not found|ENOENT/i.test(reason) ? 'log file not found on this machine' : reason)
 const EMPTY = { source: '', level: '', app: '', q: '' }
@@ -55,7 +51,6 @@ export default function NodeLogsPage() {
   }, [])
   useEffect(() => { if (allowed) load(filters) }, [allowed, filters, load])
 
-  // Live tail: collect now, then fetch only the lines newer than the last one shown.
   useEffect(() => {
     if (!live || !allowed) return undefined
     let stop = false

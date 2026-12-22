@@ -33,7 +33,6 @@ router.patch('/users/:id', authMiddleware, requireRole('admin'), apiRateLimiter,
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     let { role } = body;
     if (role !== undefined) {
-      // Roles are owner / developer / viewer. The old names (admin, member) are still accepted and mapped.
       if (typeof role !== 'string' || !['owner', 'developer', 'viewer', 'admin', 'member'].includes(role)) {
         return res.status(400).json({ message: 'Invalid role' });
       }

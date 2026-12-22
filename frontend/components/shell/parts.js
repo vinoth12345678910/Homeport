@@ -1,4 +1,3 @@
-// Small pieces every page shares, made only from shadcn/ui components.
 import { forwardRef } from 'react'
 import { AlertCircle, Lock } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -67,7 +66,6 @@ export function RoleBadge({ role }) {
   return <Badge variant={role === 'owner' ? 'info' : 'secondary'}>{ROLE[role] || role}</Badge>
 }
 
-// Status of an app or a deployment, in one consistent set of colors.
 const GOOD = ['up', 'healthy', 'running', 'active', 'deployed', 'success', 'promoted', 'recovered', 'passed']
 const BUSY = ['awaiting_approval', 'rolling out', 'deploying', 'started', 'cloned', 'built', 'verifying', 'rollback_started', 'rolling_back', 'queued', 'building', 'pending', 'promoting', 'starting', 'provisioning', 'ssl_provisioning', 'importing', 'degraded', 'rolled_back']
 const BAD = ['rejected', 'down', 'quarantined', 'failed', 'error', 'crashed', 'crashing', 'aborted', 'not_recovered', 'blocked']
@@ -82,9 +80,6 @@ export function StatusBadge({ status, children }) {
   )
 }
 
-// A dark, scrolling box for log output.
-// Pipeline lines look like "[2026-12-04T17:44:08Z] [INFO] [deploy-id] message": show a short local time, colour the
-// level, and drop the deployment id (the page already says which deployment it is). Other lines are shown as they are.
 const LOG_LINE = /^\[(\d{4}-\d\d-\d\dT[^\]]+)\]\s+\[(\w+)\]\s+(?:\[[^\]]*\]\s+)?(.*)$/
 function LogLine({ text }) {
   const m = LOG_LINE.exec(String(text))
@@ -110,14 +105,12 @@ export const LogBox = forwardRef(function LogBox({ lines, empty = 'Waiting for o
   )
 })
 
-// Server times without a zone ("2026-12-04 21:31:05") are UTC.
 export function when(t) {
   if (!t) return ''
   return formatDate(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${String(t).replace(' ', 'T')}Z`)
 }
 export const utc = (t) => (t && !/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? `${String(t).replace(' ', 'T')}Z` : t)
 
-// GitHub mark (lucide no longer ships brand icons). Sized like a lucide icon.
 export function Github(props) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}>

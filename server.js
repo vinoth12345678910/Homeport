@@ -98,9 +98,9 @@ function shutdown(signal) {
   shuttingDown = true;
   console.log(`Received ${signal}, shutting down gracefully...`);
   if (monitorChild) { try { monitorChild.kill('SIGTERM'); } catch {} monitorChild = null; }
-  try { require('./src/services/tunnelService').stopAllForShutdown(); } catch { /* none running */ }
-  try { require('./src/services/nodeTunnel').stop(); } catch { /* not running */ }
-  try { require('./src/services/centralService').stopHeartbeat(); } catch { /* not running */ }
+  try { require('./src/services/tunnelService').stopAllForShutdown(); } catch {}
+  try { require('./src/services/nodeTunnel').stop(); } catch {}
+  try { require('./src/services/centralService').stopHeartbeat(); } catch {}
   server.close(() => {
     console.log('Server closed');
     process.exit(0);
@@ -116,7 +116,6 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 
 function cleanupStaleDeployments() {
   try {
-    // A pipeline is killed after 10 minutes, so a deployment idle for 15 in any running stage has lost its process.
     const cleaned = require('./src/services/deploymentService').failStale({ idleMs: 15 * 60000 });
     if (cleaned > 0) {
       console.log(`Cleaned ${cleaned} stale deployment(s)`);
@@ -126,8 +125,6 @@ function cleanupStaleDeployments() {
   }
 }
 
-// Load the master encryption key before serving: a missing or broken key must stop the start,
-// not surface later as "cannot decrypt" on the first env var read.
 try {
   const info = require('./src/services/encryption').keyInfo();
   console.log(`Encryption keyring: ${info.file}${info.created ? ' (created now; back this file up)' : ''}, active key version ${info.active}${info.source === 'env' ? ' (ENCRYPTION_KEY)' : ''}`);
@@ -139,17 +136,15 @@ try {
 seedAdmin().then(() => {
   cleanupStaleDeployments();
   setInterval(cleanupStaleDeployments, 300000);
-  // Canary rollouts in progress (also after a restart): probe, widen, promote or abort.
   require('./src/services/canaryService').startWatcher();
   require('./src/services/tunnelService').startAll().catch(() => {});
   try { require('./src/services/domainService').readdressOnBoot(); } catch (err) { console.warn(`Addresses not updated: ${err.message}`); }
   // Docker install: give apps deployed before nginx was in the image their server block, then start the tunnel
   require('./src/services/domainService').reconcileNginx().catch(() => []).then(() => require('./src/services/cloudflareService').startOnBoot()).catch(() => {});
-  try { require('./src/services/centralService').startHeartbeat(); } catch { /* not linked */ }
+  try { require('./src/services/centralService').startHeartbeat(); } catch {}
   require('./src/services/nodeLogService').startCollector();
 
-  // Re-apply quarantine containment on boot in case the host or Docker daemon restarted.
-  try { require('./src/services/quarantineService').reapplyAll(); } catch { /* docker unavailable */ }
+  try { require('./src/services/quarantineService').reapplyAll(); } catch {}
 
   startMonitors();
 

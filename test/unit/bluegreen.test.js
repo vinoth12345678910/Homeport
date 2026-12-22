@@ -1,7 +1,3 @@
-// Run: node test/unit/bluegreen.test.js
-// Blue-green deployment (Round 2 step 6) on top of the canary controller: green gets all traffic at once, blue stays
-// warm, instant switch in both directions, auto switch-back when green fails, and finishing after the hold time.
-// docker, nginx and probes are fakes and the clock is passed in: no Docker, no nginx, no waiting.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -92,7 +88,7 @@ t('switch back to blue and forward to green: instant (one weight change each), g
 t('after the hold time with green healthy, green is made final with no downtime and blue is retired', async () => {
   const { repo, base, id } = await start(60);
   calls.length = 0;
-  for (let s = 5; s <= 65; s += 5) await canary.tick(repo, at(base, s)); // a tick every 5s, like the watcher
+  for (let s = 5; s <= 65; s += 5) await canary.tick(repo, at(base, s));
   const st = canary.getStatus(repo).current;
   assert.strictEqual(st.status, 'promoted');
   assert.deepStrictEqual(calls.map((c) => c[0]), ['weights', 'replace', 'weights', 'rm']);

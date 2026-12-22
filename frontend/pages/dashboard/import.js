@@ -1,5 +1,3 @@
-// Import a GitHub repository: pick a repo, set build settings in a dialog, then follow the first deployment.
-// Data: GET /github/repos, POST /github/import, GET /deployments/:id (polled).
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import { toast } from 'sonner'
@@ -35,9 +33,9 @@ export default function ImportPage() {
   const [notConnected, setNotConnected] = useState(false)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
-  const [repo, setRepo] = useState(null) // repo being configured in the dialog
+  const [repo, setRepo] = useState(null)
   const [config, setConfig] = useState(DEFAULTS)
-  const [deploying, setDeploying] = useState(null) // { repo, id, status, log[] }
+  const [deploying, setDeploying] = useState(null)
 
   useEffect(() => {
     api.getGithubRepos()
@@ -45,7 +43,6 @@ export default function ImportPage() {
       .catch(e => { if (e.status === 412 || e.status === 401) setNotConnected(true); else setError(e.message || 'Could not list repositories'); setRepos([]) })
   }, [])
 
-  // Follow the first deployment until it finishes.
   useEffect(() => {
     if (!deploying?.id || isFinalState(deploying.status)) return undefined
     const t = setInterval(async () => {
@@ -57,7 +54,7 @@ export default function ImportPage() {
           const log = isFinalState(status) && !isFinalState(x.status) ? [...x.log, `Deployment ${status}${d.failure_reason ? `: ${d.failure_reason}` : ''}`] : x.log
           return { ...x, status, log }
         })
-      } catch { /* keep polling */ }
+      } catch {}
     }, 3000)
     return () => clearInterval(t)
   }, [deploying?.id, deploying?.status])
@@ -77,7 +74,7 @@ export default function ImportPage() {
         container_port: parseInt(config.port, 10) || 3000,
         health_path: config.health_path.trim() || '/health',
       })
-      refreshAccess() // the new app must show up in this person's permissions, or its page opens read-only
+      refreshAccess()
       const id = res?.app?.deployment_id
       const hook = res?.webhook
       if (hook && !hook.registered && hook.message) toast.message('Pushes will not deploy by themselves yet', { description: hook.message, duration: 12000 })

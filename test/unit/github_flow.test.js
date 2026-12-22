@@ -1,7 +1,3 @@
-// Run: node test/unit/github_flow.test.js
-// Connecting GitHub (device code and the checked redirect flow), listing repositories, importing, webhooks, and
-// cloning private repositories. GitHub is a local mock; the clone tests use a real `git` against a tiny HTTP server
-// that refuses requests without the right Authorization header.
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -9,7 +5,6 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
-// Async on purpose: the mock servers run in THIS process, so a synchronous child process would block them (deadlock).
 function run(cmd, args, opts = {}) {
   return new Promise((resolve) => {
     const c = spawn(cmd, args, { ...opts, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -38,7 +33,6 @@ Object.assign(process.env, {
 });
 for (const k of ['GITHUB_OAUTH_CLIENT_ID', 'GITHUB_OAUTH_CLIENT_SECRET', 'PUBLIC_URL', 'BASE_DOMAIN']) delete process.env[k];
 
-// ---- a mock of GitHub (web + API) --------------------------------------------------------------------------------
 const gh = { calls: [], deviceScript: [], hooks: {}, nextHookId: 1, deviceError: null, tokens: { 'tok-olivia': { id: 1, login: 'olivia-gh' }, 'tok-dave': { id: 2, login: 'dave-gh' }, 'tok-eve': { id: 3, login: 'eve-gh' } } };
 const mock = http.createServer((req, res) => {
   let raw = '';
@@ -54,7 +48,7 @@ const mock = http.createServer((req, res) => {
       return json(200, { device_code: 'DEVICECODE-SECRET', user_code: 'ABCD-1234', verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 1 });
     }
     if (req.method === 'POST' && p === '/login/oauth/access_token') {
-      if (body.grant_type) { // device flow
+      if (body.grant_type) {
         if (body.device_code !== 'DEVICECODE-SECRET') return json(200, { error: 'bad_device_code' });
         const step = gh.deviceScript.shift() || 'authorization_pending';
         if (step.startsWith('token:')) return json(200, { access_token: step.slice(6), token_type: 'bearer' });
@@ -89,7 +83,6 @@ const mock = http.createServer((req, res) => {
   });
 });
 
-// ---- a tiny git server that refuses anyone without the right Authorization header --------------------------------
 const gitSrv = { calls: [] };
 const gitServer = http.createServer((req, res) => {
   gitSrv.calls.push({ url: req.url, auth: req.headers.authorization || null });
@@ -138,7 +131,6 @@ async function waitRuns(n) { for (let i = 0; i < 60 && logLines().length < n; i+
 const countCalls = (pred) => gh.calls.filter(pred).length;
 const basic = (tok) => `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${tok}`).toString('base64')}`;
 
-// ------------------------------------------------------------------------------------------------------------------
 
 t('set up: an owner, two developers, mock GitHub and a mock git server', async () => {
   addUser('olivia', 'owner'); addUser('dave', 'developer'); addUser('eve', 'developer');
@@ -212,7 +204,7 @@ t('device flow: pending, then connected: the token is stored encrypted and the s
 t('a saved token that GitHub has revoked is reported as NOT connected (needs_reconnect), and a valid one is connected', async () => {
   const { encrypt } = require('../../src/services/encryption');
   const set = (userId, tok) => getDb().prepare('UPDATE users SET github_id = ?, github_username = ?, github_token_encrypted = ? WHERE id = ?').run(99, 'eve-gh', encrypt(tok), userId);
-  set(people.eve.id, 'tok-revoked'); // not in the mock's list of valid tokens: /user answers 401
+  set(people.eve.id, 'tok-revoked');
   let s = (await j(await call('GET', '/github/status', { as: people.eve }))).body;
   assert.deepStrictEqual([s.connected, s.needs_reconnect], [false, true], 'a dead token is not a connection');
   assert(!JSON.stringify(s).includes('tok-revoked'), 'the token is never returned');
@@ -274,7 +266,6 @@ t('redirect flow: the state is bound to the browser, and a forged callback never
   assert.strictEqual(state, cookie, 'the cookie holds the state');
   assert(/HttpOnly/i.test(start.headers.get('set-cookie')) && /SameSite=Lax/i.test(start.headers.get('set-cookie')));
   const login = await call('POST', '/auth/login', { body: { username: 'olivia', password: 'x' } });
-  // a real session cookie for the callback
   const rt = authService.generateRefreshToken(people.olivia);
   const before = countCalls((c) => c.body && c.body.code);
   const forged = await call('GET', `/auth/github/callback?code=GOODCODE&state=${'0'.repeat(32)}`, { headers: { Cookie: `gh_oauth_state=${cookie}; refreshToken=${rt}` } });
@@ -420,7 +411,6 @@ t('REAL git: a private repository is readable only with the token, sent as a hea
 t('clone_pull.sh turns git failures into reasons a person can act on', async () => {
   const bin = path.join(TMP, 'bin'); fs.mkdirSync(bin);
   const states = path.join(TMP, 'states.log');
-  // update_state sends pretty-printed JSON: flatten it to one line per request
   fs.writeFileSync(path.join(bin, 'curl'), `#!/bin/bash\nwhile [ $# -gt 0 ]; do if [ "$1" = "-d" ]; then printf '%s\\n' "$(printf '%s' "$2" | tr -d '\\n')" >> "${states}"; fi; shift; done\necho 200\n`, { mode: 0o755 });
   const port = gitServer.address().port;
   const cfg = path.join(TMP, 'gitconfig');
@@ -437,7 +427,7 @@ t('clone_pull.sh turns git failures into reasons a person can act on', async () 
   const priv = await clone('p1', 'https://github.com/acme/private.git');
   assert.strictEqual(priv.rc, 1);
   assert(/or it is private: connect GitHub/.test(priv.reasons[0] || ''), `got: ${JSON.stringify(priv.reasons)} ${priv.out.slice(-200)}`);
-  const withTok = await clone('p2', 'https://github.com/acme/private.git', 'main', githubService.gitAuthEnv('tok-private', `http://127.0.0.1:${port}/acme/private.git`)); // the header is matched against the address git really uses (the test rewrites github.com)
+  const withTok = await clone('p2', 'https://github.com/acme/private.git', 'main', githubService.gitAuthEnv('tok-private', `http://127.0.0.1:${port}/acme/private.git`));
   assert.strictEqual(withTok.rc, 1, 'the fake server cannot serve a clone');
   assert(!/or it is private: connect GitHub/.test(withTok.reasons[0] || ''), 'with the token it gets past the permission check');
   assert(!withTok.out.includes('tok-private') && !withTok.reasons.join('').includes('tok-private'), 'the token never appears in output or in the reported reason');

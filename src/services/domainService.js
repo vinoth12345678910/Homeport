@@ -21,7 +21,7 @@ class DomainError extends Error {
   constructor(code, message) { super(message); this.name = 'DomainError'; this.code = code; } // INVALID | CONFLICT | NOT_FOUND | UNVERIFIED | FORBIDDEN
 }
 
-let resolver = { resolveTxt: (name) => dns.resolveTxt(name) }; // tests replace it
+let resolver = { resolveTxt: (name) => dns.resolveTxt(name) };
 function setResolver(r) { resolver = r || { resolveTxt: (name) => dns.resolveTxt(name) }; }
 
 function reserved() {
@@ -87,12 +87,11 @@ function list(repoName) {
   return out;
 }
 
-/** Where a custom domain's DNS must point once verified (shown to the user). */
 function routingTarget() {
   try {
     const t = require('./cloudflareService').tunnelHostname();
     if (t) return { type: 'CNAME', value: t };
-  } catch { /* not connected */ }
+  } catch {}
   return null;
 }
 
@@ -314,17 +313,13 @@ function routedDomains(app) {
 
 function routingMode() {
   if (process.env.ROUTING_MODE) return process.env.ROUTING_MODE;
-  try { if (require('./cloudflareService').isConnected()) return 'tunnel'; } catch { /* not connected */ }
+  try { if (require('./cloudflareService').isConnected()) return 'tunnel'; } catch {}
   return settingsService.baseDomain() ? 'nginx' : 'none';
 }
 
-/**
- * The address GitHub can reach this server at, or null. With Cloudflare connected it is https://sentinel.<base>; otherwise
- * PUBLIC_URL (set by the operator when the server is reachable some other way). localhost is never public.
- */
 function publicUrl() {
   const base = settingsService.baseDomain();
-  try { if (base && require('./cloudflareService').isConnected()) return `https://sentinel.${base}`; } catch { /* not connected */ }
+  try { if (base && require('./cloudflareService').isConnected()) return `https://sentinel.${base}`; } catch {}
   const env = String(process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
   return /^https?:\/\/[^\s/]+\.[^\s/]+/.test(env) && !/^https?:\/\/(localhost|127\.|\[::1\])/.test(env) ? env : null;
 }
@@ -334,7 +329,6 @@ function webhookUrl() {
   return u ? `${u}/webhook` : null;
 }
 
-/** nginx inside the Docker image (INTERNAL_NGINX=1) sits between the tunnel and the apps, so canary and blue-green work there too. */
 function internalNginx() { return process.env.INTERNAL_NGINX === '1'; }
 
 /** The name an app's main nginx block is filed under: its address, else its first verified custom domain, else null (no block). */
@@ -456,11 +450,6 @@ function nginxConfPath(domain) {
   return path.join(dir, `sentinel-${String(domain).replace(/[^a-zA-Z0-9-]/g, '-')}.conf`);
 }
 
-/**
- * Docker install only: apps deployed before nginx was added to the image (or whose block was lost) have no server block, and the
- * tunnel now points at nginx. Create the MISSING blocks at start. A block that exists is never touched, so a canary that is
- * running keeps its traffic split. Resolves with the list of domains that were created.
- */
 async function reconcileNginx() {
   if (!internalNginx() || routingMode() !== 'tunnel') return [];
   const made = [];

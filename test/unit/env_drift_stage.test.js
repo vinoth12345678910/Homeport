@@ -1,5 +1,3 @@
-// Run: node test/unit/env_drift_stage.test.js
-// Add-on 5 end to end: scripts/preflight.sh -> preflight-cli.js -> envDriftScanner (no network, no Docker).
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -9,7 +7,7 @@ const { spawn } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-driftstage-'));
 const REPOS = path.join(TMP, 'repos');
-const SECRET_VALUE = 'ZZ-super-secret-value-9876'; // must never show up anywhere
+const SECRET_VALUE = 'ZZ-super-secret-value-9876';
 
 function makeRepo(name, { envFile = true } = {}) {
   const src = path.join(REPOS, name, 'source');

@@ -1,7 +1,3 @@
-// Quarantine / incident mode (add-on 2). Owner or admin only (the API enforces it).
-//   POST /apps/:repo/quarantine { reason? }, POST .../quarantine/release, GET .../quarantine (status),
-//   GET .../quarantine/evidence (tar.gz, downloaded with the auth header).
-// Props: { repoName, quarantined, onChange }. When `quarantined` is not given, the component loads the status itself.
 import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import { ShieldAlert, Download } from 'lucide-react'

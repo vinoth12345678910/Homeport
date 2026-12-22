@@ -30,8 +30,6 @@ PREVIOUS_IMAGE_FILE="$REPO_DIR/previous_image.txt"
 
 TARGET_IMAGE="${ROLLBACK_TARGET_IMAGE:-}"
 if [ -n "$TARGET_IMAGE" ]; then
-    # A specific version was requested (per-deployment rollback or a signed rollback link).
-    # Never silently fall back to a different version.
     if ! echo "$TARGET_IMAGE" | grep -qE '^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9_.-]+$'; then
         log_error "Invalid rollback target image"
         update_state "FAILED" "Invalid rollback target image"
@@ -72,7 +70,6 @@ else
     log_warn "Container '$BROKEN_CONTAINER' not found — skipping stop/rm"
 fi
 
-# Same env file, limits and hardening as a normal deploy (the app needs its secrets to start)
 if [ -z "$ENV_FILE" ] && [ -f "$REPO_DIR/.env.deployment" ]; then
     ENV_FILE="$REPO_DIR/.env.deployment"
 fi

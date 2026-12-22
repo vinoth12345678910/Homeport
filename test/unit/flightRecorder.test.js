@@ -1,5 +1,3 @@
-// Run: node test/unit/flightRecorder.test.js
-// Tests runtimeLogService, flightRecorder (detect/capture/save/handleCrash), and HTTP/SSE routes.
 const assert = require('assert');
 const cp = require('child_process');
 const { EventEmitter } = require('events');
@@ -81,7 +79,6 @@ function seedDeployment(repo, id, state, commitHash, createdAt) {
 
 let goodSha; let badSha;
 
-// ---- runtimeLogService ----
 
 t('getRecentLogs merges stdout+stderr and redacts patterns + app env secrets', () => {
   const secretVal = 'super-secret-db-pass-9876';
@@ -134,7 +131,7 @@ t('streamLogs streams redacted chunks and kills child on disconnect', () => {
     fakeChild.stdout.emit('data', Buffer.from('world\npassword=topsecret123\n'));
     fakeChild.stderr.emit('data', Buffer.from('boom\n'));
     res.emit('close');
-    stop(); // idempotent
+    stop();
   } finally {
     cp.spawn = realSpawn;
   }
@@ -148,7 +145,6 @@ t('streamLogs streams redacted chunks and kills child on disconnect', () => {
   assert.ok(!text.includes('topsecret123'));
 });
 
-// ---- detectCrash ----
 
 t('detectCrash identifies oom, restart_loop, exit_code, health_fail, and healthy', () => {
   fs.writeFileSync(path.join(REPOS, 'myapp', 'active_container.txt'), 'myapp\n');
@@ -200,7 +196,6 @@ t('detectCrash returns null when no active_container.txt exists or app is quaran
   }
 });
 
-// ---- captureAutopsy + SQLite + commit diff ----
 
 t('captureAutopsy collects redacted logs + real git diff and round-trips through SQLite', () => {
   const aut = withSpawnSyncStub((cmd, args) => {
@@ -226,7 +221,6 @@ t('captureAutopsy collects redacted logs + real git diff and round-trips through
   assert.strictEqual(flightRecorder.listAutopsies('myapp')[0].id, saved.id);
 });
 
-// ---- handleCrash ----
 
 t('handleCrash saves autopsy, triggers rollback to previous version, updates rollback_status, and tolerates alert stub', () => {
   const rollbacks = [];
@@ -252,7 +246,7 @@ t('handleCrash saves autopsy, triggers rollback to previous version, updates rol
   const latest = flightRecorder.getAutopsy(saved.id);
   assert.strictEqual(latest.rolled_back_to, 'deploy-myapp-1');
   assert.strictEqual(latest.rollback_status, 'success');
-  assert.strictEqual(latest.alert_sent, false); // alertService is still a stub
+  assert.strictEqual(latest.alert_sent, false);
 });
 
 t('handleCrash with recovered=true (Docker already restarted the app) records the autopsy and alerts, but does NOT roll back', () => {
@@ -299,7 +293,6 @@ t('handleCrash marks alert_sent true when alertService.sendCrashAlert succeeds',
   assert.strictEqual(flightRecorder.getAutopsy(saved.id).alert_sent, true);
 });
 
-// ---- HTTP + SSE API routes ----
 
 t('logs and autopsy endpoints enforce auth and input validation', async () => {
   assert.strictEqual((await api('GET', '/apps/myapp/logs', { auth: false })).status, 401);
@@ -344,12 +337,10 @@ t('POST /apps/:repo/crashes creates autopsy retrievable via list and detail endp
     assert.strictEqual(detail.status, 200);
     assert.strictEqual(detail.body.reason, 'oom');
 
-    // AI explain is off by default (returns unavailable without calling Anthropic)
     const off = await api('POST', `/autopsies/${created.body.id}/explain`);
     assert.strictEqual(off.status, 200);
     assert.strictEqual(off.body.status, 'unavailable');
 
-    // AI explain works and persists when AI_ROOT_CAUSE=1 + ANTHROPIC_API_KEY
     const realFetch = global.fetch;
     process.env.AI_ROOT_CAUSE = '1';
     process.env.ANTHROPIC_API_KEY = 'test-anthropic-key';
@@ -408,7 +399,6 @@ t('GET /apps/:repo/logs/stream streams SSE events and closes cleanly', async () 
 });
 
 (async () => {
-  // Seed a real 2-commit git repo in repos/myapp/source so commit diff is tested for real.
   const srcDir = path.join(REPOS, 'myapp', 'source');
   fs.mkdirSync(srcDir, { recursive: true });
   const git = (...args) => cp.execFileSync('git', ['-C', srcDir, ...args], { encoding: 'utf8' }).trim();

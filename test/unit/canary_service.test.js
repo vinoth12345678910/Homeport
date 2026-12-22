@@ -1,7 +1,3 @@
-// Run: node test/unit/canary_service.test.js
-// Canary controller (src/services/canaryService.js): strategy, step-by-step widening, automatic abort, and promotion.
-// The outside world (docker, nginx, HTTP probes) is replaced by fakes and the clock is passed in, so this is fast
-// and deterministic: no Docker, no nginx, no waiting.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -23,7 +19,6 @@ const { getDb } = require('../../src/db');
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
 
-// ---- fakes -----------------------------------------------------------------------------------------------------
 const CANARY_PORT = 20111;
 const STABLE_PORT = 8080;
 let calls; let probes; let canaryUp; let failWeights; let replaceOk; let stableHealthy;
@@ -70,7 +65,6 @@ async function start(repo, strategy = {}, n = 1) {
 const depState = (repo, n = 1) => deploymentService.read(`deploy-${repo}-${n}`).state;
 const sec = (base, s) => base + s * 1000;
 
-// ---- strategy ---------------------------------------------------------------------------------------------------
 
 t('strategy: safe defaults, and saving mirrors one word to strategy.txt for the deploy script', () => {
   const repo = newApp();
@@ -95,7 +89,6 @@ t('strategy: invalid settings are refused', () => {
   assert.throws(() => canary.getStrategy('../etc'), (e) => e.code === 'INVALID');
 });
 
-// ---- begin ----------------------------------------------------------------------------------------------------------
 
 t('begin: starts at the first step, sends that share of traffic to the canary, and records it', async () => {
   const repo = newApp();
@@ -144,13 +137,11 @@ t('begin: a newer deployment replaces an unfinished canary, without touching the
   assert.strictEqual(depState(repo, 1), 'CANARY', 'replacing is not a failure of the old deployment');
 });
 
-// ---- the steps ------------------------------------------------------------------------------------------------------
 
 t('a healthy canary widens step by step, waits the full step time, and is promoted after the last step', async () => {
   const repo = newApp();
   const { base } = await start(repo);
 
-  // not enough time yet: probes accumulate but nothing changes
   for (let s = 1; s <= 9; s++) await canary.tick(repo, sec(base, s));
   assert.deepStrictEqual(weights(), [], 'no change before the step time is over');
 
@@ -167,7 +158,6 @@ t('a healthy canary widens step by step, waits the full step time, and is promot
   calls.length = 0;
   st = await canary.tick(repo, sec(base, 30));
   assert.strictEqual(st.status, 'promoted');
-  // zero-downtime order: everyone on the canary, replace stable, back to the stable port, remove the canary
   assert.deepStrictEqual(calls, [['weights', 100], ['replace'], ['weights', 0], ['rm', `${repo}-canary`]]);
   assert.strictEqual(depState(repo), 'SUCCESS');
   assert.strictEqual(canary.getStatus(repo).history[0].status, 'promoted');
@@ -184,11 +174,9 @@ t('a step is not widened before enough probes were seen, even if the time is up'
   assert.strictEqual(st.weight, 50);
 });
 
-// ---- automatic abort ------------------------------------------------------------------------------------------------
 
 t('abort: 3 failed health checks in a row -> traffic back to stable, canary removed, deployment failed, stable untouched', async () => {
   const repo = newApp();
-  // A loose error-rate limit (50%) and a long step, so it is the "3 in a row" rule that fires, not the rate rule.
   const { base } = await start(repo, { max_error_rate: 0.5, step_seconds: 600 });
   probes.canary = [true, true, true, true, true, true, true, true, true, true, false, false, false];
   let st;
@@ -205,7 +193,7 @@ t('abort: 3 failed health checks in a row -> traffic back to stable, canary remo
 t('abort: too high an error rate over the step (needs at least 3 probes)', async () => {
   const repo = newApp();
   const { base } = await start(repo, { max_error_rate: 0.2 });
-  probes.canary = [false, true, true]; // 1 of 3 = 33% > 20%, but never 3 in a row
+  probes.canary = [false, true, true];
   let st;
   for (let s = 1; s <= 3; s++) st = await canary.tick(repo, sec(base, s));
   assert.strictEqual(st.status, 'aborted');
@@ -215,7 +203,7 @@ t('abort: too high an error rate over the step (needs at least 3 probes)', async
 t('a tolerated blip does not abort: the error rate stays under the limit', async () => {
   const repo = newApp();
   const { base } = await start(repo, { max_error_rate: 0.2, step_seconds: 10, steps: [100] });
-  probes.canary = [true, true, true, true, true, true, true, true, true, false, true, true]; // 1 of 10 = 10% < 20%
+  probes.canary = [true, true, true, true, true, true, true, true, true, false, true, true];
   let st;
   for (let s = 1; s <= 10; s++) st = await canary.tick(repo, sec(base, s));
   assert.strictEqual(st.status, 'promoted', 'a single failed probe in ten is under a 20% limit');
@@ -252,7 +240,6 @@ t('after Sentinel was down, the silent time does not count as healthy time (the 
   const repo = newApp();
   const { base } = await start(repo);
   await canary.tick(repo, sec(base, 2));
-  // Sentinel was down for 5 minutes, then ticks again: far past the step time, but it must not widen on stale data
   const st = await canary.tick(repo, sec(base, 302));
   assert.strictEqual(st.weight, 10, 'still on the first step');
   assert.ok(st.events.some((e) => e.type === 'resumed'));
@@ -262,19 +249,18 @@ t('a finished rollout is left alone by tick, and tickAll only visits apps that h
   const repo = newApp();
   const { base } = await start(repo);
   canaryUp = false;
-  await canary.tick(repo, sec(base, 1));         // aborted
+  await canary.tick(repo, sec(base, 1));
   calls.length = 0;
   const again = await canary.tick(repo, sec(base, 2));
   assert.strictEqual(again.status, 'aborted');
   assert.deepStrictEqual(calls, [], 'nothing happens to a finished rollout');
-  const bare = newApp(); // an app with no canary at all
-  await canary.tickAll(); // also visits the unfinished rollouts of the other tests, which is fine
+  const bare = newApp();
+  await canary.tickAll();
   assert.ok(!fs.existsSync(path.join(REPOS, bare, 'canary')), 'an app without a canary is not touched');
   assert.strictEqual(canary.getStatus(repo).current.status, 'aborted', 'a finished rollout stays finished');
   assert.strictEqual(await canary.tick('no-such-app-here', Date.now()), null);
 });
 
-// ---- manual control -----------------------------------------------------------------------------------------------------
 
 t('abort by a person: records who and why; a second abort or an abort with nothing running is refused', async () => {
   const repo = newApp();
@@ -308,9 +294,7 @@ t('promote that fails midway keeps the healthy canary serving everything, says s
   assert.ok(/still serving all traffic from the canary/.test(st.abort_reason));
   assert.ok(!calls.some((c) => c[0] === 'rm'), 'the canary must NOT be removed: it is serving the users');
   assert.deepStrictEqual(weights(), [100], 'traffic stays on the canary');
-  // a person cannot "abort" back to a stable container that may be gone
   await assert.rejects(() => canary.abort(repo, 'x', null), (e) => e.code === 'NOT_RUNNING');
-  // retry works
   replaceOk = true; calls.length = 0;
   st = await canary.promote(repo, null);
   assert.strictEqual(st.status, 'promoted');
@@ -327,7 +311,6 @@ t('promote: the new stable container must become healthy before traffic returns 
   assert.ok(!weights().includes(0), 'traffic never went back to an unhealthy stable container');
 });
 
-// ---- read side ----------------------------------------------------------------------------------------------------------
 
 t('status shows the strategy, the current rollout with probe counts and time to the next step, and a bounded history', async () => {
   const repo = newApp();
@@ -339,7 +322,6 @@ t('status shows the strategy, the current rollout with probe counts and time to 
   assert.strictEqual(s.current.stable.window.probes, 1);
   assert.ok(s.current.seconds_to_next_step > 0 && s.current.seconds_to_next_step <= 60);
   assert.deepStrictEqual(s.history, []);
-  // history is capped at 20
   for (let n = 2; n <= 24; n++) { seedDeployment(repo, `deploy-${repo}-${n}`); await canary.begin(repo, info(repo, n), null); }
   assert.strictEqual(canary.getStatus(repo).history.length, 20);
 });

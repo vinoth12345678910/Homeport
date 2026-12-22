@@ -68,7 +68,6 @@ export default function Stats() {
               transition={{ delay: i * 0.12, ease: [0.16, 1, 0.3, 1] }}
               className="group relative p-8 rounded-2xl border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.04] hover:border-cyan-400/20 transition-all overflow-hidden"
             >
-              {/* Hover gradient overlay */}
               <div className="absolute inset-0 bg-gradient-to-br from-cyan-400/0 via-transparent to-blue-500/0 group-hover:from-cyan-400/[0.03] group-hover:to-blue-500/[0.03] transition-all duration-500" />
 
               <div className="relative text-center">

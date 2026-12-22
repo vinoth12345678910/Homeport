@@ -1,5 +1,3 @@
-// Crash autopsy page. /dashboard/apps/<app>/autopsy?id=<autopsyId> shows one autopsy (the link in crash alerts);
-// without ?id it lists the autopsies of the app, newest first.
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'

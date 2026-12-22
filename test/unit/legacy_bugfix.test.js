@@ -1,11 +1,3 @@
-// Run: node test/unit/legacy_bugfix.test.js
-// Regression tests for the confirmed defects from the legacy bug audit (docs/BUGFIX_AUDIT.md):
-//   A  global request timeout was a hard 10s
-//   B  a webhook redelivery started a second pipeline for the same push
-//   C  /admin/central was not served (nav item and OAuth callback both land there)
-//   D  GET /apps/:name answered 200 null for an app with no config
-//   E  stale-deployment cleanup ignored CLONED/BUILT/VERIFYING/ROLLBACK_STARTED
-//   F  deploymentService.listAll() threw on one corrupt file; writes were not atomic
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -57,7 +49,6 @@ const push = (name, after) => ({
   repository: { name, full_name: `owner/${name}`, clone_url: `https://github.com/owner/${name}.git`, pushed_at: 1700000000 },
 });
 
-// ---- A: request timeout ---------------------------------------------------------------------------------------------
 async function withTimeoutApp(handlerDelayMs, fn) {
   const a = express(); a.use(timeoutMiddleware);
   a.get('/slow', (req, res) => setTimeout(() => { if (!res.writableEnded) res.json({ ok: true }); }, handlerDelayMs));
@@ -82,7 +73,6 @@ t('A: a request finishing inside the timeout is answered normally', async () => 
   } finally { delete process.env.REQUEST_TIMEOUT_MS; }
 });
 
-// ---- B: webhook duplicates ----------------------------------------------------------------------------------------------
 const SHA1 = 'a'.repeat(40);
 t('B: a redelivered webhook for a push that is still deploying starts no second pipeline', async () => {
   const first = await webhook(push('dupeapp', SHA1), 'delivery-A');
@@ -111,7 +101,6 @@ t('B: a different commit on the same branch is not a duplicate', async () => {
   assert.strictEqual((await waitForCalls(before + 1)).length, before + 1);
 });
 
-// ---- C / D: routes ------------------------------------------------------------------------------------------------------
 t('C: /admin/central is served (the nav item and the OAuth callback both go there)', async () => {
   const r = await fetch(base + '/admin/central');
   assert.strictEqual(r.status, 200);
@@ -122,7 +111,6 @@ t('D: GET /apps/:name for an app without a config is a 404, not 200 null', async
   assert.strictEqual(r.status, 404);
 });
 
-// ---- E / F: deployment store ------------------------------------------------------------------------------------------------
 function seed(id, state, minutesIdle, repo = 'staleapp') {
   const dir = path.join(REPOS, repo, 'deployments'); fs.mkdirSync(dir, { recursive: true });
   const when = new Date(Date.now() - minutesIdle * 60000).toISOString();

@@ -1,5 +1,3 @@
-// Alert channels for one app. Data: GET/PUT /apps/:repo/alerts, test via POST /apps/:repo/alerts/test.
-// Webhook URLs come back masked ("https://hooks.slack.com/…ab12"); sending the mask back keeps the saved secret.
 import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import { Send, CircleHelp, Copy, ExternalLink } from 'lucide-react'
@@ -23,7 +21,7 @@ const EVENT_LABELS = {
 
 export default function AlertSettings({ repoName }) {
   const { can } = useAuth()
-  const canManage = can('app.manage', repoName) // viewers can read the settings but not change them
+  const canManage = can('app.manage', repoName)
   const [form, setForm] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')

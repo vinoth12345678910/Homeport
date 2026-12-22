@@ -1,10 +1,3 @@
-// Production approval: a deploy of the production branch that nobody with the right to ship it has started yet.
-//
-//   requestProduction()  records a deployment in state AWAITING_APPROVAL (nothing is built or started)
-//   approve()            an owner starts it: the normal pipeline runs with the owner's production variables
-//   reject()             an owner declines: state REJECTED, with an optional reason
-//
-// Who may approve is decided by the access policy (permission app.deploy.production), not here.
 
 const config = require('../config');
 const deploymentService = require('./deploymentService');
@@ -15,10 +8,9 @@ const logger = require('./loggerService');
 const { createDeployment } = require('../models/deployment');
 
 class ApprovalError extends Error {
-  constructor(code, message) { super(message); this.name = 'ApprovalError'; this.code = code; } // NOT_FOUND | CONFLICT | NO_PORT
+  constructor(code, message) { super(message); this.name = 'ApprovalError'; this.code = code; }
 }
 
-/** Record a production deploy that waits for an owner. Returns the deployment. */
 function requestProduction({ repoName, branch, commitHash, requestedBy, repoUrl }) {
   const deployment = createDeployment({
     repo_name: repoName, branch, commit_hash: commitHash || 'HEAD', pusher: requestedBy || 'unknown', timestamp: Date.now().toString(),
@@ -41,7 +33,6 @@ function pending(deploymentId, repoName) {
   return dep;
 }
 
-/** Start an approved request. Resolves to the deployment. */
 async function approve({ repoName, deploymentId, user }) {
   const dep = pending(deploymentId, repoName);
   const app = appConfigService.getAppConfig(repoName);
@@ -78,7 +69,6 @@ function reject({ repoName, deploymentId, user, reason }) {
   return rejected;
 }
 
-/** Requests of one app, waiting ones first. */
 function listRequests(repoName) {
   const all = deploymentService.listByApp(repoName).filter((d) => d.approval);
   return all.sort((a, b) => (a.state === 'AWAITING_APPROVAL' ? 0 : 1) - (b.state === 'AWAITING_APPROVAL' ? 0 : 1));

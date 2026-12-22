@@ -1,5 +1,3 @@
-// Domain (owner only): the base domain apps get subdomains of, and the Cloudflare connection that serves them.
-// Data: GET/PUT /settings/domain, POST/DELETE /settings/cloudflare, POST /settings/cloudflare/sync.
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { Globe, RefreshCw, Unplug, CircleCheck, TriangleAlert } from 'lucide-react'
@@ -35,7 +33,6 @@ export default function AdminDomainPage() {
     api.getDomainSettings().then(d => { setData(d); setDomain(v => v || d.base_domain || ''); setError('') }).catch(e => setError(e.message))
   }, [])
   useEffect(() => { load() }, [load])
-  // While the tunnel is still connecting, check again every few seconds so the badge turns green by itself.
   const waiting = !!data && !!data.cloudflare && data.cloudflare.connected && !(data.cloudflare.node_tunnel && data.cloudflare.node_tunnel.status === 'running')
   useEffect(() => {
     if (!waiting) return undefined

@@ -1,11 +1,3 @@
-// GitHub: sign in with a device code (works behind NAT, no public callback), list repositories, clone private ones,
-// and register push webhooks.
-//
-//   Device flow     the person gets a short code and enters it at github.com/login/device. Needs only the OAuth app's
-//                   Client ID (GITHUB_OAUTH_CLIENT_ID, or saved from the dashboard) with "Device Flow" enabled.
-//   Web flow        the classic redirect; needs a public callback URL and the client secret too.
-//   Cloning         a person's token reaches git through the environment (http.extraheader), never in a URL, a file
-//                   or a log line.
 
 const { encrypt, decrypt } = require('./encryption');
 const { getDb } = require('../db');
@@ -16,7 +8,7 @@ const SCOPES = 'repo admin:repo_hook';
 const UA = { 'User-Agent': 'Sentinel', Accept: 'application/vnd.github+json' };
 
 class GithubError extends Error {
-  constructor(code, message, status) { super(message); this.name = 'GithubError'; this.code = code; this.status = status; } // CONFIG | AUTH | API
+  constructor(code, message, status) { super(message); this.name = 'GithubError'; this.code = code; this.status = status; }
 }
 
 function savedClientId() {
@@ -28,9 +20,7 @@ function getRedirectUri() {
   return process.env.GITHUB_OAUTH_REDIRECT_URI || `${process.env.BACKEND_URL || 'http://localhost:3000'}/auth/github/callback`;
 }
 
-/** Device flow only needs the Client ID. */
 function deviceFlowAvailable() { return !!getClientId(); }
-/** The redirect flow also needs the secret (and a callback GitHub can reach). */
 function isConfigured() { return !!(getClientId() && getClientSecret()); }
 
 function getAuthorizationUrl(state) {
@@ -59,9 +49,7 @@ async function exchangeCodeForToken(code) {
   return data.access_token;
 }
 
-// ---- device flow ----------------------------------------------------------------------------------------------
 
-/** Ask GitHub for a code. Resolves { device_code, user_code, verification_uri, expires_in, interval }. */
 async function startDeviceFlow() {
   if (!deviceFlowAvailable()) throw new GithubError('CONFIG', 'GitHub is not set up yet: an owner has to add the OAuth app\'s Client ID (Settings, GitHub)');
   const data = await oauthPost('/login/device/code', { client_id: getClientId(), scope: SCOPES });
@@ -72,7 +60,6 @@ async function startDeviceFlow() {
   return { device_code: data.device_code, user_code: data.user_code, verification_uri: data.verification_uri || `${webBase()}/login/device`, expires_in: data.expires_in, interval: data.interval || 5 };
 }
 
-/** One poll. Resolves { status: 'pending'|'slow_down'|'expired'|'denied'|'connected', token? }. */
 async function pollDeviceFlow(deviceCode) {
   const data = await oauthPost('/login/oauth/access_token', {
     client_id: getClientId(), device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
@@ -87,7 +74,6 @@ async function pollDeviceFlow(deviceCode) {
   }
 }
 
-// ---- API ------------------------------------------------------------------------------------------------------
 
 async function gh(token, path, { method = 'GET', body } = {}) {
   let res;
@@ -106,7 +92,6 @@ async function getAuthenticatedUser(token) {
   return res.json();
 }
 
-/** Every repository the person can read: their own, ones they collaborate on and their organizations' (forks included). */
 async function listUserRepos(token) {
   const out = [];
   let url = `/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member`;
@@ -120,7 +105,6 @@ async function listUserRepos(token) {
   return out;
 }
 
-/** One repository (to learn its default branch). Null when it cannot be read with this token. */
 async function getRepo(token, fullName) {
   const res = await gh(token, `/repos/${fullName}`);
   return res.ok ? res.json() : null;
@@ -133,7 +117,6 @@ async function findExistingWebhook(token, repoFullName, webhookUrl) {
   return hooks.find((h) => h.config && h.config.url === webhookUrl) || null;
 }
 
-/** Register the push webhook (or return the one that is already there). Throws with GitHub's reason. */
 async function registerWebhook(token, repoFullName, webhookUrl, secret) {
   const existing = await findExistingWebhook(token, repoFullName, webhookUrl);
   if (existing) return existing;
@@ -149,7 +132,6 @@ async function registerWebhook(token, repoFullName, webhookUrl, secret) {
   return res.json();
 }
 
-// ---- stored tokens ----------------------------------------------------------------------------------------------
 
 function storeUserToken(userId, githubId, token, githubUsername) {
   const db = getDb();
@@ -165,11 +147,7 @@ function getUserToken(userId) {
   try { return decrypt(row.github_token_encrypted); } catch { return null; }
 }
 
-const tokenChecks = new Map(); // user id -> { at, state }
-/**
- * Does GitHub still accept this person's saved token? 'valid' | 'rejected' | 'unknown' (GitHub could not be reached) | 'none'.
- * Cached for 5 minutes so the status page does not ask GitHub every time.
- */
+const tokenChecks = new Map();
 async function tokenState(userId, { force = false } = {}) {
   const token = getUserToken(userId);
   if (!token) return 'none';
@@ -209,10 +187,6 @@ function tokenForApp(repoName, preferredUserId) {
   return null;
 }
 
-/**
- * Environment that lets `git` read a private repository with this token, without the token ever appearing in a URL,
- * a file (.git/config) or a command line: git reads GIT_CONFIG_COUNT/KEY/VALUE (git 2.31+).
- */
 function gitAuthEnv(token, repoUrl) {
   if (!token) return {};
   let origin;

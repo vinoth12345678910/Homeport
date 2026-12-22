@@ -1,11 +1,5 @@
 @import "tailwindcss";
 
-/* ───────────────────────────────────────────────────────────
-   Sentinel — "Flight Control" theme (light)
-   Paper, ink, and international orange: the colour of a
-   flight recorder. Every surface should feel like an
-   instrument panel printed on engineering paper.
-   ─────────────────────────────────────────────────────────── */
 
 @theme {
   --color-paper: #F4F0E6;
@@ -100,9 +94,7 @@
 }
 
 @layer components {
-  /* Grid columns may shrink below their content's width (mobile safety). */
   .grid > * { min-width: 0; }
-  /* Engineering graph paper */
   .paper-grid {
     background-color: var(--color-paper);
     background-image:
@@ -123,7 +115,6 @@
       linear-gradient(to bottom, rgba(244, 240, 230, 0.06) 1px, transparent 1px);
     background-size: 48px 48px;
   }
-  /* Hazard stripes for warnings / blocked states */
   .hazard {
     background-image: repeating-linear-gradient(
       -45deg,

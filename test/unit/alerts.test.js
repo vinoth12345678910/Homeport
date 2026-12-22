@@ -1,6 +1,3 @@
-// Run: node test/unit/alerts.test.js
-// Alerts (Slack/Discord), the alert settings API, the public status page API, and the crash -> alert hook.
-// Real app over HTTP on a random port, temp folders, and a stubbed global fetch (no network, no real webhooks).
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -15,7 +12,6 @@ Object.assign(process.env, {
 });
 delete process.env.ALERT_WEBHOOK_URL;
 
-// ---- stub fetch: record webhook posts, let the test choose the response; pass everything else through ----
 const realFetch = global.fetch;
 let posts = [];
 let webhookStatus = 200;
@@ -85,7 +81,7 @@ t('saved URLs are masked on read, the file is 0600, and a masked value sent back
   assert.ok(!JSON.stringify(saved).includes('tokentokentoken'));
   const file = path.join(REPOS, 'myapp', 'alerts.json');
   assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600);
-  alertService.saveAlertSettings('myapp', { slack_url: saved.slack_url, discord_url: saved.discord_url }); // UI echoes the mask
+  alertService.saveAlertSettings('myapp', { slack_url: saved.slack_url, discord_url: saved.discord_url });
   const real = alertService.getAlertSettings('myapp', { reveal: true });
   assert.strictEqual(real.slack_url, SLACK);
   assert.strictEqual(real.discord_url, DISCORD);
@@ -169,7 +165,7 @@ t('legacy ALERT_WEBHOOK_URL still gets failed deployments when an app has no cha
   const res = await alertService.sendDeploymentAlert({ repo_name: 'legacy', deployment_id: 'd1', state: 'FAILED_AT_BUILD', failure_reason: 'x' });
   assert.deepStrictEqual(res, { sent: 1, failed: 0 });
   assert.strictEqual(posts[0].body.type, 'deployment_failed');
-  process.env.ALERT_WEBHOOK_URL = 'http://alerts.example/hook'; // not https: refused
+  process.env.ALERT_WEBHOOK_URL = 'http://alerts.example/hook';
   reset();
   assert.deepStrictEqual(await alertService.sendDeploymentAlert({ repo_name: 'legacy', deployment_id: 'd1', state: 'FAILED_AT_BUILD' }), { sent: 0, failed: 0 });
   delete process.env.ALERT_WEBHOOK_URL;
@@ -231,7 +227,6 @@ t('status route: a browser (Accept: text/html) is handed to the page route, an A
   const api = await call('GET', '/status/myapp', { key: null, accept: 'application/json' });
   assert.ok((api.headers.get('content-type') || '').includes('json'));
   assert.strictEqual((await api.json()).repo_name, 'myapp');
-  // The page file may not be built in a test run, so only check WHICH route answered: not the status JSON.
   const html = await call('GET', '/status/myapp', { key: null, accept: 'text/html' });
   assert.ok(!(await html.text()).includes('"repo_name"'), 'page route, not the JSON route');
 });

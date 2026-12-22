@@ -1,6 +1,3 @@
-// Run: node test/unit/chaos_e2e.test.js
-// Add-on 6 (Chaos Drill) against a REAL container (local nginx:alpine; nothing is pulled).
-// Skips with exit 0 when Docker or the image is missing. Cleans up what it creates.
 const assert = require('assert');
 const fs = require('fs');
 const net = require('net');
@@ -39,7 +36,6 @@ t('real kill: the platform brings the app back -> recovered, with a measured tim
   process.env.CHAOS_RECOVERY_TIMEOUT_SECONDS = '60';
   const { drill_id } = chaosService.runDrill('myapp', user);
   assert.strictEqual(running(), 'false', 'docker kill really stopped it');
-  // wait until the drill sees it down, then play "the platform": start it again
   for (let i = 0; i < 30 && chaosService.getDrill('myapp', drill_id).status !== 'down'; i++) await sleep(200);
   assert.strictEqual(chaosService.getDrill('myapp', drill_id).status, 'down');
   await sleep(500);
@@ -52,7 +48,7 @@ t('real kill: the platform brings the app back -> recovered, with a measured tim
   assert.strictEqual(running(), 'true');
 });
 t('real kill, nothing recovers it: Sentinel restores the container and reports not_recovered', async () => {
-  await sleep(100); // cooldown
+  await sleep(100);
   process.env.CHAOS_RECOVERY_TIMEOUT_SECONDS = '2';
   const { drill_id } = chaosService.runDrill('myapp', user);
   assert.strictEqual(running(), 'false');
@@ -78,7 +74,7 @@ t('real kill, nothing recovers it: Sentinel restores the container and reports n
       try { await fn(); console.log(`ok   ${name}`); } catch (e) { failed++; console.error(`FAIL ${name}\n     ${e.message}`); }
     }
   } finally {
-    try { sh(['rm', '-f', NAME]); } catch { /* already gone */ }
+    try { sh(['rm', '-f', NAME]); } catch {}
     fs.rmSync(TMP, { recursive: true, force: true });
   }
   if (failed) { console.error(`${failed} test(s) failed`); process.exit(1); }

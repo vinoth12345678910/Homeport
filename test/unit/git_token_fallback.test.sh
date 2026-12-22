@@ -1,7 +1,4 @@
 #!/bin/bash
-# clone_pull.sh: a rejected GitHub token must not break a PUBLIC repository (GitHub refuses a dead token even for public repos).
-# git_net retries once without the token; a private repository still fails; other errors are not retried.
-# Run: bash test/unit/git_token_fallback.test.sh
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT; FAIL=0
 ok(){ echo "ok   $1"; }; bad(){ echo "FAIL $1"; FAIL=1; }
 sed -n '/^git_net()/,/^}/p' "$ROOT/scripts/clone_pull.sh" > "$TMP/fn.sh"; [ -s "$TMP/fn.sh" ] && ok "git_net is defined in clone_pull.sh" || { bad "git_net missing"; exit 1; }

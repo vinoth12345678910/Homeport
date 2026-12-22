@@ -1,10 +1,3 @@
-// Deploy strategy and canary rollouts for one app.
-// Data: GET /apps/:repo/canary -> { strategy, current, history, ready }, PUT /apps/:repo/strategy,
-//       POST /apps/:repo/canary/promote and /abort.
-//
-// A canary sends a growing share of traffic to the NEW version while the old one keeps serving the rest, and aborts by
-// itself if the new version fails its health checks. This panel lets a team pick that strategy, watch a rollout and
-// step in. What each role may do is decided by the server; the buttons just follow it.
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { TriangleAlert, ArrowLeftRight } from 'lucide-react'
@@ -44,7 +37,6 @@ const presetOf = (steps) => (PRESETS.find(p => JSON.stringify(p.steps) === JSON.
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const Outcome = ({ status }) => { const [v, l] = OUTCOME[status] || OUTCOME.running; return <Badge variant={v}>{l}</Badge> }
 
-// A Select over [value, label] pairs that also shows a saved value not in the list.
 function Choice({ id, label, hint, value, options, disabled, onChange, format }) {
   const opts = options.some(([v]) => v === value) ? options : [[value, format(value)], ...options]
   return (
@@ -101,7 +93,6 @@ function Probe({ label, probe }) {
   )
 }
 
-// part: 'strategy' (the settings card), 'rollouts' (the latest and earlier rollouts) or 'all'.
 export default function CanaryPanel({ repoName, part = 'all' }) {
   const { can } = useAuth()
   const canManage = can('app.manage', repoName)
@@ -112,7 +103,7 @@ export default function CanaryPanel({ repoName, part = 'all' }) {
   const [dirty, setDirty] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
-  const [confirm, setConfirm] = useState(null) // 'promote' | 'abort'
+  const [confirm, setConfirm] = useState(null)
   const [reason, setReason] = useState('')
   const [left, setLeft] = useState(null)
   const dirtyRef = useRef(false)
@@ -130,7 +121,6 @@ export default function CanaryPanel({ repoName, part = 'all' }) {
   }, [repoName])
   useEffect(() => { load() }, [load])
 
-  // Poll while a rollout is active; tick the countdown every second in between.
   const active = data && data.current && ACTIVE.includes(data.current.status)
   useEffect(() => {
     if (!active) return undefined

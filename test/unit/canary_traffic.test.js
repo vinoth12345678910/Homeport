@@ -1,6 +1,3 @@
-// Run: node test/unit/canary_traffic.test.js
-// The nginx traffic switch (src/services/trafficService.js): the upstream block, and the guarantee that a bad
-// change can never leave nginx with a broken configuration. nginx itself is replaced by a fake runner.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -76,11 +73,9 @@ t('applySplit changes ONLY the upstream block, tests nginx, then reloads it', as
   assert.strictEqual(r.changed, true);
   const after = fs.readFileSync(f, 'utf8');
   assert.ok(after.includes('weight=90') && after.includes('weight=10'));
-  // everything outside the markers is byte for byte what it was
   const outside = (s) => s.slice(0, s.indexOf(traffic.BEGIN)) + s.slice(s.indexOf(traffic.END) + traffic.END.length);
   assert.strictEqual(outside(after), outside(CONF));
   assert.deepStrictEqual(ran, ['nginx -t', 'nginx -s reload'], 'tested first, reloaded second');
-  // back to stable only
   await traffic.applySplit({ confPath: f, ...SPLIT, canaryPercent: 0 });
   assert.ok(!fs.readFileSync(f, 'utf8').includes('20111'));
   assert.strictEqual(fs.readFileSync(f, 'utf8'), CONF.replace('server 127.0.0.1:8080;', 'server 127.0.0.1:8080;'));
@@ -126,8 +121,6 @@ t('the nginx commands can be configured, and reload falls back to systemctl like
   const f = confFile();
   traffic.setRunner(async (cmd, args) => { ran.push([cmd, ...args].join(' ')); return { ok: cmd !== 'nginx', code: cmd !== 'nginx' ? 0 : 1, output: '' }; });
   ran = [];
-  // default: `nginx -s reload` fails (as when nginx is managed by systemd) -> systemctl reload nginx
-  // (the fake test command `nginx -t` is the same binary, so make -t succeed separately)
   traffic.setRunner(async (cmd, args) => {
     ran.push([cmd, ...args].join(' '));
     if (cmd === 'nginx' && args[0] === '-t') return { ok: true, code: 0, output: '' };

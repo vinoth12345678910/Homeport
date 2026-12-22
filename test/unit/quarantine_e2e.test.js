@@ -1,6 +1,3 @@
-// Run: node test/unit/quarantine_e2e.test.js
-// Add-on 2 (Quarantine) against a REAL container (the local nginx:alpine image; nothing is pulled).
-// Skips with exit 0 when Docker or the image is not available. Cleans up what it creates.
 const assert = require('assert');
 const fs = require('fs');
 const net = require('net');
@@ -82,7 +79,7 @@ t('release puts the container back: running, reconnected, serving again', async 
       try { await fn(); console.log(`ok   ${name}`); } catch (e) { failed++; console.error(`FAIL ${name}\n     ${e.message}`); }
     }
   } finally {
-    try { sh(['rm', '-f', NAME]); } catch { /* already gone */ }
+    try { sh(['rm', '-f', NAME]); } catch {}
     fs.rmSync(TMP, { recursive: true, force: true });
   }
   if (failed) { console.error(`${failed} test(s) failed`); process.exit(1); }

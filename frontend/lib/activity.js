@@ -1,7 +1,4 @@
-// Turns an activity-log action ("auth.login", "POST /apps/:repoName/crashes") into a short sentence.
-// Used by the Activity page and the dashboard.
 
-// Named actions, as the server records them, in plain words.
 const NAMED = {
   'auth.login': 'Signed in', 'auth.register': 'Created an account', 'auth.logout': 'Signed out',
   'auth.2fa_enable': 'Turned on phone codes', 'auth.2fa_disable': 'Turned off phone codes', 'member.2fa_reset': 'Turned off phone codes for someone',
@@ -17,7 +14,6 @@ const NAMED = {
   'app.deploy': 'Deployed', 'app.rollback': 'Rolled back', 'app.env.read': 'Read env variables', 'app.env.write': 'Changed an env variable',
   'key.rotate': 'Rotated the master key', 'members.invite': 'Invited a member',
 }
-// Requests recorded as "METHOD /path": the most common ones, matched on the path's ending.
 const ROUTES = [
   [/^POST .*\/crashes$/, 'Checked the container for crashes'], [/^POST .*\/deploy$/, 'Started a deploy'],
   [/^POST .*\/rollback(-token)?$/, 'Rolled back'], [/^(PUT|POST) .*\/env(\/|$)/, 'Changed an env variable'], [/^DELETE .*\/env\//, 'Deleted an env variable'],
@@ -26,7 +22,6 @@ const ROUTES = [
   [/\/quarantine/, 'Quarantined an app'], [/\/chaos/, 'Ran a recovery drill'], [/^POST .*\/preflight$/, 'Ran a pre-flight scan'],
   [/^POST .*\/audit-scan$/, 'Ran the security audit'], [/\/keys\/rotate$/, 'Rotated the master key'], [/^POST \/apps$|\/import$/, 'Added an app'],
   [/^DELETE \/apps\/[^/]+$/, 'Deleted an app'], [/^POST .*\/domains/, 'Added a domain'],
-  // Failed or unnamed attempts are recorded as the bare request.
   [/^POST \/auth\/login$/, 'Tried to sign in'], [/^POST \/auth\/register$/, 'Tried to create an account'],
   [/^POST \/auth\/logout$/, 'Signed out'], [/^POST \/auth\/refresh$/, 'Renewed a session'],
 ]

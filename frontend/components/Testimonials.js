@@ -75,7 +75,6 @@ export default function Testimonials() {
               transition={{ delay: i * 0.1, ease: [0.16, 1, 0.3, 1] }}
               className="group p-8 rounded-2xl border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.04] hover:border-cyan-400/20 transition-all relative overflow-hidden"
             >
-              {/* Hover gradient overlay */}
               <div className="absolute inset-0 bg-gradient-to-br from-cyan-400/0 via-transparent to-blue-500/0 group-hover:from-cyan-400/[0.03] group-hover:to-blue-500/[0.03] transition-all duration-500" />
 
               <div className="relative">
@@ -86,7 +85,6 @@ export default function Testimonials() {
                 </p>
 
                 <div className="flex items-center gap-3">
-                  {/* Avatar */}
                   <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-xs font-bold text-white shadow-lg">
                     {t.name.split(' ').map((n) => n[0]).join('')}
                   </div>

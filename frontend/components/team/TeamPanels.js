@@ -1,6 +1,3 @@
-// Team model screens for one app: who may ship production (approvals), and members' forks.
-// Data: /apps/:repo/protection, /requests, /sources (routes/team.js). The SERVER enforces every rule; these panels
-// only hide what a role cannot use.
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { Check, X, GitFork, ShieldCheck, Trash2 } from 'lucide-react'
@@ -14,8 +11,6 @@ import { timeAgo } from '@/lib/utils'
 import api from '@/lib/api'
 import { useAuth } from '@/lib/AuthContext'
 
-// Requests waiting for an owner. Used as a banner on the Deployments tab and inside the Production panel.
-// `version` is anything that changes when the deployment list does (the latest deployment id): the card reloads then.
 export function PendingApprovals({ repoName, onChanged, showHistory = false, version }) {
   const { can } = useAuth()
   const canDecide = can('app.deploy.production', repoName)
@@ -77,7 +72,6 @@ export function PendingApprovals({ repoName, onChanged, showHistory = false, ver
   )
 }
 
-// Settings > Production: the approval switch, the production branch and the request history.
 export function ProductionPanel({ repoName }) {
   const { can, mode } = useAuth()
   const canEdit = can('app.deploy.production', repoName)
@@ -130,7 +124,6 @@ export function ProductionPanel({ repoName }) {
   )
 }
 
-// Settings > Forks: connect your own fork so its branches become previews (preview variables only, never production's).
 export function ForksPanel({ repoName }) {
   const { can, user } = useAuth()
   const canProd = can('app.deploy.production', repoName)

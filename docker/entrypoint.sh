@@ -1,12 +1,9 @@
 #!/bin/bash
-# Container entrypoint: get /data ready, let the unprivileged "sentinel" user talk to the host's Docker, drop root.
 set -euo pipefail
 
-# Started as a normal user already (docker run --user ...): nothing to prepare.
 if [ "$(id -u)" != "0" ]; then exec "$@"; fi
 
 mkdir -p /data/repos /data/data /data/logs
-# A volume made by an earlier run as root (or by another uid) must be writable by the server.
 chown -R sentinel:sentinel /data 2>/dev/null || true
 
 if [ -S /var/run/docker.sock ]; then

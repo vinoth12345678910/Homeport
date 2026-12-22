@@ -1,9 +1,3 @@
-// OWNER: Vinoth | docs/ADDONS.md §2 — Quarantine / incident mode
-//
-//   POST /apps/:repoName/quarantine           quarantine the app (owner or admin only); body { reason? }
-//   POST /apps/:repoName/quarantine/release   release it
-//   GET  /apps/:repoName/quarantine           current status
-//   GET  /apps/:repoName/quarantine/evidence  download the evidence bundle (.tar.gz)
 
 const express = require('express');
 const path = require('path');
@@ -17,12 +11,10 @@ const router = express.Router();
 
 const STATUS_BY_CODE = { INVALID: 400, ALREADY: 409, NOT_QUARANTINED: 409, NO_CONTAINER: 404 };
 
-// Reach check. WHO may quarantine (owner, or the developer who created the app) is decided by enforcePolicy.
 function isOwnerOrAdmin(repoName, user) {
   return require('../services/accessService').hasAppAccess(user, repoName);
 }
 
-// Common checks. Responds and returns false when the request must stop.
 function guard(req, res) {
   const { repoName } = req.params;
   if (!validateRepoName(repoName)) { res.status(400).json({ message: 'Invalid repository name' }); return false; }
@@ -41,7 +33,6 @@ router.post('/apps/:repoName/quarantine', authMiddleware, apiRateLimiter, (req, 
   if (reason !== undefined && typeof reason !== 'string') return res.status(400).json({ message: 'reason must be a string' });
   try {
     const result = quarantineService.quarantine(req.params.repoName, { reason, user: req.user });
-    // Evidence saved but nothing could be frozen: tell the caller loudly.
     res.status(result.contained ? 200 : 500).json({
       message: result.contained ? 'App quarantined' : 'Evidence saved but the app could not be contained',
       ...result,

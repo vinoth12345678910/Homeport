@@ -3,9 +3,6 @@ import { motion, useInView, useScroll, useTransform } from 'framer-motion'
 import { GitBranch, ShieldCheck, Box, Repeat2, Radio, LifeBuoy, Check, X, Bell, FileWarning } from 'lucide-react'
 import { Reveal, SectionHead, Pill, ease } from './kit'
 
-/* ─────────────────────────  How it works  ─────────────────────────
-   Desktop: the section pins and the six steps fly past sideways as you
-   scroll, with a runway line filling underneath. Mobile: a plain stack. */
 
 const STEPS = [
   { icon: GitBranch, t: 'Paste a repo', d: 'Any GitHub repo with a Dockerfile. Push to deploy from then on.', tag: 'git push' },
@@ -109,7 +106,6 @@ function PinnedPath() {
           {STEPS.map((s, i) => (
             <StepCard key={s.t} s={s} i={i} />
           ))}
-          {/* landing strip */}
           <div className="shrink-0 w-[340px] h-[440px] grid place-items-center">
             <div className="text-center">
               <div className="font-display text-[64px] font-extrabold tracking-[-0.05em] leading-[0.9]">
@@ -119,7 +115,6 @@ function PinnedPath() {
             </div>
           </div>
         </motion.div>
-        {/* runway */}
         <div className="max-w-[1320px] w-full mx-auto px-8 mt-10">
           <div className="relative h-[3px] bg-ink/15 rounded-full">
             <motion.div style={{ width: fill }} className="absolute inset-y-0 left-0 bg-signal rounded-full" />
@@ -160,7 +155,6 @@ export function FlightPath() {
   return wide ? <PinnedPath /> : <StackedPath />
 }
 
-/* ─────────────────────────  02 Pre-flight Guard  ───────────────────────── */
 
 const CODE = [
   { n: 1, t: "import express from 'express'" },
@@ -203,7 +197,6 @@ function GuardVisual() {
           </div>
         </div>
       </div>
-      {/* stamp */}
       <motion.div
         initial={{ scale: 2.2, opacity: 0, rotate: -24 }}
         whileInView={{ scale: 1, opacity: 1, rotate: -12 }}
@@ -248,7 +241,6 @@ export function Guard() {
   )
 }
 
-/* ─────────────────────────  03 Safe Rollout  ───────────────────────── */
 
 const PHASES = [
   { old: 100, health: 0, label: 'v41 serving all traffic', standby: false },
@@ -355,7 +347,6 @@ export function Rollout() {
   )
 }
 
-/* ─────────────────────────  04 Flight Recorder  ───────────────────────── */
 
 const MEM = [22, 24, 23, 26, 25, 29, 31, 30, 36, 41, 47, 55, 61, 70, 78, 86, 93, 99]
 
@@ -363,7 +354,6 @@ function RecorderCard() {
   return (
     <div className="relative">
       <div className="relative rounded-[22px] border-2 border-ink bg-signal text-ink shadow-hard-lg overflow-hidden">
-        {/* rivets */}
         {['top-3 left-3', 'top-3 right-3', 'bottom-3 left-3', 'bottom-3 right-3'].map((p) => (
           <span key={p} className={`absolute ${p} w-2.5 h-2.5 rounded-full bg-ink/80 ring-2 ring-ink/20`} />
         ))}

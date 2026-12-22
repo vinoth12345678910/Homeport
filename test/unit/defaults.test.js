@@ -1,5 +1,3 @@
-// Run: node test/unit/defaults.test.js
-// Persistent secrets and safe-by-default switches (src/services/defaults.js).
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -86,9 +84,8 @@ t('REAL restart: a token signed before a restart still verifies after it', () =>
 t('REAL start with an empty environment: the server comes up on its own secrets and keeps them across a restart', () => {
   const dir = path.join(TMP, 'h'); fs.mkdirSync(dir, { recursive: true });
   const repos = path.join(TMP, 'h-repos'); fs.mkdirSync(repos);
-  const env = { PATH: process.env.PATH, DATA_PATH: dir, REPOS_BASE_PATH: repos, SCRIPTS_PATH: path.join(ROOT, 'scripts') }; // no webhook secret, no API key
+  const env = { PATH: process.env.PATH, DATA_PATH: dir, REPOS_BASE_PATH: repos, SCRIPTS_PATH: path.join(ROOT, 'scripts') };
   const probe = `const c=require('${ROOT}/src/config');process.stdout.write([c.GITHUB_WEBHOOK_SECRET.length,c.SENTINEL_API_KEY.length,c.SENTINEL_API_KEY].join(' '))`;
-  // cwd = the empty temp folder: dotenv must not read this repository's own .env
   const a = execFileSync(process.execPath, ['-e', probe], { env, cwd: dir }).toString().split(' ');
   const b = execFileSync(process.execPath, ['-e', probe], { env, cwd: dir }).toString().split(' ');
   assert.deepStrictEqual([a[0], a[1]], ['64', '64']);

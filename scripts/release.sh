@@ -1,17 +1,4 @@
 #!/bin/bash
-# Build a release archive that can be copied to a server and started with PM2.
-#
-#   bash scripts/release.sh
-#
-# Output: dist/sentinel-<version>.tar.gz and a .sha256 file next to it.
-# Contents: the server, scripts, config examples and the BUILT dashboard (frontend/out).
-# Never included: .env, node_modules, .git, repos/, data/, logs/, tests, frontend source.
-#
-# Environment (all optional):
-#   RELEASE_VERSION       version label (default: package.json version + short git hash)
-#   OUT_DIR               where to write the archive (default: ./dist)
-#   SKIP_FRONTEND_BUILD=1 use the existing dashboard build instead of building it
-#   FRONTEND_OUT          dashboard build folder (default: ./frontend/out)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,7 +14,6 @@ else
   GIT_REV="$(git rev-parse --short HEAD 2>/dev/null || echo nogit)"
   VERSION="$PKG_VERSION-$GIT_REV"
 fi
-# The version ends up in a file name: keep it to safe characters.
 if ! [[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]]; then
   echo "ERROR: invalid release version '$VERSION' (use letters, digits, dot, dash, underscore)" >&2
   exit 1
@@ -51,7 +37,6 @@ trap 'rm -rf "$STAGE"' EXIT
 PKG="$STAGE/sentinel"
 mkdir -p "$PKG/frontend" "$PKG/repos" "$PKG/data" "$PKG/logs"
 
-# Files and folders the server needs. cp -p keeps the executable bit on the scripts.
 for item in server.js package.json package-lock.json ecosystem.config.js nginx.conf .env.example README.md LICENSE src scripts; do
   [ -e "$item" ] && cp -Rp "$item" "$PKG/"
 done

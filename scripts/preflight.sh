@@ -1,8 +1,4 @@
 #!/bin/bash
-# Pre-flight Guard stage. Runs after clone, before build.
-# Usage: preflight.sh REPO_NAME DEPLOYMENT_ID
-# GUARD_MODE: off | warn (default) | block
-# Exit codes: 0 continue, 3 blocked by the guard, anything else = guard error (pipeline.sh fails open)
 set -euo pipefail
 . ./common.sh
 
@@ -24,9 +20,8 @@ case "$GUARD_MODE" in
         ;;
 esac
 
-# Sentinel deploys itself through PM2 (no Dockerfile), so it is never blocked.
 if [ "$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')" = "sentinel" ]; then
-    export GUARD_REQUIRE_DOCKERFILE=0   # no Dockerfile to check on a PM2 self-deploy
+    export GUARD_REQUIRE_DOCKERFILE=0
     if [ "$GUARD_MODE" = "block" ]; then
         log_info "Sentinel self-deploy: Pre-flight Guard runs in warn mode"
         GUARD_MODE="warn"
@@ -46,10 +41,7 @@ REASON_FILE="$(preflight_reason_file "$REPO_NAME" "$DEPLOYMENT_ID")"   # written
 mkdir -p "$REPORT_DIR"
 rm -f "$REASON_FILE"
 
-# Add-on 5 (Env Drift Check) compares what the code reads with the variables set for this deployment.
-# Only the path is passed; the CLI reads variable NAMES from it and never keeps the values.
 export GUARD_ENV_FILE="${GUARD_ENV_FILE:-$REPOS_DIR/$REPO_NAME/.env.deployment}"
-# Add-on 7 (AI Review) finds the previously deployed commit from these, and caches its result there.
 export GUARD_APP_DIR="$REPOS_DIR/$REPO_NAME"
 export GUARD_DEPLOYMENT_ID="$DEPLOYMENT_ID"
 

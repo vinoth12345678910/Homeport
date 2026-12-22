@@ -1,4 +1,3 @@
-// Run: node test/unit/envDriftScanner.test.js
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -20,7 +19,6 @@ function repo(files) {
 }
 const summary = (reads) => reads.map((r) => `${r.name}:${r.line}:${r.required ? 'req' : 'opt'}`);
 
-// ---- JavaScript / TypeScript ----
 t('js: dot and bracket reads, with and without defaults', () => {
   const src = [
     'const a = process.env.DATABASE_URL;',
@@ -51,7 +49,6 @@ t('js: template-literal key and unknown extension', () => {
   assert.deepStrictEqual(extractEnvReads('process.env.X', '.rb'), []);
 });
 
-// ---- Python ----
 t('python: environ[], get() and getenv() with and without defaults; assignment is not a read', () => {
   const src = [
     'import os',
@@ -66,13 +63,11 @@ t('python: environ[], get() and getenv() with and without defaults; assignment i
   assert.deepStrictEqual(summary(extractEnvReads(src, '.py')), ['SECRET_KEY:2:req', 'DB_HOST:3:req', 'DB_PORT:4:opt', 'REDIS:5:req', 'CACHE:6:opt']);
 });
 
-// ---- Go ----
 t('go: Getenv is required, LookupEnv is optional', () => {
   const src = ['x := os.Getenv("DATABASE_URL")', 'v, ok := os.LookupEnv("OPTIONAL")'].join('\n');
   assert.deepStrictEqual(summary(extractEnvReads(src, '.go')), ['DATABASE_URL:1:req', 'OPTIONAL:2:opt']);
 });
 
-// ---- existence checks count as "has a fallback" (optional); real requirements stay required ----
 t('js: conditions, comparisons and assign-then-check are optional; direct use stays required', () => {
   const src = [
     'const a = process.env.TERN ? 1 : 2;',
@@ -131,7 +126,6 @@ t('regression: the patterns that were false alarms on a real codebase', () => {
   assert.deepStrictEqual(scanEnvDrift(dir, []).missing, ['DATABASE_URL']);
 });
 
-// ---- helpers ----
 t('Dockerfile ENV names, both forms', () => {
   const names = dockerfileEnvNames('FROM node\nENV A=1 B="two words" C=3\nENV D four\nRUN echo ENV E=5\n');
   assert.deepStrictEqual([...names].sort(), ['A', 'B', 'C', 'D']);
@@ -143,7 +137,6 @@ t('env file names only: comments, export prefix, blank lines; values are never r
   assert.deepStrictEqual(readEnvFileNames('/definitely/not/here'), []);
 });
 
-// ---- scanning a tree ----
 t('reports required variables that are not set, with file:line; names only', () => {
   const dir = repo({
     'src/db.js': 'const url = process.env.DATABASE_URL;\n',
@@ -183,7 +176,6 @@ t('node_modules, tests, build output and symlinks are skipped', () => {
     'dist/out.js': 'process.env.FROM_DIST;\n',
     'src/real.js': 'process.env.REAL_ONE;\n',
   });
-  // a symlink pointing OUTSIDE the repository must not be followed
   const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-envdrift-outside-'));
   roots.push(outsideDir);
   fs.writeFileSync(path.join(outsideDir, 'outside.js'), 'process.env.FROM_LINK;\n');
@@ -213,7 +205,7 @@ t('mergeIntoReport adds warnings and a summary but never blocks', () => {
   assert.deepStrictEqual(report.env_drift, { reads: 4, missing: ['A'], skipped: null });
 });
 t('values never appear in findings', () => {
-  const fakeKey = 'sk_' + 'live_' + 'abcdefghijklmnop1234'; // assembled at runtime: no key-shaped literal in the repo
+  const fakeKey = 'sk_' + 'live_' + 'abcdefghijklmnop1234';
   const dir = repo({ 'a.js': `const k = process.env.API_KEY; const real = '${fakeKey}';\n` });
   const r = scanEnvDrift(dir, []);
   assert.ok(!JSON.stringify(r).includes(fakeKey));

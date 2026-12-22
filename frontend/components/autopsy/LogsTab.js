@@ -1,5 +1,3 @@
-// Live runtime logs of the running app: the last lines (GET /apps/:repo/logs), then a live stream
-// (GET /apps/:repo/logs/stream, Server-Sent Events). The server already redacts secrets from these lines.
 import { useState, useEffect, useRef } from 'react'
 import { Pause, Play, Eraser, TriangleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -9,7 +7,6 @@ import { StatusBadge, LogBox } from '@/components/shell/parts'
 import api from '@/lib/api'
 
 const MAX_LINES = 1000
-// Docker's own errors when it is not running: shown as one plain message instead of a wall of repeats.
 const NO_DOCKER = /docker\.sock|docker daemon|Cannot connect to the Docker|failed to connect to the docker API/i
 
 export default function LogsTab({ repoName }) {
@@ -32,7 +29,6 @@ export default function LogsTab({ repoName }) {
       .catch(e => { if (!cancelled) setError(e.message) })
       .finally(() => {
         if (cancelled || !api.token) return
-        // tail=0 avoids duplicating the lines already fetched above.
         es = new EventSource(`${process.env.NEXT_PUBLIC_API_URL || ''}/apps/${encodeURIComponent(repoName)}/logs/stream?tail=0&token=${encodeURIComponent(api.token)}`)
         es.onopen = () => setLive(true)
         es.onerror = () => setLive(false)
@@ -41,7 +37,7 @@ export default function LogsTab({ repoName }) {
           try {
             const data = JSON.parse(ev.data)
             if (typeof data.line === 'string') setLines(prev => [...prev, data.line].slice(-MAX_LINES))
-          } catch { /* ignore keep-alives */ }
+          } catch {}
         }
       })
     return () => { cancelled = true; if (es) es.close() }

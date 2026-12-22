@@ -32,18 +32,15 @@ export default function Hero() {
 
   return (
     <section className="relative min-h-screen flex items-center pt-24 px-6 overflow-hidden">
-      {/* Background glow */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(34,211,238,0.06)_0%,transparent_60%)]" />
 
       <div className="max-w-7xl mx-auto w-full">
         <div className="grid lg:grid-cols-2 gap-12 lg:gap-24 items-center min-h-[calc(100vh-8rem)]">
-          {/* Left: Text */}
           <motion.div
             initial={{ opacity: 0, x: -40 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
           >
-            {/* Pill badge */}
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -56,7 +53,6 @@ export default function Hero() {
               </span>
             </motion.div>
 
-            {/* Headline */}
             <h1 className="text-6xl sm:text-7xl md:text-8xl lg:text-8xl xl:text-9xl font-bold text-white mb-8 leading-[0.95] tracking-[-0.03em]">
               Deploy.{' '}
               <span className="bg-gradient-to-r from-cyan-400 via-blue-400 to-purple-400 bg-clip-text text-transparent">
@@ -68,13 +64,11 @@ export default function Hero() {
               </span>
             </h1>
 
-            {/* Subtitle */}
             <p className="text-lg md:text-xl text-slate-400 mb-10 max-w-xl leading-relaxed">
               Sentinel is an intelligent self-hosted deployment platform that automatically builds,
               deploys, monitors, heals, and rolls back your applications with zero downtime.
             </p>
 
-            {/* CTA Buttons */}
             <div className="flex flex-col sm:flex-row gap-4">
               <button
                 onClick={() => router.push('/login')}
@@ -99,7 +93,6 @@ export default function Hero() {
               </a>
             </div>
 
-            {/* Floating badges */}
             <div className="relative mt-16 hidden lg:block h-16">
               <FloatingBadge icon={<Zap className="w-3.5 h-3.5" />} label="Zero Downtime" x="0" y="0" delay={0} />
               <FloatingBadge icon={<RotateCcw className="w-3.5 h-3.5" />} label="Auto Rollback" x="140" y="40" delay={1} />
@@ -108,20 +101,17 @@ export default function Hero() {
             </div>
           </motion.div>
 
-          {/* Right: Dashboard Mockup */}
           <motion.div
             initial={{ opacity: 0, x: 40 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.8, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="relative"
           >
-            {/* Glow behind dashboard */}
             <div className="absolute inset-0 bg-gradient-to-b from-cyan-500/10 via-blue-500/5 to-transparent rounded-3xl blur-[80px]" />
 
             <div className="relative p-[1px] rounded-3xl bg-gradient-to-b from-white/[0.06] to-transparent overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/10 via-transparent to-blue-500/10 rounded-3xl" />
               <div className="relative bg-[#060b18]/95 backdrop-blur-2xl rounded-[calc(1.5rem-1px)] overflow-hidden">
-                {/* Dashboard header */}
                 <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/[0.06]">
                   <div className="flex items-center gap-4">
                     <div className="flex gap-1.5">
@@ -139,9 +129,7 @@ export default function Hero() {
                   </div>
                 </div>
 
-                {/* Dashboard content */}
                 <div className="p-5 space-y-4">
-                  {/* Metrics row */}
                   <div className="grid grid-cols-4 gap-3">
                     {[
                       { label: 'Deployments', value: '247', change: '+12', color: 'text-cyan-400' },
@@ -159,11 +147,8 @@ export default function Hero() {
                     ))}
                   </div>
 
-                  {/* Two-column layout */}
                   <div className="grid grid-cols-3 gap-3">
-                    {/* Left: Deployments */}
                     <div className="col-span-2 space-y-3">
-                      {/* Deployment graph */}
                       <div className="rounded-xl bg-white/[0.02] border border-white/[0.06] p-4">
                         <div className="flex items-center justify-between mb-3">
                           <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">
@@ -191,7 +176,6 @@ export default function Hero() {
                         </svg>
                       </div>
 
-                      {/* Recent deployments */}
                       <div className="rounded-xl bg-white/[0.02] border border-white/[0.06] p-4">
                         <div className="flex items-center justify-between mb-3">
                           <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">
@@ -228,7 +212,6 @@ export default function Hero() {
                       </div>
                     </div>
 
-                    {/* Right: Resources */}
                     <div className="space-y-3">
                       {[
                         { label: 'CPU', value: '34', unit: '%', color: 'text-cyan-400', bar: 'bg-cyan-400', width: '34%', delay: 0.5 },

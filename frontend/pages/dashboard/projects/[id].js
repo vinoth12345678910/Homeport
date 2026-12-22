@@ -1,4 +1,3 @@
-// One project and its apps. Data: GET /projects/:id.
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'

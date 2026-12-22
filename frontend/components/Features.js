@@ -79,17 +79,13 @@ export default function Features() {
               transition={{ delay: i * 0.05, ease: [0.16, 1, 0.3, 1] }}
               className="group relative p-[1px] rounded-2xl bg-gradient-to-b from-white/[0.06] to-transparent hover:from-cyan-400/30 hover:to-blue-500/10 transition-all duration-500"
             >
-              {/* Gradient border glow */}
               <div className="absolute inset-0 rounded-2xl bg-gradient-to-b from-white/[0.04] to-transparent group-hover:from-cyan-400/[0.08] group-hover:to-blue-500/[0.03] transition-all duration-500" />
 
-              {/* Card body */}
               <div className="relative h-full p-6 rounded-2xl bg-[#060b18]/90 backdrop-blur-xl group-hover:bg-[#060b18]/70 transition-all duration-500">
-                {/* Icon */}
                 <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-400/10 to-blue-500/10 border border-cyan-400/10 flex items-center justify-center text-cyan-400 mb-4 group-hover:scale-110 group-hover:shadow-lg group-hover:shadow-cyan-500/10 transition-all duration-300">
                   {f.icon}
                 </div>
 
-                {/* Text */}
                 <h3 className="text-base font-semibold text-white mb-2.5 group-hover:text-cyan-200 transition-colors">
                   {f.title}
                 </h3>

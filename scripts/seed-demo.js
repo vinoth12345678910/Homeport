@@ -1,16 +1,10 @@
 #!/usr/bin/env node
-// Adds demo projects, apps and deployment history to the local database so the dashboard has something to show.
-// It only writes rows: nothing is cloned, built or deployed.
-//   node scripts/seed-demo.js           add (or refresh) the demo data
-//   node scripts/seed-demo.js --remove  delete it again
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const config = require('../src/config');
 const { getDb } = require('../src/db');
 
-// Deployments, build logs and the live version are files under repos/<app>/ (that is where the backend reads them).
-// A marker file makes sure --remove only ever deletes folders this script created.
 const MARKER = '.sentinel-demo';
 const repoDir = (name) => path.join(config.REPOS_BASE_PATH, name);
 
@@ -19,7 +13,6 @@ const PROJECTS = [
   { name: 'Internal tools (demo)', description: 'Back-office apps for the team' },
 ]
 
-// deploys: newest first. minutes = how long ago it started, took = seconds it ran.
 const APPS = [
   {
     repo_name: 'storefront-web', project: 0, port: 3000, host_port: 4101, domain: 'shop.example.com', ssl: 1,
@@ -120,7 +113,6 @@ function main() {
           .run(id, /502|FAILED/.test(m) ? 'ERROR' : 'INFO', m, new Date(Date.parse(start) + j * 3000).toISOString()))
       })
       fs.writeFileSync(path.join(dir, 'logs', 'pipeline.log'), pipelineLog.join('\n') + '\n')
-      // The live version is the newest successful deployment.
       const liveIdx = a.deploys.slice().reverse().map(d => d.state).lastIndexOf('SUCCESS')
       if (liveIdx !== -1) fs.writeFileSync(path.join(dir, 'active_image.txt'), `${a.repo_name}:deploy-${a.repo_name}-demo${liveIdx + 1}\n`)
     }

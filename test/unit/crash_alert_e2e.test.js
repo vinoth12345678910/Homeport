@@ -1,8 +1,3 @@
-// Run: node test/unit/crash_alert_e2e.test.js
-// The whole failure story end to end, with real services and no network: an app crashes -> the Flight Recorder
-// records an autopsy -> the platform rolls back -> the alert reaches Slack with the autopsy link and a valid
-// one-click rollback link. Also: a failed deployment alerts through the same channel.
-// Only the edges are faked: docker (spawnSync), the rollback script (pipelineService.triggerRollback) and fetch.
 const assert = require('assert');
 const cp = require('child_process');
 const fs = require('fs');
@@ -61,11 +56,10 @@ t('crash -> autopsy -> rollback -> Slack alert with the autopsy link and a worki
   assert.strictEqual(calls.length, 1, 'rolled back once');
   assert.strictEqual(calls[0].targetId, 'deploy-myapp-1');
 
-  await settle(); // the alert is async and must never delay the rollback
+  await settle();
   assert.strictEqual(posts.length, 1, 'exactly one Slack message');
   const text = posts[0].text;
   assert.ok(text.startsWith('[CRASH] myapp crashed'), text);
-  // The alert is sent as the rollback starts, so it says "Rolling back ... now" (the autopsy records the result).
   assert.ok(text.includes('Rolling back to deploy-myapp-1 now'), text);
   assert.ok(text.includes('Likely cause: Database unreachable'), 'the playbook diagnosis is in the alert');
   assert.ok(text.includes(`https://sentinel.example/dashboard/apps/myapp/autopsy?id=${saved.id}`));
@@ -126,7 +120,6 @@ t('a failed deployment alerts the same channel through deploymentService.updateS
   assert.ok(posts[0].text.startsWith('[DEPLOY FAILED] myapp'));
   assert.ok(posts[0].text.includes('FAILED_AT_PREFLIGHT'));
   assert.ok(posts[0].text.includes('Leaked secret in config.js'));
-  // A non-failure state sends nothing.
   posts.length = 0;
   deploymentService.updateState('deploy-myapp-9', 'DEPLOYED');
   await settle();
@@ -138,7 +131,6 @@ t('a failed deployment alerts the same channel through deploymentService.updateS
   fs.mkdirSync(path.join(REPOS, 'myapp'), { recursive: true });
   alertService.saveAlertSettings('myapp', { slack_url: SLACK });
 
-  // Two good versions: v2 is live, v1 is the previous one (the rollback target).
   const dir = path.join(REPOS, 'myapp', 'deployments');
   fs.mkdirSync(dir, { recursive: true });
   for (const [id, sha, at] of [['deploy-myapp-1', 'a'.repeat(40), '2026-01-01T00:00:00Z'], ['deploy-myapp-2', 'b'.repeat(40), '2026-01-02T00:00:00Z']]) {

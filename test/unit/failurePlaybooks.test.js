@@ -1,5 +1,3 @@
-// Run: node test/unit/failurePlaybooks.test.js
-// Tests Add-on #4 Failure Playbooks rules and integration with flightRecorder.handleCrash.
 const assert = require('assert');
 const cp = require('child_process');
 const fs = require('fs');
@@ -53,13 +51,11 @@ t('diagnoses port mismatch with one-click set_container_port action', () => {
   assert.ok(res[0].explanation.includes('8080') && res[0].explanation.includes('3000'));
   assert.deepStrictEqual(res[0].action, { type: 'set_container_port', label: 'Set container port to 8080', port: 8080 });
 
-  // Matching port is NOT flagged
   assert.deepStrictEqual(
     diagnose({ repo_name: 'demo', container_port: 3000, log_tail: ['Server listening on http://0.0.0.0:3000'] }),
     [],
   );
 
-  // EADDRINUSE is flagged
   const inUse = diagnose({ repo_name: 'demo', container_port: 3000, log_tail: ['Error: listen EADDRINUSE: address already in use :::3000'] });
   assert.strictEqual(inUse[0].id, 'port_mismatch');
 });

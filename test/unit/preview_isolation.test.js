@@ -1,6 +1,3 @@
-// Run: node test/unit/preview_isolation.test.js
-// Phase 0 regressions: (1) preview naming is identical in Node and shell, (2) host ports never collide with
-// Sentinel or with anything listening, (3) no global docker prune, images carry the sentinel label.
 const assert = require('assert');
 const fs = require('fs');
 const net = require('net');
@@ -27,7 +24,6 @@ const { allocatePort, START } = require('../../src/services/portAllocator');
 const appConfigService = require('../../src/services/appConfigService');
 
 (async () => {
-  // ---- naming -------------------------------------------------------------------------------------------------
   await check('main and master are production, everything else is a preview', () => {
     assert(naming.isProductionBranch('main') && naming.isProductionBranch('master') && naming.isProductionBranch(''));
     for (const b of ['feature/x', 'develop', 'Main', 'main2', 'release']) assert(!naming.isProductionBranch(b), b);
@@ -53,7 +49,6 @@ const appConfigService = require('../../src/services/appConfigService');
     }
   });
 
-  // ---- ports ------------------------------------------------------------------------------------------------
   await check('allocatePort never returns Sentinel\'s own port or anything below 4000', async () => {
     const p = await allocatePort('newapp', { start: 3000, isPortFree: async () => true, publishedPorts: async () => new Set() });
     assert(p >= START);
@@ -89,7 +84,6 @@ const appConfigService = require('../../src/services/appConfigService');
     await assert.rejects(allocatePort('newapp', { isPortFree: async () => false }), /No free host port/);
   });
 
-  // ---- scripts and routes ------------------------------------------------------------------------------------
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   await check('pipeline.sh no longer runs a global docker system prune', () => {
     const code = read('scripts/pipeline.sh').split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');

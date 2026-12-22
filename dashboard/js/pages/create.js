@@ -311,7 +311,6 @@
         }
       })
       .catch(function () {
-        // Silently fail - projects are optional
       });
   };
 

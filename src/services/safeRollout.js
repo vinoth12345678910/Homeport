@@ -1,8 +1,3 @@
-// OWNER: Vinoth | PLAN: docs/PLAN.md — USP 3 (Safe Rollout)
-//
-// The "verify the new version before it replaces the live one" logic lives in scripts/deploy.sh
-// (SAFE_ROLLOUT=1). This module is the API side: which versions can be rolled back to, and the
-// signed one-click rollback links that alert messages embed.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -14,7 +9,6 @@ const { validateRepoName, validateDeploymentId } = require('../middleware/valida
 
 const DEFAULT_TOKEN_TTL_SECONDS = 24 * 60 * 60;
 
-/** Image tag scripts/build.sh gives a deployment: <repo lowercased>:<deployment id>. */
 function imageTagFor(repoName, deploymentId) {
   return `${String(repoName).toLowerCase()}:${deploymentId}`;
 }
@@ -23,10 +17,8 @@ function readTrimmed(file) {
   try { return fs.readFileSync(file, 'utf8').trim() || null; } catch { return null; }
 }
 
-/** Set of "repo:tag" images present in the local Docker, or null if Docker cannot be queried. */
 function listLocalImages(repoName) {
   try {
-    // spawnSync is read from the module at call time (not destructured at load) so tests can fake docker
     const r = require('child_process').spawnSync('docker', ['images', '--format', '{{.Repository}}:{{.Tag}}', String(repoName).toLowerCase()], {
       timeout: 5000,
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -103,7 +95,6 @@ function listVersions(repoName) {
     });
 }
 
-// ---- signed rollback links --------------------------------------------------------------------
 
 function signingKey() {
   return `sentinel-rollback-link:v1:${config.SENTINEL_API_KEY}`;
@@ -117,11 +108,6 @@ function sign(payloadB64) {
   return crypto.createHmac('sha256', signingKey()).update(payloadB64).digest();
 }
 
-/**
- * Create a signed, expiring token that authorizes rolling `repoName` back to `deploymentId`.
- * Returns { token, expires_at }. Embed it in alert links: /rollback/<token> (UI page) which calls
- * POST /rollback-links/<token>.
- */
 function createRollbackToken(repoName, deploymentId, ttlSeconds = DEFAULT_TOKEN_TTL_SECONDS) {
   if (!validateRepoName(repoName)) throw new Error('Invalid repository name');
   if (!validateDeploymentId(deploymentId)) throw new Error('Invalid deployment ID');
@@ -130,7 +116,6 @@ function createRollbackToken(repoName, deploymentId, ttlSeconds = DEFAULT_TOKEN_
   return { token: `${payload}.${b64url(sign(payload))}`, expires_at: new Date(exp * 1000).toISOString() };
 }
 
-/** Returns { repo_name, deployment_id, expires_at } for a valid, unexpired token; otherwise null. */
 function verifyRollbackToken(token) {
   try {
     if (typeof token !== 'string' || token.length > 1024) return null;
@@ -151,10 +136,6 @@ function verifyRollbackToken(token) {
   }
 }
 
-// ---- stretch: nginx upstream switch (NOT implemented) ------------------------------------------
-// Today Safe Rollout verifies the candidate on a spare port and then replaces the live container
-// (a few seconds of restart). A true zero-downtime switch would re-point the nginx upstream; that
-// touches nginx-config.sh / certbot and is intentionally left for later.
 function notImplemented(name) {
   throw new Error(`safeRollout.${name}: not implemented (stretch: nginx upstream switch)`);
 }

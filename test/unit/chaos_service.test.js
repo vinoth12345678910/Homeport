@@ -1,6 +1,3 @@
-// Run: node test/unit/chaos_service.test.js
-// Add-on 6 (Chaos Drill) service logic: fake docker + a local health server whose up/down state is a file,
-// so each test scripts exactly what "the platform" does after the kill (recover, roll back, or nothing).
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -12,9 +9,9 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 const BIN = path.join(TMP, 'bin'); fs.mkdirSync(BIN);
 const DOCKER_LOG = path.join(TMP, 'docker.log');
-const UP_FILE = path.join(TMP, 'up');           // "up" | "down": what the health endpoint answers
-const RUNNING_FILE = path.join(TMP, 'running'); // "true" | "false": what docker inspect reports
-const STARTED_FILE = path.join(TMP, 'started'); // StartedAt value
+const UP_FILE = path.join(TMP, 'up');
+const RUNNING_FILE = path.join(TMP, 'running');
+const STARTED_FILE = path.join(TMP, 'started');
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
   GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
@@ -44,7 +41,7 @@ const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const calls = () => fs.readFileSync(DOCKER_LOG, 'utf8').split('\n').filter(Boolean);
-const platform = (state) => fs.writeFileSync(UP_FILE, state);          // script the platform: 'up' or 'down'
+const platform = (state) => fs.writeFileSync(UP_FILE, state);
 const repoPath = (...p) => path.join(REPOS, 'myapp', ...p);
 const user = { id: 7, username: 'vinoth' };
 function throwsCode(fn, code) { try { fn(); } catch (e) { assert.strictEqual(e.code, code, e.message); return; } assert.fail(`expected ${code}`); }
@@ -95,7 +92,7 @@ t('happy path: killed -> down -> recovered, with a measured timeline and an audi
   let d = chaosService.getDrill('myapp', started.drill_id);
   assert.strictEqual(d.status, 'down');
   assert.ok(d.detected_at && d.elapsed_seconds >= 0);
-  platform('up'); // the platform brings the app back
+  platform('up');
   await chaosService.waitForDrill(started.drill_id);
   d = chaosService.getDrill('myapp', started.drill_id);
   assert.strictEqual(d.status, 'recovered');
@@ -109,9 +106,9 @@ t('happy path: killed -> down -> recovered, with a measured timeline and an audi
 t('an autopsy linked by the Flight Recorder while the drill is running survives the watcher\'s own writes', async () => {
   reset();
   const { drill_id } = chaosService.runDrill('myapp', user);
-  await sleep(200); // the watcher has already written status "down"
+  await sleep(200);
   assert.strictEqual(chaosService.linkAutopsy('myapp', drill_id, 'aut_flight123'), true);
-  await sleep(150); // ... and writes again on the next transition
+  await sleep(150);
   platform('up');
   await chaosService.waitForDrill(drill_id);
   const d = chaosService.getDrill('myapp', drill_id);
@@ -121,7 +118,7 @@ t('recovery by rollback is reported: the app comes back on a different image', a
   reset();
   const { drill_id } = chaosService.runDrill('myapp', user);
   await sleep(200);
-  fs.writeFileSync(repoPath('active_image.txt'), 'myapp:v0'); // what rollback.sh does
+  fs.writeFileSync(repoPath('active_image.txt'), 'myapp:v0');
   platform('up');
   await chaosService.waitForDrill(drill_id);
   const d = chaosService.getDrill('myapp', drill_id);
@@ -142,14 +139,14 @@ t('without a health URL it falls back to the container state', async () => {
   const { drill_id } = chaosService.runDrill('myapp', user);
   await sleep(200);
   assert.strictEqual(chaosService.getDrill('myapp', drill_id).status, 'down');
-  fs.writeFileSync(RUNNING_FILE, 'true'); // container running again
+  fs.writeFileSync(RUNNING_FILE, 'true');
   await chaosService.waitForDrill(drill_id);
   assert.strictEqual(chaosService.getDrill('myapp', drill_id).status, 'recovered');
 });
 t('a container that restarts before the first failed probe still counts as recovered', async () => {
   reset({ health: false }); process.env.CHAOS_POLL_MS = '120';
   const { drill_id } = chaosService.runDrill('myapp', user);
-  fs.writeFileSync(RUNNING_FILE, 'true'); fs.writeFileSync(STARTED_FILE, 'start-2'); // restarted instantly
+  fs.writeFileSync(RUNNING_FILE, 'true'); fs.writeFileSync(STARTED_FILE, 'start-2');
   await chaosService.waitForDrill(drill_id);
   process.env.CHAOS_POLL_MS = '40';
   const d = chaosService.getDrill('myapp', drill_id);
@@ -159,7 +156,7 @@ t('a container that restarts before the first failed probe still counts as recov
 t('cooldown and one drill at a time', async () => {
   reset();
   const first = chaosService.runDrill('myapp', user);
-  throwsCode(() => chaosService.runDrill('myapp', user), 'BUSY'); // still running
+  throwsCode(() => chaosService.runDrill('myapp', user), 'BUSY');
   platform('up'); await sleep(150); platform('up');
   await chaosService.waitForDrill(first.drill_id);
   throwsCode(() => chaosService.runDrill('myapp', user), 'COOLDOWN');

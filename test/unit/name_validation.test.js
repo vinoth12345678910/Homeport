@@ -1,7 +1,3 @@
-// Run: node test/unit/name_validation.test.js
-// F5 and F6 of the full audit (docs/SECURITY_AUDIT_FULL_2026-12-09.md): team and project names and descriptions were not
-// checked. A number was accepted as a team name and stored as "12345.0"; a 200,000-character name was accepted and made
-// the Teams page 2 million pixels wide. Names must be text of 1 to 100 characters, descriptions text of up to 500.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -26,7 +22,7 @@ const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
 const call = async (method, url, body) => {
   const r = await fetch(base + url, { method, headers: { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ }
+  const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
   return { status: r.status, json, text };
 };
 const expect400 = async (method, url, body, why) => { const r = await call(method, url, body); assert.strictEqual(r.status, 400, `${why}: got ${r.status} ${r.text.slice(0, 100)}`); assert.ok(r.json && typeof r.json.message === 'string'); return r; };
@@ -37,7 +33,6 @@ t('setup: an owner', async () => {
   owner.token = authService.generateAccessToken(owner);
 });
 
-// ---- teams: create ------------------------------------------------------------------------------------------------
 t('team create: a number is not a name (it used to be stored as "12345.0")', async () => { await expect400('POST', '/teams', { name: 12345 }, 'number'); });
 t('team create: an object, an array and a boolean are not names either', async () => {
   for (const v of [{ x: 1 }, ['a'], true]) await expect400('POST', '/teams', { name: v }, JSON.stringify(v));
@@ -57,7 +52,6 @@ t('team create: the description must be text of up to 500 characters (or absent)
   assert.strictEqual((await call('POST', '/teams', { name: 'd4' })).status, 201);
 });
 
-// ---- teams: rename ------------------------------------------------------------------------------------------------
 t('team rename: wrong type and too-long names are refused; a good rename still works', async () => {
   const id = (await call('POST', '/teams', { name: 'to-rename' })).json.id;
   await expect400('PATCH', `/teams/${id}`, { name: 12345 }, 'number');
@@ -68,7 +62,6 @@ t('team rename: wrong type and too-long names are refused; a good rename still w
   assert.strictEqual(ok.status, 200); assert.strictEqual(ok.json.name, 'renamed');
 });
 
-// ---- projects ------------------------------------------------------------------------------------------------------
 t('project create: 101 characters is too long; a number and a long description are refused', async () => {
   await expect400('POST', '/projects', { name: 'p'.repeat(101) }, '101 chars');
   await expect400('POST', '/projects', { name: 12345 }, 'number');

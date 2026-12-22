@@ -1,4 +1,3 @@
-// All apps this person can reach. Data: GET /apps.
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { Boxes, Search, SquarePen, ChevronRight } from 'lucide-react'
@@ -12,7 +11,7 @@ import { useGuard, useAuth } from '@/lib/AuthContext'
 
 export default function AppsPage() {
   useGuard()
-  const { can } = useAuth() // only people who may create apps see the buttons that start one
+  const { can } = useAuth()
   const [apps, setApps] = useState(null)
   const [filter, setFilter] = useState('')
 

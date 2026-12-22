@@ -1,6 +1,4 @@
 #!/bin/bash
-# Runs every unit/flow test. Docker-based suites skip themselves when Docker or nginx:alpine is missing.
-# Run: bash test/run-unit.sh
 cd "$(dirname "$0")/.." || exit 1
 FAILED=()
 run() { echo "=== $* ==="; "$@" || FAILED+=("$*"); }

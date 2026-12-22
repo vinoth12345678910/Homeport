@@ -6,8 +6,6 @@ const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  // What this person may do, from GET /orgs/me: { org, user: {role}, permissions: [...], apps: { name: [...] } }.
-  // The SERVER enforces every permission; this only decides which buttons to show.
   const [access, setAccess] = useState(null)
   const [loading, setLoading] = useState(true)
   const router = useRouter()
@@ -71,7 +69,6 @@ export function AuthProvider({ children }) {
 
   const role = access?.user?.role || null
 
-  // can('app.deploy', 'my-app')  -> may I deploy that app?     can('members.manage') -> may I manage people?
   const can = useCallback((permission, app) => {
     if (!access) return false
     if (app) return !!(access.apps && access.apps[app] && access.apps[app].includes(permission))
@@ -91,7 +88,6 @@ export function useAuth() {
   return ctx
 }
 
-// useCan() -> can(permission, app?). Hides what a role cannot use; the server still refuses it.
 export function useCan() {
   return useAuth().can
 }

@@ -1,5 +1,3 @@
-// Run: node test/unit/cve_stage.test.js
-// Add-on 1 end to end: scripts/preflight.sh -> preflight-cli.js -> dependencyScanner against a local fake OSV server.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -11,7 +9,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-cvestage-'));
 const REPOS = path.join(TMP, 'repos');
 
-// ---- fake OSV ----
 let osvRequests = 0;
 const detail = (severity, name, fixed) => ({
   database_specific: { severity },
