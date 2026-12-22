@@ -6,7 +6,7 @@ One-command CLI for **Homeport** — start your self-hosted mini-cloud in Docker
 
 ```bash
 # 0. Install (macOS, Linux or Windows, with Docker and Node.js 18+)
-npm install -g homeport-cloud
+npm install -g https://github.com/vinoth12345678910/Homeport/releases/latest/download/homeport-cloud.tgz
 
 # 1. Start Homeport in Docker: builds the image from the source inside this package the first time,
 #    generates its own secrets, keeps everything in one volume, and asks for the owner's name, email and password

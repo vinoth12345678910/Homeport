@@ -193,7 +193,7 @@ export default function SettingsPage() {
             <CardDescription>The <code>homeport</code> command does the same things as this dashboard from your terminal. It signs in through this browser.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2 md:grid-cols-2">
-            <Command cmd={`npx homeport-cloud login ${typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_URL || window.location.origin) : ''}`} />
+            <Command cmd={`homeport login ${typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_URL || window.location.origin) : ''}`} />
             <Command cmd="homeport apps" />
             <Command cmd="homeport deploy <app> --branch main" />
             <Command cmd="homeport logs <app> -f" />
