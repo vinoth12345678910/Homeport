@@ -26,7 +26,7 @@ case "$1" in inspect) echo cid123;; events) :;; esac
 D
 OUT2="$(run)"; echo "$OUT2" | grep -q 'rc=1' && ok "returns 1 when nothing crashed" || bad "quiet case: $OUT2"
 
-# TEST1 (docs/bugs/BATCH5/SPEC.md): a deploy replaces the container while the monitor is reading events. The death of the old one
+# TEST1: a deploy replaces the container while the monitor is reading events. The death of the old one
 # is the deploy's own doing; a crash of the new one in the same look is real.
 cat > "$TMP/bin/docker" <<'D'
 #!/bin/bash

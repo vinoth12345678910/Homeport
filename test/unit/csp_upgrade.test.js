@@ -13,7 +13,7 @@ Object.assign(process.env, {
 delete process.env.TRUST_PROXY;
 fs.mkdirSync(process.env.REPOS_BASE_PATH); fs.mkdirSync(process.env.DATA_PATH);
 
-// The header the dev server sent on 2026-12-21, before #6 (docs/bugs/S6/SPEC.md).
+// The header the dev server sent on 2026-12-21, before #6.
 const HTTPS_CSP = "default-src 'self';script-src 'self' 'unsafe-inline';style-src 'self' 'unsafe-inline';img-src 'self' data: blob:;"
   + "connect-src 'self';object-src 'none';frame-ancestors 'none';base-uri 'self';font-src 'self' https: data:;form-action 'self';"
   + "script-src-attr 'none';upgrade-insecure-requests";

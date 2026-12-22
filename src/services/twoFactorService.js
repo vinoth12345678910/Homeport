@@ -1,4 +1,4 @@
-// Phone-code sign-in: a second step after the password (docs/bugs/BATCH5/SPEC.md).
+// Phone-code sign-in: a second step after the password.
 //
 // The code is the standard one every authenticator app makes (TOTP, RFC 6238: SHA-1, 6 digits, a new one every 30 seconds).
 // users.totp_secret_encrypted holds the key shared with the phone. It is only a proposal until totp_enabled_at is set.

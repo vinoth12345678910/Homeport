@@ -21,3 +21,4 @@ frontend/public/tailwind.css
 frontend/screenshots/
 dist/
 .env.*.local
+.claude/

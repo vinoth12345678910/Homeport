@@ -1,5 +1,5 @@
 // Run: node test/unit/security_hardening.test.js
-// Holes found in the security check of 2026-12-22 (docs/bugs/BATCH4/REPORT.md): what a team member, a stolen password or
+// Holes found in the security check of 2026-12-22: what a team member, a stolen password or
 // another app on the same domain could do. Real Express app on a random port; docker is a fake that knows two containers.
 const assert = require('assert');
 const crypto = require('crypto');

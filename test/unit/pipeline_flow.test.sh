@@ -126,7 +126,7 @@ run_pipeline BASE_DOMAIN=
 check "K: no base domain succeeds" "$RC" "0"
 check "K: no base domain runs no nginx and no certificate step" "$CALLS" "clone_pull preflight build deploy verify "
 
-# L. The address comes from Homeport (APP_DOMAIN): an owner may have changed the app's name (docs/bugs/TM/SPEC.md, O6, O10)
+# L. The address comes from Homeport (APP_DOMAIN): an owner may have changed the app's name
 nginx_args() { sed -n 's/^nginx-config //p' "$STUB_LOG"; }
 run_pipeline APP_DOMAIN=shop.example.test
 check "L: nginx gets the chosen address, as the app's main config" "$(nginx_args)" "app 8080 shop.example.test main"

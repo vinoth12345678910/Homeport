@@ -1,5 +1,5 @@
 // Run: node test/unit/two_factor.test.js
-// Phone-code sign-in (docs/bugs/BATCH5/SPEC.md; B13, the command line, signs in through the browser now: cli.test.js): real Express app on a random port, real sign-ins with a cookie jar.
+// Phone-code sign-in (B13, the command line, signs in through the browser now: cli.test.js): real Express app on a random port, real sign-ins with a cookie jar.
 const assert = require('assert');
 const { execFile, execFileSync } = require('child_process');
 const fs = require('fs');

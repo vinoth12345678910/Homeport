@@ -1,5 +1,5 @@
 // Run: node test/unit/app_delete_routing.test.js
-// T1 (docs/bugs/T1/SPEC.md): deleting an app must leave it reachable at none of its addresses: no Cloudflare route
+// T1: deleting an app must leave it reachable at none of its addresses: no Cloudflare route
 // for its automatic, custom or preview domains, no nginx block, no per-app cloudflared. Routing runs with
 // ROUTING_MODE=tunnel and INTERNAL_NGINX=1 against temp nginx folders, a stub docker, a fake cloudflared and a local
 // mock of the Cloudflare tunnel-configuration API, so nothing real is touched.

@@ -1,5 +1,5 @@
 // Run: node test/unit/autopsy_last_good.test.js
-// B3 (docs/bugs/B3/SPEC.md): an autopsy blames the build production runs and names as "last good" the newest
+// B3: an autopsy blames the build production runs and names as "last good" the newest
 // successful production deployment older than it, never a preview.
 // Deployment records and active_image.txt are written directly; docker is stubbed as unavailable; nothing is saved.
 const assert = require('assert');

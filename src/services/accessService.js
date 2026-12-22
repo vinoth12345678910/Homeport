@@ -1,4 +1,4 @@
-// Roles, permissions and who may reach which app (docs/ROADMAP_ROUND2.md, MVP item 1).
+// Roles, permissions and who may reach which app.
 //
 // Three roles (Admin is folded into Owner for the MVP):
 //   owner      everything, on every app

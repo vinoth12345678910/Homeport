@@ -1,5 +1,5 @@
 // Run: node test/unit/app_address.test.js
-// TM2 (docs/bugs/TM/SPEC.md, O5-O10): an owner can change an app's automatic address, and pushes and deploys keep it.
+// TM2: an owner can change an app's automatic address, and pushes and deploys keep it.
 // Real Express app on a random port; cloudflareService.syncRoutes, the pipeline and the nginx scripts are stubs.
 const assert = require('assert');
 const crypto = require('crypto');

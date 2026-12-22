@@ -1,5 +1,5 @@
 // Run: node test/unit/rollback_production_only.test.js
-// B2 (docs/bugs/B2/SPEC.md): production is only ever rolled back to a build that was deployed to production. A preview
+// B2: production is only ever rolled back to a build that was deployed to production. A preview
 // (feature or fork branch) is never a rollback target: not per deployment, not through a signed link, not through the
 // plain rollback's previous_image.txt, and not through the Flight Recorder's automatic rollback.
 // Real Express app on a random port; stub pipeline.sh, rollback.sh and docker, so nothing real is touched.

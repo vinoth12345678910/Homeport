@@ -1,5 +1,5 @@
 // Run: node test/unit/preview_cleanup.test.js
-// B1 (docs/bugs/B1/SPEC.md): removing a preview must remove all of it and answer promptly, through both the GitHub
+// B1: removing a preview must remove all of it and answer promptly, through both the GitHub
 // branch-delete webhook and DELETE /apps/:repoName/previews/:branch. Routing runs with ROUTING_MODE=tunnel and
 // INTERNAL_NGINX=1 against temp nginx folders, a stub nginx-config.sh, a stub docker and a local mock of the
 // Cloudflare tunnel-configuration API, so nothing real is touched.

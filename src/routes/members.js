@@ -1,4 +1,4 @@
-// Organization, members, invites and who can reach which app (docs/ROADMAP_ROUND2.md, MVP item 1).
+// Organization, members, invites and who can reach which app.
 // Which role may call each route is decided in services/policy.js (members.manage = owner).
 //
 //   GET    /orgs/me                    who am I, my role, my permissions, the apps I can reach (any signed-in user)

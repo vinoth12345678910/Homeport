@@ -1,5 +1,5 @@
 // Run: node test/unit/monorepo.test.js
-// T4 (docs/bugs/TRACKER.md): one repository with several folders can be deployed as several apps, and a push reaches all of them.
+// T4: one repository with several folders can be deployed as several apps, and a push reaches all of them.
 // Real Express app on a random port; the pipeline is a stub that records what it was asked to run.
 const assert = require('assert');
 const crypto = require('crypto');

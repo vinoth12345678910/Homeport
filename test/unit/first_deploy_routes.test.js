@@ -1,5 +1,5 @@
 // Run: node test/unit/first_deploy_routes.test.js
-// #2 (docs/bugs/S2/SPEC.md): with Cloudflare connected (routing mode tunnel), the pipeline's domain registration
+// #2: with Cloudflare connected (routing mode tunnel), the pipeline's domain registration
 // (API key + skip_routing) pushes the Cloudflare routes, so a new app's address answers right after its first deploy.
 // skip_routing still stops the nginx / SSL work the pipeline already did. Real Express app on a random port;
 // cloudflareService.syncRoutes, the app logger and nginx-config.sh / provision-ssl.sh are stubs that record calls.

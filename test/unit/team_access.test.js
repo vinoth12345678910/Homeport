@@ -1,5 +1,5 @@
 // Run: node test/unit/team_access.test.js
-// TM3 (docs/bugs/TM/SPEC.md, O11-O18): people in a team reach the team's apps with their own role, lose them at once
+// TM3: people in a team reach the team's apps with their own role, lose them at once
 // when the link goes, and an invite can put someone straight into a team. Real Express app on a random port.
 const assert = require('assert');
 const fs = require('fs');
