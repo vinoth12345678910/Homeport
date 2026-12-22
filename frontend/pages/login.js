@@ -102,7 +102,7 @@ export default function LoginPage() {
         <aside className="dark hidden flex-col items-center justify-center gap-8 border-r bg-brand-navy p-12 text-brand-ink lg:flex">
           <LogoMark className="size-72" />
           <Wordmark className="text-6xl" />
-          <p className="text-muted-foreground">Deploys that run on your own server.</p>
+          <p className="text-muted-foreground">Build. Deploy. Host.</p>
         </aside>
 
         <div className="ledger-grid flex flex-col">
