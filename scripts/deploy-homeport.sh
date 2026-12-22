@@ -10,6 +10,10 @@ HEALTH_PATH="$4"
 validate_args "REPO_NAME" "$REPO_NAME" "DEPLOYMENT_ID" "$DEPLOYMENT_ID" "HOST_PORT" "$HOST_PORT"
 
 HOMEPORT_HOME="${HOMEPORT_HOME:-/opt/Homeport}"
+# An install from before the rename keeps its folder and process name
+[ -d "$HOMEPORT_HOME" ] || [ ! -d /opt/Sentinel ] || HOMEPORT_HOME=/opt/Sentinel
+PM2_NAME=homeport
+pm2 describe homeport >/dev/null 2>&1 || ! pm2 describe sentinel >/dev/null 2>&1 || PM2_NAME=sentinel
 SOURCE_DIR="$REPOS_DIR/$REPO_NAME/source"
 BACKUP_DIR="$REPOS_DIR/$REPO_NAME/backups"
 HEALTH_URL="http://localhost:$HOST_PORT$HEALTH_PATH"
@@ -65,7 +69,7 @@ chmod +x "$HOMEPORT_HOME/scripts/"*.sh
 
 log_info "Reloading Homeport via PM2"
 set +e
-PM2_OUTPUT=$(pm2 reload homeport --update-env --wait-ready 2>&1)
+PM2_OUTPUT=$(pm2 reload "$PM2_NAME" --update-env --wait-ready 2>&1)
 PM2_EXIT=$?
 set -e
 echo "$PM2_OUTPUT" | while IFS= read -r line; do log_info "pm2: $line"; done
@@ -97,7 +101,7 @@ if [ "$VERIFY_EXIT" -ne 0 ]; then
         cd "$HOMEPORT_HOME" || { update_state "FAILED" "Cannot cd to HOMEPORT_HOME during rollback"; exit 1; }
         npm install --production 2>/dev/null || true
         chmod +x "$HOMEPORT_HOME/scripts/"*.sh
-        pm2 reload homeport --update-env --wait-ready 2>&1 || {
+        pm2 reload "$PM2_NAME" --update-env --wait-ready 2>&1 || {
             log_error "PM2 reload of previous version failed"
             update_state "FAILED" "Rollback PM2 reload failed"
             exit 1

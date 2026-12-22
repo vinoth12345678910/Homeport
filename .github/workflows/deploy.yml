@@ -99,9 +99,12 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             set -e
-            cd "${{ secrets.HOMEPORT_HOME || '/opt/Homeport' }}"
+            dir="${{ secrets.HOMEPORT_HOME || secrets.SENTINEL_HOME || '/opt/Homeport' }}"
+            [ -d "$dir" ] || dir=/opt/Sentinel   # the folder from before the rename
+            cd "$dir"
             git pull origin main
             npm ci --production
             npm ci --prefix frontend && npm run build:frontend
+            pm2 delete sentinel sentinel-monitors >/dev/null 2>&1 || true   # their old names would keep the port
             pm2 startOrReload ecosystem.config.js --update-env
             echo "Deploy complete — $(date)"
