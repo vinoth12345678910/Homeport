@@ -50,11 +50,12 @@ GitHub push (main)
 You need Docker and Node.js 18+ on the server (a laptop works for a trial).
 
 ```bash
-npm install -g homeport
-homeport up                   # builds the image the first time, starts Homeport, asks you to create the Owner account
+npm install -g homeport-cloud
+homeport up                   # builds the image the first time, starts Homeport, then asks for the owner's name, email and password
+homeport login                # later, or on another computer: signs the terminal in through your browser
 ```
 
-Open the address it prints. From there:
+Open the address it prints. Homeport listens on this machine only. To open it to your network: `homeport up --bind 0.0.0.0` (behind NAT or a cloud address, also `--allowed-hosts <that address>`). From there:
 
 1. **Connect GitHub:** Settings, Connect GitHub (a short code; works behind a router). One-time: an owner saves the GitHub OAuth app's Client ID.
 2. **Deploy:** pick a repository from the list, or `homeport deploy https://github.com/you/repo`.
@@ -130,9 +131,13 @@ npm run build:frontend      # builds the dashboard into frontend/out
 npm run dev                 # or: npm run prod  (PM2)
 ```
 
-Create the first Owner by setting `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` before the first start, or just open the login page and create the first account: the very first user becomes the Owner. After that, add people from **Admin → Members → Invite someone**.
+The very first account becomes the Owner. It needs the **setup code**, which the server prints when it starts and keeps in `data/setup-code` until it is used, so nobody else can claim a new server. Run `homeport setup`, or open the login page. After that, add people from **Admin → Members → Invite someone**.
 
 **Phone codes (optional):** Settings, **Phone codes**, Turn on. Sign-in then also asks for a 6-digit code from an authenticator app. Lost the phone? Use a backup code, ask another owner (Admin, Members, **Lost phone**), or on the server run `node scripts/reset-2fa.js <username>` (Docker: `docker exec <container> node scripts/reset-2fa.js <username>`). API keys do not ask for a code.
+
+**Confirming again:** deleting an app, exporting variables, inviting or removing people, changing roles, rotating keys and the domain, Cloudflare and GitHub settings ask for a phone code again (your password when phone codes are off), once every two hours per session. Making somebody an owner and resetting phone codes ask every time. API keys are not asked: `HOMEPORT_API_KEY` is full owner access, so treat it like a root password. `homeport rotate-key` replaces it.
+
+**Coming from Sentinel?** Homeport is its new name. `homeport up` finds the old data volume and settings, and old addresses, webhooks and `SENTINEL_*` variables keep working.
 
 Main settings (see `.env.example` for every switch):
 
@@ -145,7 +150,8 @@ Main settings (see `.env.example` for every switch):
 | `DATA_PATH` | `./data` | SQLite database folder |
 | `BASE_URL` | `BACKEND_URL` | Public URL used in alert links. Include `/homeport` if nginx serves the dashboard there |
 | `ALERT_WEBHOOK_URL` | — | Legacy raw webhook for failed deploys (https). Per-app Slack/Discord is set in the dashboard |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | — | Seeds the first Owner |
+| `HOST` | `127.0.0.1` | Address the server listens on. `0.0.0.0` opens it to your network (the Docker image sets that inside the container) |
+| `ALLOWED_HOSTS` | — | Extra names and addresses the server answers to, comma-separated. This machine's own addresses and the connected domain are automatic |
 | `ORG_NAME` | `My Organization` | Name of the organization (can be renamed in Admin → Members) |
 | `OPEN_SIGNUP` | off | `1` lets anyone sign up as a Viewer. Default: the first user is the Owner and everyone else needs an invite |
 

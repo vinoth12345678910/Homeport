@@ -1,5 +1,5 @@
 {
-  "name": "homeport",
+  "name": "homeport-cloud",
   "version": "1.0.0",
   "description": "One-command CLI for Homeport self-hosted mini-cloud (start server, deploy GitHub repos, stream logs, tunnels, autopsies, rollback)",
   "license": "MIT",

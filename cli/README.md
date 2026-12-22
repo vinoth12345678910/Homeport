@@ -6,15 +6,14 @@ One-command CLI for **Homeport** — start your self-hosted mini-cloud in Docker
 
 ```bash
 # 0. Install (needs Docker and Node.js 18+)
-npm install -g homeport
+npm install -g homeport-cloud
 
 # 1. Start Homeport in Docker: builds the image from the source inside this package the first time,
-#    generates its own secrets, keeps everything in one volume, and offers to create the Owner account
+#    generates its own secrets, keeps everything in one volume, and asks for the owner's name, email and password
 homeport up
 
-# 2. Sign up (first user becomes Owner) or log in
-homeport signup
-# or: homeport login http://localhost:3000
+# 2. Later, or on another computer: sign the terminal in through your browser
+homeport login http://localhost:3000
 
 # 3. Deploy any GitHub repo and get an instant public HTTPS URL
 homeport deploy https://github.com/you/your-repo
@@ -25,6 +24,7 @@ homeport deploy https://github.com/you/your-repo
 ```bash
 homeport apps                                      # list reachable apps
 homeport deploy my-app --branch v2-good            # redeploy a branch
+homeport deploy <repo-url> --env-file .env         # first deploy with its variables
 homeport logs my-app -f                            # stream redacted timestamped logs
 homeport env my-app set DATABASE_URL=postgres://.. # set encrypted env var
 homeport tunnel my-app on --token eyJ... --public-url https://app.example.com
@@ -32,6 +32,7 @@ homeport autopsies my-app                          # view crash autopsies & play
 homeport rollback my-app                           # roll back to previous version
 homeport github login                              # connect your GitHub account with a short code
 homeport domain cloudflare mycompany.com           # automatic <app>.mycompany.com addresses with HTTPS
+homeport rotate-key                                # replace the server's API key
 homeport down                                      # stop the container (your data is kept)
 ```
 

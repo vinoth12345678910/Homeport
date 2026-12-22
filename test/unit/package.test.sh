@@ -13,8 +13,8 @@ hasnt(){ if grep -qE "$2" <<<"$1"; then bad "$3 (found: $(grep -E "$2" <<<"$1" |
 mkdir -p "$TMP/out/_next" && echo "<html>stub</html>" > "$TMP/out/index.html" && echo "x" > "$TMP/out/_next/a.js"
 VERSION="$(node -p "require('$ROOT/package.json').version")"
 ( cd "$ROOT" && SKIP_FRONTEND_BUILD=1 FRONTEND_OUT="$TMP/out" OUT_DIR="$TMP/dist" bash scripts/pack-npm.sh >"$TMP/pack.log" 2>&1 ); check "pack-npm.sh exits 0" "$?" "0"
-TGZ="$TMP/dist/homeport-$VERSION.tgz"
-[ -f "$TGZ" ] && ok "writes homeport-$VERSION.tgz" || { bad "no tarball: $(cat "$TMP/pack.log")"; exit 1; }
+TGZ="$TMP/dist/homeport-cloud-$VERSION.tgz"
+[ -f "$TGZ" ] && ok "writes homeport-cloud-$VERSION.tgz" || { bad "no tarball: $(cat "$TMP/pack.log")"; exit 1; }
 LIST="$(tar -tzf "$TGZ")"
 
 for f in package/package.json package/README.md package/bin/homeport.js package/app/server.js package/app/package.json package/app/package-lock.json \
@@ -32,7 +32,7 @@ hasnt "$LIST" '(^|/)\.git(/|$)|\.claude|\.sqlite|\.db$|keyring|secrets\.json' "n
 hasnt "$LIST" 'frontend/(pages|components|lib|styles)/' "no dashboard source (only the build)"
 
 PJ="$(tar -xzOf "$TGZ" package/package.json)"
-check "package name" "$(node -p "JSON.parse(process.argv[1]).name" "$PJ")" "homeport"
+check "package name" "$(node -p "JSON.parse(process.argv[1]).name" "$PJ")" "homeport-cloud"
 check "package version follows the server" "$(node -p "JSON.parse(process.argv[1]).version" "$PJ")" "$VERSION"
 check "bin: homeport" "$(node -p "JSON.parse(process.argv[1]).bin.homeport" "$PJ")" "./bin/homeport.js"
 check "files list limits what is published" "$(node -p "JSON.parse(process.argv[1]).files.join(',')" "$PJ")" "bin/,app/,desktop/,README.md,LICENSE"
@@ -44,11 +44,11 @@ npm install -g --prefix "$TMP/prefix" --no-audit --no-fund "$TGZ" >"$TMP/install
 SENT="$TMP/prefix/bin/homeport"
 check "homeport --version" "$("$SENT" --version 2>&1)" "$VERSION"
 WHERE="$("$SENT" build --where 2>&1)"
-case "$WHERE" in */homeport/app) ok "the installed CLI finds the server source it ships";; *) bad "build --where: $WHERE";; esac
+case "$WHERE" in */homeport-cloud/app) ok "the installed CLI finds the server source it ships";; *) bad "build --where: $WHERE";; esac
 [ -f "$WHERE/Dockerfile" ] && [ -f "$WHERE/server.js" ] && [ -f "$WHERE/.homeport-package" ] && ok "and that folder has the Dockerfile, the server and the marker" || bad "incomplete app folder"
 has "$("$SENT" --help 2>&1)" "homeport up" "--help documents homeport up"
 DESK="$("$SENT" desktop --where 2>&1)"
-case "$DESK" in */homeport/desktop) [ -f "$DESK/main.js" ] && ok "homeport desktop finds the shipped desktop app" || bad "desktop folder has no main.js";; *) bad "desktop --where: $DESK";; esac
+case "$DESK" in */homeport-cloud/desktop) [ -f "$DESK/main.js" ] && ok "homeport desktop finds the shipped desktop app" || bad "desktop folder has no main.js";; *) bad "desktop --where: $DESK";; esac
 has "$("$SENT" --help 2>&1)" "homeport central up" "--help documents homeport central"
 has "$("$SENT" --help 2>&1)" "homeport build" "--help documents homeport build"
 

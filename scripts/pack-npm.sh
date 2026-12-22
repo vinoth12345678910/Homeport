@@ -47,5 +47,5 @@ echo "Built by scripts/pack-npm.sh: the dashboard in frontend/out is already bui
 find "$PKG" \( -name '*.bak' -o -name '.DS_Store' -o -name 'node_modules' \) -prune -exec rm -rf {} +
 
 ( cd "$PKG" && npm pack --silent --pack-destination "$OUT_DIR" >/dev/null )
-echo "Package written: $OUT_DIR/homeport-$VERSION.tgz"
-echo "Install it:      npm install -g $OUT_DIR/homeport-$VERSION.tgz   then   homeport up"
+echo "Package written: $OUT_DIR/homeport-cloud-$VERSION.tgz"
+echo "Install it:      npm install -g $OUT_DIR/homeport-cloud-$VERSION.tgz   then   homeport up"
