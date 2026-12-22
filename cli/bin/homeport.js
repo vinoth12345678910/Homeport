@@ -205,22 +205,46 @@ const isLocal = (address) => address === '127.0.0.1' || address === '::1';
 // The container cannot see the addresses of the machine it runs on, and the server refuses addresses it does not know.
 const ownAddresses = () => Object.values(os.networkInterfaces()).flat().filter((i) => i.family === 'IPv4' && !i.internal).map((i) => i.address);
 
-/** Data from before the rename is in a volume with the old name: go on using it. */
-function dataVolume(flags, volume = VOLUME) {
-  if (flags.volume) return flags.volume;
-  const exists = (v) => docker(['volume', 'inspect', v], { stdio: 'ignore' }).status === 0;
-  const old = volume.replace('homeport', 'sentinel');
-  return !exists(volume) && exists(old) ? old : volume;
+const mountAt = (container, folder) => (container.Mounts || []).find((m) => m.Destination === folder);
+// Recognised by what they were started with: any image can be called "sentinel"
+const isServer = (c) => !!mountAt(c, '/data') && !!mountAt(c, '/var/run/docker.sock');
+const isCentral = (c) => !!mountAt(c, '/data') && (c.Config.Cmd || []).includes('control-plane/server.js');
+
+function inspectContainer(name) {
+  const r = docker(['container', 'inspect', name]);
+  if (r.status !== 0 && !/no such container/i.test(r.stderr)) die(`Docker did not answer: ${(r.stderr || '').trim()}`);
+  return r.status === 0 && r.stdout.trim() ? JSON.parse(r.stdout)[0] : null;
 }
 
-/** The container from before the rename would hold the port and the same data. */
-function removeOldContainer(name) {
-  if (name !== 'homeport' && name !== 'homeport-central') return;
-  const old = name.replace('homeport', 'sentinel');
-  const image = docker(['container', 'inspect', '--format', '{{.Config.Image}}', old]);
-  if (image.status !== 0 || !/^sentinel:/.test(image.stdout)) return;
-  console.log(`Replacing the container "${old}" (the name before Homeport). Its data is kept.`);
-  docker(['rm', '-f', old], { stdio: 'ignore' });
+/** Removes the running server to make room for the new one, and returns the volume with its data. */
+function takeOver(name, flags, defaultVolume, isOurs) {
+  const before = name.replace(/^homeport(?=$|-central$)/, 'sentinel'); // the name before the rename
+  const found = [...new Set([name, before])].map((n) => ({ n, container: inspectContainer(n) })).filter((x) => x.container);
+  const foreign = found.find((x) => x.n === name && !isOurs(x.container));
+  if (foreign) die(`A container called "${name}" exists that is not Homeport. Remove it, or pick another name with --name.`);
+  const ours = found.filter((x) => isOurs(x.container));
+
+  const volume = flags.volume || knownVolume(name, before, ours[0]?.container) || existingVolume(defaultVolume);
+  for (const { n } of ours) {
+    if (n !== name) console.log(`Replacing the container "${n}" (the name before Homeport). Its data stays in "${volume}".`);
+    docker(['rm', '-f', n], { stdio: 'ignore' });
+  }
+  return volume;
+}
+
+/** The volume of the container that is running, or of the one `homeport down` removed. */
+function knownVolume(name, before, container) {
+  if (container) { const data = mountAt(container, '/data'); return data.Name || data.Source; }
+  const saved = loadConfig();
+  return [name, before].includes(saved.containerName) ? saved.volume : null;
+}
+
+function existingVolume(wanted) {
+  const r = docker(['volume', 'ls', '-q']);
+  if (r.status !== 0) die(`Docker did not list its volumes: ${(r.stderr || '').trim()}`);
+  const volumes = r.stdout.split('\n');
+  const before = wanted.replace('homeport', 'sentinel');
+  return !volumes.includes(wanted) && volumes.includes(before) ? before : wanted;
 }
 
 function upArgs({ name, image, port, bind, volume, flags }) {
@@ -251,9 +275,7 @@ async function cmdUp(flags) {
   if (!/^[0-9a-fA-F:.]+$/.test(bind)) die('Invalid --bind: use an IP address such as 127.0.0.1');
 
   ensureImage(image, flags);
-  const volume = dataVolume(flags);
-  removeOldContainer(name);
-  docker(['rm', '-f', name], { stdio: 'ignore' });
+  const volume = takeOver(name, flags, VOLUME, isServer);
   const run = docker(upArgs({ name, image, port, bind, volume, flags }));
   if (run.status !== 0) die((run.stderr || run.stdout || 'docker run failed').trim());
 
@@ -426,14 +448,16 @@ async function cmdApps(flags) {
 /** The variables of a .env file, as { NAME: value }. */
 function parseEnv(text) {
   const vars = {};
-  text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, i) => {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  lines.forEach((raw, i) => {
     const line = raw.trim();
     if (!line || line.startsWith('#')) return;
     const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line);
     if (!m) throw new Error(`Line ${i + 1} is not NAME=value`);
     const value = m[2].trim();
-    const quoted = /^(['"])(.*)\1\s*(?:#.*)?$/.exec(value);
-    if (!quoted && /^(['"])(?!.*\1)/.test(value)) throw new Error(`Line ${i + 1}: a value over several lines is not supported`);
+    const quoted = /^(['"])(.*?)\1\s*(?:#.*)?$/.exec(value);
+    const opens = !quoted && /^(['"])(?!.*\1)/.exec(value);
+    if (opens && lines.slice(i + 1).some((l) => l.trimEnd().endsWith(opens[1]))) throw new Error(`Line ${i + 1}: a value over several lines is not supported`);
     vars[m[1]] = quoted ? quoted[2] : m[2].replace(/\s+#.*$/, '').trim();
   });
   return vars;
@@ -576,11 +600,9 @@ async function cmdCentral(pos, flags) {
   const bind = flags.bind || '127.0.0.1';
   const image = flags.image || DEFAULT_IMAGE;
   if (flags.volume && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(flags.volume)) die('Invalid --volume');
-  const volume = dataVolume(flags, 'homeport-central-data');
   if (!/^[0-9a-fA-F:.]+$/.test(bind)) die('Invalid --bind: use an IP address such as 127.0.0.1');
   ensureImage(image, flags);
-  removeOldContainer(name);
-  docker(['rm', '-f', name], { stdio: 'ignore' });
+  const volume = takeOver(name, flags, 'homeport-central-data', isCentral);
   const args = ['run', '-d', '--name', name, '--restart', 'unless-stopped', '-p', `${bind}:${port}:4100`, '-v', `${volume}:/data`,
     '-e', 'CP_PORT=4100', '-e', 'CP_DATA=/data/control-plane'];
   if (flags['public-url']) args.push('-e', `CP_PUBLIC_URL=${flags['public-url']}`);

@@ -9,7 +9,7 @@ services:
   homeport:
     build: .
     image: homeport:latest
-    container_name: homeport
+    container_name: homeport   # coming from Sentinel: run `docker compose down` with the old file first
     restart: unless-stopped
     mem_limit: 1g
     cpus: "1.0"
@@ -17,7 +17,7 @@ services:
       - "127.0.0.1:3000:3000"   # "3000:3000" opens it to your network (then also set ALLOWED_HOSTS)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - homeport-data:/data
+      - sentinel-data:/data   # the name from before the rename, so an existing install finds its data
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # environment:
@@ -25,4 +25,4 @@ services:
     #   ALLOWED_HOSTS: homeport.example.com           # extra host names and addresses, comma-separated
 
 volumes:
-  homeport-data:
+  sentinel-data:

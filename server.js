@@ -101,6 +101,8 @@ try {
 }
 
 function start() {
+  // First: anything that logs would start a new file next to the old one
+  try { require('./src/services/legacyNames').adoptLogs(config.REPOS_BASE_PATH); } catch (err) { console.warn(`Old logs not renamed: ${err.message}`); }
   cleanupStaleDeployments();
   setInterval(cleanupStaleDeployments, 300000);
   require('./src/services/canaryService').startWatcher();
@@ -109,7 +111,6 @@ function start() {
   // Docker install: give apps deployed before nginx was in the image their server block, then start the tunnel
   require('./src/services/domainService').reconcileNginx().catch(() => []).then(() => require('./src/services/cloudflareService').startOnBoot()).catch(() => {});
   try { require('./src/services/centralService').startHeartbeat(); } catch {}
-  try { require('./src/services/legacyNames').adoptLogs(config.REPOS_BASE_PATH); } catch (err) { console.warn(`Old logs not renamed: ${err.message}`); }
   require('./src/services/nodeLogService').startCollector();
 
   try { require('./src/services/quarantineService').reapplyAll(); } catch {}

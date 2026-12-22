@@ -106,6 +106,11 @@ function recordComment() {
   return `Managed by Homeport (${id})`;
 }
 
+/** Made by this server, also when the product was called Sentinel. */
+function isOurRecord(record) {
+  return !!record && typeof record.comment === 'string' && record.comment.replace('Sentinel', 'Homeport') === recordComment();
+}
+
 /** Does *.<base> already send this name to the tunnel? (A wildcard covers exactly one level, and not the bare domain.) */
 function coveredByWildcard(host) {
   const base = settingsService.baseDomain();
@@ -126,7 +131,7 @@ async function pointHere(host) {
   if (!record) {
     id = (await cf('POST', `/zones/${cfg.zone_id}/dns_records`, { token, body })).id;
   } else if (record.type !== 'CNAME' || record.content !== target) {
-    const ours = record.type === 'CNAME' && record.comment === recordComment(); // made by this server, for an earlier tunnel
+    const ours = record.type === 'CNAME' && isOurRecord(record); // made by this server, for an earlier tunnel
     if (!ours) throw new CloudflareError('CONFLICT', `${host} already points to ${record.content} (${record.type} record). Delete that record in Cloudflare, DNS, then press Try again. Homeport does not replace records it did not make.`);
     await cf('PUT', `/zones/${cfg.zone_id}/dns_records/${record.id}`, { token, body });
   } else if (record.comment !== recordComment()) {
@@ -170,7 +175,7 @@ async function connect({ token, baseDomain }) {
 
   const existing = await cf('GET', `/zones/${cfg.zone_id}/dns_records`, { token, query: { name: `*.${base}` } });
   const clash = Array.isArray(existing) ? existing[0] : null;
-  const ours = clash && typeof clash.comment === 'string' && (clash.comment === recordComment() || clash.comment === 'Managed by Homeport'); // (the note without an id is from before it had one)
+  const ours = isOurRecord(clash) || (clash && ['Managed by Homeport', 'Managed by Sentinel'].includes(clash.comment)); // (the note without an id is from before it had one)
   if (ours) cfg.dns_record_id = clash.id; // left behind by an earlier setup of ours: adopt it instead of refusing
   if (clash && !ours && clash.id !== previous.dns_record_id) {
     throw new CloudflareError('CONFLICT', `A DNS record for *.${base} already exists (${clash.type} ${clash.content}). Remove it or pick another base domain; Homeport will not overwrite it.`);

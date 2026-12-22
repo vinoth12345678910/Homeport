@@ -173,11 +173,14 @@ class ApiClient {
     }
     const run = async () => {
       let again = true
+      let wait = 3000
       while (again && !stop.signal.aborted) {
+        const started = Date.now()
         again = await read().catch(() => true)
         if (stop.signal.aborted) return
         onLive(false)
-        await new Promise(resolve => setTimeout(resolve, 3000))
+        wait = Date.now() - started > 10000 ? 3000 : Math.min(wait * 1.5, 30000)
+        await new Promise(resolve => setTimeout(resolve, wait))
       }
     }
     run()

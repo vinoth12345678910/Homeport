@@ -761,7 +761,7 @@ t('disconnect with cleanup removes the record and tunnel we made, stops cloudfla
 });
 
 t('reconnecting after a disconnect that left our record behind adopts it instead of refusing', async () => {
-  cfState.records.push({ id: 'rec-old', type: 'CNAME', name: '*.apps.mycompany.com', content: 'tun-gone.cfargotunnel.com', proxied: true, comment: 'Managed by Homeport' });
+  cfState.records.push({ id: 'rec-old', type: 'CNAME', name: '*.apps.mycompany.com', content: 'tun-gone.cfargotunnel.com', proxied: true, comment: 'Managed by Sentinel' });
   const r = await j(await call('POST', '/settings/cloudflare', { as: people.olivia, body: { api_token: GOOD_TOKEN, base_domain: 'apps.mycompany.com' } }));
   assert.strictEqual(r.status, 201, JSON.stringify(r.body));
   assert.strictEqual(cfState.records.length, 1, 'no duplicate record');

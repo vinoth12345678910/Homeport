@@ -1,5 +1,6 @@
 
 import { ApiClient } from '../lib/api.js'
+import { internalPath } from '../lib/internalPath.js'
 import { mergeVars, parseEnv, toEnvObject } from '../lib/envFile.js'
 
 function mockFetch(fn) {
@@ -159,7 +160,16 @@ async function testConfirmAgain() {
 function testEnvFile() {
   const { vars, badLines } = parseEnv('A=1\nexport B="x y"\nC= # note\nnope\nK="-----BEGIN\nZ=1\n-----END"\nD=a#b')
   assertEq(JSON.stringify(vars), JSON.stringify([{ key: 'A', value: '1' }, { key: 'B', value: 'x y' }, { key: 'C', value: '' }, { key: 'D', value: 'a#b' }]), '(f) .env text')
-  assertEq(badLines.join(), '4,5', '(f) names the lines it cannot use')
+  assertEq(badLines.join(), '4,5,6,7', '(f) names the lines it cannot use')
+  const open = parseEnv('MOTTO=\'tis the season\nB=2\nC="x" # say "hi"')
+  assertEq(JSON.stringify(open.vars.map(v => v.value)), JSON.stringify(["'tis the season", '2', 'x']), '(f) a lone quote does not swallow the rest')
+  assertEq(mergeVars([{ key: '', value: 'typed first' }], [{ key: 'A', value: '1' }]).length, 2, '(f) a value without a name yet is kept')
+  for (const bad of ['//evil.example', '/\t/evil.example/login', '/\n/evil.example', '/\r/evil.example', '/\\evil.example', 'https://evil.example', '/%2F/x/..//evil.example', undefined, ['/a']]) {
+    const got = internalPath(bad, 'http://localhost:3000')
+    assert(got === null || new URL(got, 'http://localhost:3000').origin === 'http://localhost:3000', `(g) stays here: ${JSON.stringify(bad)} -> ${got}`)
+  }
+  assertEq(internalPath('/\t/evil.example/login', 'http://localhost:3000'), null, '(g) a tab does not hide another site')
+  assertEq(internalPath('/cli?code=AB-CD', 'http://localhost:3000'), '/cli?code=AB-CD', '(g) an own page')
   const merged = mergeVars([{ key: 'A', value: 'typed' }, { key: '', value: '' }], [{ key: 'A', value: '' }, { key: 'E', value: '' }])
   assertEq(JSON.stringify(merged), JSON.stringify([{ key: 'A', value: 'typed' }, { key: 'E', value: '' }]), '(f) a typed value is not wiped')
   assertEq(JSON.stringify(toEnvObject(merged)), '{"A":"typed"}', '(f) empty rows are not sent')

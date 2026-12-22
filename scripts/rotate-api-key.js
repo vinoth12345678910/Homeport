@@ -17,4 +17,4 @@ adoptSecrets(secrets);
 secrets[NAME] = crypto.randomBytes(32).toString('hex');
 fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(secrets, null, 2)}\n`, { mode: 0o600 });
 fs.renameSync(`${file}.tmp`, file);
-console.log(`New server key saved in ${file}. Restart the server: the old key stops working then.`);
+console.log(`New server key saved in ${file}. Restart the server and its monitors (PM2: pm2 restart all). The old key stops working then.`);

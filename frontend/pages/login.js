@@ -4,6 +4,7 @@ import Head from 'next/head'
 import { ArrowRight } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
 import api from '../lib/api'
+import { internalPath } from '../lib/internalPath'
 import { Logo, LogoMark, Wordmark } from '@/components/brand/Logo'
 import ThemeToggle from '@/components/shell/ThemeToggle'
 import { ErrorAlert } from '@/components/shell/parts'
@@ -50,8 +51,7 @@ export default function LoginPage() {
   }, [])
 
   const enter = () => {
-    const { next } = router.query
-    router.push(typeof next === 'string' && /^\/(?![/\\])/.test(next) ? next : '/dashboard')
+    router.push(internalPath(router.query.next) || '/dashboard')
   }
 
   const handleLogin = async (e) => {

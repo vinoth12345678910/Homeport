@@ -28,6 +28,8 @@ function makeOldInstall() {
   db.prepare("INSERT INTO node_logs (at, source, level, app, message) VALUES (?, 'sentinel', 'info', 'shop', 'an old line')").run(new Date().toISOString());
   db.prepare("INSERT INTO node_log_cursors (name, value) VALUES ('sentinel:shop', ?)").run(JSON.stringify({ ino, offset: size }));
   db.prepare("INSERT INTO settings (key, value) VALUES ('base_domain', 'example.test') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+  // cleaned up (and logged) at the first start: that must not hide the old log
+  db.prepare("INSERT INTO deployments (deployment_id, repo_name, state, created_at, updated_at) VALUES ('deploy-shop-1', 'shop', 'STARTED', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')").run();
   db.close();
   const file = path.join(DATA, 'secrets.json');
   const { HOMEPORT_API_KEY, ...secrets } = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -72,17 +74,59 @@ t('the scripts find the key under either name', async () => {
   assert.deepStrictEqual([read({ DATA_PATH: dir }), read({ SENTINEL_API_KEY: 'from-env' })], ['from-file', 'from-env']);
 });
 
-t('the command line reads its old settings folder and goes on with the old data volume', async () => {
+// docker with one container "sentinel" and the given volumes, kept in a folder
+function cliWith({ mounts, volumes = '', broken = false, name = 'sentinel' }) {
   const home = fs.mkdtempSync(path.join(TMP, 'home-')); const bin = path.join(home, 'bin'); const log = path.join(home, 'log');
-  fs.mkdirSync(path.join(home, '.sentinel')); fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(home, '.sentinel', 'config.json'), JSON.stringify({ url: base, username: 'olivia', token: 'x' }));
-  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/bash\necho "$*" >> "${log}"\ncase "$1 $2 $3" in "volume inspect sentinel-data") exit 0;; "volume inspect "*) exit 1;; "container inspect "*) echo "sentinel:1.0.0";; esac\n`, { mode: 0o755 });
-  const cli = (...args) => cp.execFileSync(process.execPath, [path.join(ROOT, 'cli/bin/homeport.js'), ...args], { env: { PATH: `${bin}:${process.env.PATH}`, HOME: home }, encoding: 'utf8' });
-  assert.match(cli('status'), /olivia/);
-  assert.match(cli('up', '--port', String(PORT), '--no-setup'), /Replacing the container "sentinel"/);
-  const calls = fs.readFileSync(log, 'utf8').split('\n');
-  assert.ok(calls.indexOf('rm -f sentinel') !== -1 && calls.findIndex((l) => /^run .*-v sentinel-data:\/data/.test(l)) > calls.indexOf('rm -f sentinel'), calls.join('\n'));
-  assert.ok(fs.existsSync(path.join(home, '.homeport', 'config.json')));
+  fs.mkdirSync(path.join(home, '.sentinel')); fs.mkdirSync(bin); fs.writeFileSync(log, '');
+  fs.writeFileSync(path.join(home, '.sentinel', 'config.json'), JSON.stringify({ url: base, username: 'olivia', token: 'x', containerName: 'sentinel', volume: 'saved-volume' }));
+  fs.writeFileSync(path.join(home, 'c.json'), JSON.stringify([{ Config: { Image: 'sentinel:1.0.0', Cmd: [] }, Mounts: mounts }]));
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/bash
+echo "$*" >> "${log}"
+case "$1 $2 $3" in
+  "container inspect ${name}") ${mounts ? `cat "${path.join(home, 'c.json')}"` : 'echo "Error: No such container" >&2; exit 1'};;
+  "container inspect "*) echo "Error: No such container" >&2; exit 1;;
+  "volume ls -q") ${broken ? 'echo "daemon busy" >&2; exit 1' : `printf '${volumes}'`};;
+esac
+`, { mode: 0o755 });
+  const run = (...args) => cp.spawnSync(process.execPath, [path.join(ROOT, 'cli/bin/homeport.js'), ...args], { env: { PATH: `${bin}:${process.env.PATH}`, HOME: home }, encoding: 'utf8' });
+  return { home, run, calls: () => fs.readFileSync(log, 'utf8').split('\n') };
+}
+const SOCKET = { Destination: '/var/run/docker.sock', Source: '/var/run/docker.sock' };
+const up = (c, ...more) => c.run('up', '--port', String(PORT), '--no-setup', ...more);
+const usedVolume = (c) => (/-v (\S+):\/data/.exec(c.calls().find((l) => l.startsWith('run ')) || '') || [])[1];
+
+t('the command line goes on with the volume the old container really used, whatever its name', async () => {
+  for (const Name of ['sentinel-data', 'my-data', 'proj_sentinel-data']) {
+    const c = cliWith({ mounts: [{ Destination: '/data', Name }, SOCKET], volumes: 'homeport-data\\n' });
+    assert.match(c.run('status').stdout, /olivia/, 'old settings folder');
+    const r = up(c); assert.strictEqual(r.status, 0, r.stderr);
+    assert.strictEqual(usedVolume(c), Name); assert.match(r.stdout, new RegExp(`stays in "${Name}"`));
+    const calls = c.calls(); assert.ok(calls.indexOf('rm -f sentinel') !== -1 && calls.indexOf('rm -f sentinel') < calls.findIndex((l) => l.startsWith('run ')));
+    assert.ok(fs.existsSync(path.join(c.home, '.homeport', 'config.json')));
+  }
+});
+
+t('after "down" the saved volume is used; --volume wins; without either the old default is found', async () => {
+  const saved = cliWith({ mounts: null }); up(saved); assert.strictEqual(usedVolume(saved), 'saved-volume');
+  const chosen = cliWith({ mounts: null }); up(chosen, '--volume', 'other'); assert.strictEqual(usedVolume(chosen), 'other');
+  const fresh = cliWith({ mounts: null, volumes: 'x\\nsentinel-data\\n' }); fs.rmSync(path.join(fresh.home, '.sentinel', 'config.json')); up(fresh); assert.strictEqual(usedVolume(fresh), 'sentinel-data');
+});
+
+t('nothing is started or removed when Docker cannot say where the data is, or the container is not ours', async () => {
+  const busy = cliWith({ mounts: null, broken: true }); fs.rmSync(path.join(busy.home, '.sentinel', 'config.json'));
+  assert.notStrictEqual(up(busy).status, 0); assert.strictEqual(usedVolume(busy), undefined);
+  const redis = cliWith({ mounts: [{ Destination: '/data', Name: 'redis' }] }); up(redis);
+  assert.ok(!redis.calls().some((l) => l.startsWith('rm ')), 'a Redis Sentinel is left alone'); assert.notStrictEqual(usedVolume(redis), 'redis');
+  const taken = cliWith({ mounts: [], name: 'homeport' }); assert.match(up(taken).stderr, /not Homeport/); assert.ok(!taken.calls().some((l) => l.startsWith('rm ')));
+});
+
+t('an empty sentinel.db, as an old backup job makes, does not hide the real database', async () => {
+  const { databaseFile } = require('../../src/services/legacyNames');
+  const dir = fs.mkdtempSync(path.join(TMP, 'db-')); const [now, old] = ['homeport.db', 'sentinel.db'].map((n) => path.join(dir, n));
+  assert.strictEqual(databaseFile(dir), now);
+  fs.writeFileSync(old, ''); assert.strictEqual(databaseFile(dir), now);
+  fs.writeFileSync(old, 'x'); assert.strictEqual(databaseFile(dir), old);
+  fs.writeFileSync(now, 'x'); assert.strictEqual(databaseFile(dir), now);
 });
 
 (async () => {

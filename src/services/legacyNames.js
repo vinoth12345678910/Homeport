@@ -22,10 +22,12 @@ function adoptSecrets(store) {
   return true;
 }
 
-/** An existing database keeps its file name, so backups and cron jobs still find it. */
+/** An existing database keeps its file name, so backups and cron jobs still find it. An empty file is not a database: an old
+ *  backup job makes one when it looks for the old name. */
 function databaseFile(dir) {
-  const old = path.join(dir, 'sentinel.db');
-  return fs.existsSync(old) ? old : path.join(dir, 'homeport.db');
+  const filled = (file) => { try { return fs.statSync(file).size > 0; } catch { return false; } };
+  const [now, old] = [path.join(dir, 'homeport.db'), path.join(dir, 'sentinel.db')];
+  return !filled(now) && filled(old) ? old : now;
 }
 
 function adoptLogs(reposDir) {

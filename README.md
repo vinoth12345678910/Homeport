@@ -137,7 +137,7 @@ The very first account becomes the Owner. It needs the **setup code**, which the
 
 **Confirming again:** deleting an app, exporting variables, inviting or removing people, changing roles, rotating keys and the domain, Cloudflare and GitHub settings ask for a phone code again (your password when phone codes are off), once every two hours per session. Making somebody an owner and resetting phone codes ask every time. API keys are not asked: `HOMEPORT_API_KEY` is full owner access, so treat it like a root password. `homeport rotate-key` replaces it.
 
-**Coming from Sentinel?** Homeport is its new name. `homeport up` finds the old data volume and settings, and old addresses, webhooks and `SENTINEL_*` variables keep working.
+**Coming from Sentinel?** Homeport is its new name. `homeport up` goes on with the data volume and settings of the old container, and old addresses, webhooks and `SENTINEL_*` variables keep working.
 
 Main settings (see `.env.example` for every switch):
 

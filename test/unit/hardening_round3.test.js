@@ -257,7 +257,7 @@ t('QA6, QA14: linking a central service asks too, and odd types are a 400', asyn
   for (const [m, u] of [['POST', '/central/link/start'], ['DELETE', '/central']]) assert.strictEqual((await call(m, u, { as, body: {} })).status, 428, u);
   const odd = { role: { toString: 'x' } };
   addApp('odd');
-  for (const [m, u, body] of [['POST', '/invites', odd], ['PATCH', `/members/${idOf('dan')}`, odd], ['PATCH', `/users/${idOf('dan')}`, odd], ['POST', '/invites', { role: ['owner'] }], ['POST', '/apps/odd/config', { container_port: [80] }], ['POST', '/apps/odd/config', { host_port: [80] }]]) {
+  for (const [m, u, body] of [['POST', '/invites', odd], ['PATCH', `/members/${idOf('dan')}`, odd], ['PATCH', `/users/${idOf('dan')}`, odd], ['POST', '/invites', { role: ['owner'] }], ['POST', '/apps/odd/config', { container_port: [80] }], ['POST', '/apps/odd/config', { host_port: [80] }], ['POST', '/apps/odd/config', { container_port: true }], ['POST', '/apps/odd/config', { host_port: true }], ['POST', '/apps/odd/config', { project_id: { a: 1 } }]]) {
     assert.strictEqual((await call(m, u, { headers: KEY, body })).status, 400, `${u} ${JSON.stringify(body)}`);
   }
   assert.ok((await call('GET', '/audit-log?user_id[a]=x', { headers: KEY })).status < 500);
@@ -266,6 +266,7 @@ t('QA6, QA14: linking a central service asks too, and odd types are a 400', asyn
 t('QA11: a value over several lines never shows up as a variable name', async () => {
   const { templateKeys } = require('../../src/services/githubService');
   assert.deepStrictEqual(templateKeys('A=1\nKEY="-----BEGIN\nc2VjcmV0cGFydA==\nB=2\n-----END"\nexport C=\'x\'\nD="ok" # n\n'), ['A', 'KEY', 'C', 'D']);
+  assert.deepStrictEqual(templateKeys("M='tis\nB=2"), ['M', 'B']);
 });
 
 t('F1: the server listens on this machine only, unless HOMEPORT_HOST says otherwise', async () => {

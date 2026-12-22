@@ -72,6 +72,8 @@ router.get('/apps/:repoName', authMiddleware, apiRateLimiter, (req, res) => {
   res.json(config);
 });
 
+const portNumber = (value) => (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)) ? Number(value) : NaN);
+
 router.post('/apps/:repoName/config', authMiddleware, apiRateLimiter, (req, res) => {
   const { repoName } = req.params;
   const { health_path, container_port, host_port, project_id, root_dir } = req.body || {};
@@ -82,14 +84,14 @@ router.post('/apps/:repoName/config', authMiddleware, apiRateLimiter, (req, res)
   }
 
   if (container_port !== undefined) {
-    const port = Array.isArray(container_port) ? NaN : Number(container_port);
+    const port = portNumber(container_port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       return res.status(400).json({ message: 'container_port must be an integer between 1 and 65535' });
     }
   }
 
   if (host_port !== undefined) {
-    const port = Array.isArray(host_port) ? NaN : Number(host_port);
+    const port = portNumber(host_port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       return res.status(400).json({ message: 'host_port must be an integer between 1 and 65535' });
     }
@@ -106,6 +108,7 @@ router.post('/apps/:repoName/config', authMiddleware, apiRateLimiter, (req, res)
   }
 
   if (project_id !== undefined) {
+    if (typeof project_id === 'object') return res.status(400).json({ message: 'Project not found' });
     const proj = require('../db').getDb().prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(project_id, req.user.id);
     if (!proj) return res.status(400).json({ message: 'Project not found' });
   }

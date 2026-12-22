@@ -66,8 +66,10 @@ step('homeport login: signed out in the browser, sign in, land on the Allow page
 });
 
 step('a "next" address to another site is ignored after signing in', async () => {
-  await context.clearCookies(); await page.goto(`${URL_}/homeport/login?next=//evil.example/x`); await signIn();
-  await page.waitForURL('**/homeport/dashboard');
+  for (const next of ['//evil.example/x', '/%09/evil.example/x', '/%0a/evil.example/x', '/%5cevil.example/x']) {
+    await context.clearCookies(); await page.goto(`${URL_}/homeport/login?next=${next}`); await signIn();
+    await page.waitForURL(`${URL_}/homeport/dashboard`);
+  }
 });
 
 step('import from GitHub: names from .env.example, a pasted .env, and the values arrive', async () => {

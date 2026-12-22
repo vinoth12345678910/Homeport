@@ -111,14 +111,15 @@ const MAX_TEMPLATE_BYTES = 100 * 1024;
 /** Names only. Lines inside a quoted value of several lines are part of that value. */
 function templateKeys(text) {
   const keys = new Set();
-  let open = null;
-  for (const line of text.split(/\r?\n/)) {
-    if (open) { if (line.includes(open)) open = null; continue; }
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
     const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
     if (!m) continue;
     keys.add(m[1]);
-    const quote = /^['"]/.exec(m[2]);
-    if (quote && !m[2].slice(1).includes(quote[0])) [open] = quote;
+    const opens = /^(['"])(?!.*\1)/.exec(m[2]);
+    const end = opens ? lines.findIndex((l, j) => j > i && l.trimEnd().endsWith(opens[1])) : -1;
+    if (end !== -1) i = end;
   }
   return [...keys];
 }

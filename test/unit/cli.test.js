@@ -261,7 +261,7 @@ t('CLI up/down: bad names are refused before docker is touched; down says the da
   assert(!d.lines().some((l) => l.startsWith('run ')), 'docker run must not have been called');
   const down = await runCli(['down'], d.env);
   assert.strictEqual(down.status, 0, down.stderr);
-  assert(down.stdout.includes('data is kept') && down.stdout.includes('homeport-data'), down.stdout);
+  assert(down.stdout.includes('data is kept') && down.stdout.includes('my-data'), down.stdout);
   assert((await runCli(['--version'])).stdout.trim().match(/^\d+\.\d+\.\d+$/));
 });
 

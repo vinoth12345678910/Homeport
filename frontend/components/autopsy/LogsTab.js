@@ -7,6 +7,7 @@ import { StatusBadge, LogBox } from '@/components/shell/parts'
 import api from '@/lib/api'
 
 const MAX_LINES = 1000
+const NO_CONTAINER = /No such container/i // said again at every reconnect until the app is deployed
 const NO_DOCKER = /docker\.sock|docker daemon|Cannot connect to the Docker|failed to connect to the docker API/i
 
 export default function LogsTab({ repoName }) {
@@ -31,7 +32,7 @@ export default function LogsTab({ repoName }) {
         if (cancelled || !api.token) return
         stop = api.stream(`/apps/${encodeURIComponent(repoName)}/logs/stream?tail=0`, {
           onLive: setLive,
-          onData: ({ line }) => { if (!pausedRef.current && typeof line === 'string') setLines(prev => [...prev, line].slice(-MAX_LINES)) },
+          onData: ({ line }) => { if (!pausedRef.current && typeof line === 'string') setLines(prev => (prev.at(-1) === line && NO_CONTAINER.test(line) ? prev : [...prev, line].slice(-MAX_LINES))) },
         })
       })
     return () => { cancelled = true; stop?.() }
