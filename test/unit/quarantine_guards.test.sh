@@ -17,14 +17,14 @@ export DOCKER_LOG="$TMP/docker.log" CURL_LOG="$TMP/curl.log" STUB_LOG="$TMP/call
 
 fresh_scripts() {
   rm -rf "$TMP/scripts"; cp -R "$ROOT/scripts" "$TMP/scripts"
-  for s in clone_pull build deploy verify nginx-config provision-ssl deploy-sentinel preflight; do
+  for s in clone_pull build deploy verify nginx-config provision-ssl deploy-homeport preflight; do
     printf '#!/bin/bash\necho "%s $*" >> "$STUB_LOG"\nexit 0\n' "$s" > "$TMP/scripts/$s.sh"; chmod +x "$TMP/scripts/$s.sh"
   done
   : > "$STUB_LOG"; : > "$DOCKER_LOG"; : > "$CURL_LOG"
 }
 quarantine()   { echo '{"since":"now"}' > "$REPOS/app/quarantined.txt"; }
 unquarantine() { rm -f "$REPOS/app/quarantined.txt"; }
-RUN_ENV=(PATH="$TMP/bin:$PATH" REPOS_DIR="$REPOS" BACKEND_URL=http://127.0.0.1:9 SENTINEL_API_KEY=k)
+RUN_ENV=(PATH="$TMP/bin:$PATH" REPOS_DIR="$REPOS" BACKEND_URL=http://127.0.0.1:9 HOMEPORT_API_KEY=k)
 
 fresh_scripts; quarantine
 (cd "$TMP/scripts" && env "${RUN_ENV[@]}" bash ./pipeline.sh app dep-1 https://github.com/x/app abc 8080 3000 /health "" main >/dev/null 2>&1); RC=$?

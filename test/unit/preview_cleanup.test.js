@@ -1,5 +1,5 @@
 // Run: node test/unit/preview_cleanup.test.js
-// B1 (docs/bugs/B1/SPEC.md): removing a preview must remove all of it and answer promptly, through both the GitHub
+// B1: removing a preview must remove all of it and answer promptly, through both the GitHub
 // branch-delete webhook and DELETE /apps/:repoName/previews/:branch. Routing runs with ROUTING_MODE=tunnel and
 // INTERNAL_NGINX=1 against temp nginx folders, a stub nginx-config.sh, a stub docker and a local mock of the
 // Cloudflare tunnel-configuration API, so nothing real is touched.
@@ -24,7 +24,7 @@ fs.writeFileSync(path.join(BIN, 'docker'), '#!/bin/bash\nexit 0\n', { mode: 0o75
 const SECRET = 'webhook-secret-for-tests';
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: SCRIPTS, GITHUB_WEBHOOK_SECRET: SECRET,
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
   ROUTING_MODE: 'tunnel', INTERNAL_NGINX: '1', NGINX_SITES_AVAILABLE: AVAIL, NGINX_SITES_ENABLED: ENABLED,
   NGINX_RELOAD_CMD: 'true', PATH: `${BIN}:${process.env.PATH}`,
@@ -55,7 +55,7 @@ const domainService = require('../../src/services/domainService');
 const cloudflareService = require('../../src/services/cloudflareService');
 const app = require('../../src/app');
 
-const KEY = process.env.SENTINEL_API_KEY;
+const KEY = process.env.HOMEPORT_API_KEY;
 const APP = 'webapp';
 const PROD_DOMAIN = 'webapp.example.com';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -1,11 +1,10 @@
 {
-  "name": "sentinel-cloud",
+  "name": "homeport-cloud",
   "version": "1.0.0",
-  "description": "One-command CLI for Sentinel self-hosted mini-cloud (start server, deploy GitHub repos, stream logs, tunnels, autopsies, rollback)",
+  "description": "One-command CLI for Homeport self-hosted mini-cloud (start server, deploy GitHub repos, stream logs, tunnels, autopsies, rollback)",
   "license": "MIT",
   "bin": {
-    "sentinel": "./bin/sentinel.js",
-    "sentinel-cloud": "./bin/sentinel.js"
+    "homeport": "./bin/homeport.js"
   },
   "files": [
     "bin/",
@@ -15,7 +14,7 @@
     "node": ">=18.0.0"
   },
   "keywords": [
-    "sentinel",
+    "homeport",
     "self-hosted",
     "paas",
     "docker",

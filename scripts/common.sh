@@ -3,12 +3,14 @@ REPOS_DIR="${REPOS_DIR:-${REPOS_BASE_PATH:-/repos}}"
 : "${DEPLOYMENT_ID:=-}"
 
 load_api_key() {
-  [ -n "${SENTINEL_API_KEY:-}" ] && return 0
+  : "${HOMEPORT_API_KEY:=${SENTINEL_API_KEY:-}}"   # the name before the rename
+  export HOMEPORT_API_KEY
+  [ -n "${HOMEPORT_API_KEY:-}" ] && return 0
   local f="${DATA_PATH:-}/secrets.json" key=""
   [ -n "${DATA_PATH:-}" ] && [ -r "$f" ] || return 1
-  key=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('SENTINEL_API_KEY',''))" "$f" 2>/dev/null || true)
+  key=$(python3 -c "import json,sys;print((lambda s:s.get('HOMEPORT_API_KEY') or s.get('SENTINEL_API_KEY',''))(json.load(open(sys.argv[1]))))" "$f" 2>/dev/null || true)
   [ -n "$key" ] || return 1
-  export SENTINEL_API_KEY="$key"
+  export HOMEPORT_API_KEY="$key"
 }
 load_api_key || true
 
@@ -84,7 +86,7 @@ build_run_opts() {
   fi
 }
 
-# Succeeds unless a container of this name exists that Sentinel did not make (same rule as src/services/containerGuard.js):
+# Succeeds unless a container of this name exists that Homeport did not make (same rule as src/services/containerGuard.js):
 # an app must never replace or remove another program's container that happens to have its name.
 # A helper container (canary, preview) runs the image of its app: name the app as the second argument.
 container_is_ours() {
@@ -111,7 +113,7 @@ app_source_dir() {
 
 # Remove a leftover helper container of an app, but never somebody else's that has the same name.
 remove_helper() {
-  container_is_ours "$1" "$REPO_NAME" || { log_warn "The container $1 is not Sentinel's: it is left alone"; return 1; }
+  container_is_ours "$1" "$REPO_NAME" || { log_warn "The container $1 is not Homeport's: it is left alone"; return 1; }
   docker rm -f "$1" >/dev/null 2>&1 || true
 }
 
@@ -149,7 +151,7 @@ update_state() {
   state="$1"
   failure_reason="${2:-}"
   commit_hash="${3:-}"
-  if [ -n "${BACKEND_URL:-}" ] && [ -n "${SENTINEL_API_KEY:-}" ] && [ -n "${DEPLOYMENT_ID:-}" ]; then
+  if [ -n "${BACKEND_URL:-}" ] && [ -n "${HOMEPORT_API_KEY:-}" ] && [ -n "${DEPLOYMENT_ID:-}" ]; then
     json_data=$(_build_json "$state" "$failure_reason" "$commit_hash")
     if [ -z "$json_data" ]; then
       log_error "Failed to build JSON payload for update_state"
@@ -157,7 +159,7 @@ update_state() {
     fi
     http_code=$(curl -s -o /dev/null -w "%{http_code}" -X PATCH "$BACKEND_URL/deployments/$DEPLOYMENT_ID/state" \
       -H "Content-Type: application/json" \
-      -H "x-api-key: $SENTINEL_API_KEY" \
+      -H "x-api-key: $HOMEPORT_API_KEY" \
       -d "$json_data" || true)
     if [ "$http_code" != "200" ]; then
       log_warn "update_state ($state) returned HTTP $http_code"

@@ -1,5 +1,5 @@
 const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('sentinel', {
+contextBridge.exposeInMainWorld('homeport', {
   list: () => ipcRenderer.invoke('instances:list'),
   add: (v) => ipcRenderer.invoke('instances:add', v),
   remove: (id) => ipcRenderer.invoke('instances:remove', id),

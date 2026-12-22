@@ -2,12 +2,13 @@
 //
 // Rules (the old domains API had none of them):
 //   - a domain is a plain hostname (no wildcard, no port) and belongs to ONE app on this server
-//   - only the dashboard host (sentinel.<base domain>) is reserved; the base domain itself can be given to an app
-//   - a custom domain is only routed after its owner is proven: a TXT record "_sentinel.<domain>" holding a code only
+//   - only the dashboard host (homeport.<base domain>) is reserved; the base domain itself can be given to an app
+//   - a custom domain is only routed after its owner is proven: a TXT record "_homeport.<domain>" holding a code only
 //     this server can produce. A domain inside the base domain's own Cloudflare zone is trusted without it.
 //   - routing is applied in the background and its result is reported, never hidden (no "|| true")
 
 const crypto = require('crypto');
+const { dashboardHosts } = require('./legacyNames');
 const dns = require('dns').promises;
 const fs = require('fs');
 const path = require('path');
@@ -26,13 +27,13 @@ function setResolver(r) { resolver = r || { resolveTxt: (name) => dns.resolveTxt
 
 function reserved() {
   const base = settingsService.baseDomain();
-  return base ? [`sentinel.${base}`] : [];
+  return base ? dashboardHosts(base) : [];
 }
 
 function cleanForAdd(raw) {
   const d = settingsService.cleanDomain(raw);
   if (!d) throw new DomainError('INVALID', 'Enter a domain like shop.example.com (no wildcard, no port, no https://)');
-  if (reserved().includes(d)) throw new DomainError('CONFLICT', 'That name is reserved for the Sentinel dashboard');
+  if (reserved().includes(d)) throw new DomainError('CONFLICT', 'That name is reserved for the Homeport dashboard');
   return d;
 }
 
@@ -67,7 +68,16 @@ function challenge(repoName, domain) {
   let key = settingsService.getSecret('domain_challenge_key');
   if (!key) { key = crypto.randomBytes(32).toString('hex'); settingsService.setSecret('domain_challenge_key', key); }
   const code = crypto.createHmac('sha256', key).update(`${repoName}|${domain}`).digest('hex').slice(0, 32);
-  return { type: 'TXT', name: `_sentinel.${domain}`, value: `sentinel-verify=${code}` };
+  return { type: 'TXT', name: `_homeport.${domain}`, value: `homeport-verify=${code}` };
+}
+
+/** The proof is there, under today's name or as published when the product was called Sentinel. */
+async function proofPublished({ name, value }) {
+  for (const [n, v] of [[name, value], [name.replace('_homeport', '_sentinel'), value.replace('homeport-', 'sentinel-')]]) {
+    const records = await resolver.resolveTxt(n).catch(() => []);
+    if (records.some((parts) => parts.join('') === v)) return true;
+  }
+  return false;
 }
 
 function list(repoName) {
@@ -126,9 +136,7 @@ async function verify(repoName, rawDomain, user) {
   const want = challenge(repoName, domain);
   const inZone = zoneTrusted(domain);
   if (!(inZone && canClaimZoneNames(user))) { // an owner's Verify approves a name inside the zone; everyone else needs the TXT record
-    let records = [];
-    try { records = (await resolver.resolveTxt(want.name)).map((parts) => parts.join('')); } catch { records = []; }
-    if (!records.includes(want.value)) {
+    if (!await proofPublished(want)) {
       const askOwner = inZone ? ', or ask an owner to approve it' : '';
       throw new DomainError('UNVERIFIED', `Not verified yet: publish a TXT record named ${want.name} with the value ${want.value}, wait a minute and try again${askOwner}`);
     }
@@ -277,7 +285,7 @@ function setSubdomain(repoName, raw) {
   if (rollout && ['running', 'promoting', 'promote_failed'].includes(rollout.status)) {
     throw new DomainError('CONFLICT', 'A rollout is running for this app: finish or stop it first, then change the address'); // a new address resets the traffic split
   }
-  if (name !== own && reserved().includes(domain)) throw new DomainError('CONFLICT', 'That name is reserved for Sentinel itself');
+  if (name !== own && reserved().includes(domain)) throw new DomainError('CONFLICT', 'That name is reserved for Homeport itself');
   const current = app.domain ? app.domain.toLowerCase() : null;
   const owner = ownerOf(domain);
   if (owner && owner !== repoName) throw new DomainError('CONFLICT', 'That name is already used by another app');
@@ -319,7 +327,7 @@ function routingMode() {
 
 function publicUrl() {
   const base = settingsService.baseDomain();
-  try { if (base && require('./cloudflareService').isConnected()) return `https://sentinel.${base}`; } catch {}
+  try { if (base && require('./cloudflareService').isConnected()) return `https://homeport.${base}`; } catch {}
   const env = String(process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
   return /^https?:\/\/[^\s/]+\.[^\s/]+/.test(env) && !/^https?:\/\/(localhost|127\.|\[::1\])/.test(env) ? env : null;
 }

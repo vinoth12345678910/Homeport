@@ -1,38 +1,5 @@
 const app = require('./src/app');
 const config = require('./src/config');
-const bcrypt = require('bcrypt');
-const { getDb } = require('./src/db');
-const authService = require('./src/services/authService');
-
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME;
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-
-async function seedAdmin() {
-  if (!ADMIN_USERNAME || !ADMIN_PASSWORD) {
-    console.log('ADMIN_USERNAME/ADMIN_PASSWORD not set — skipping admin seed');
-    return;
-  }
-  if (ADMIN_PASSWORD.length < 8) {
-    console.error('ADMIN_PASSWORD must be at least 8 characters');
-    return;
-  }
-  try {
-    const db = getDb();
-    const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(ADMIN_USERNAME);
-    if (existing) {
-      console.log(`Admin user "${ADMIN_USERNAME}" already exists`);
-      return;
-    }
-    const hash = await bcrypt.hash(ADMIN_PASSWORD, 12);
-    const apiKey = authService.generateApiKey();
-    db.prepare(
-      'INSERT INTO users (username, email, password_hash, api_key, role) VALUES (?, ?, ?, ?, ?)'
-    ).run(ADMIN_USERNAME, `${ADMIN_USERNAME}@admin.local`, hash, authService.hashToken(apiKey), 'owner');
-    console.log(`Admin user "${ADMIN_USERNAME}" created with role=owner`);
-  } catch (err) {
-    console.error('Admin seed failed:', err.message);
-  }
-}
 
 process.on('uncaughtException', (err) => {
   console.error(`FATAL: Uncaught exception - ${err.message}`);
@@ -63,7 +30,7 @@ function startMonitors() {
     DATA_PATH: config.DATA_PATH,
     SCRIPTS_PATH: config.SCRIPTS_PATH,
     BACKEND_URL: config.BACKEND_URL,
-    SENTINEL_API_KEY: config.SENTINEL_API_KEY,
+    HOMEPORT_API_KEY: config.HOMEPORT_API_KEY,
   };
   try {
     monitorChild = spawn(bashBin, ['./start-monitors.sh'], {
@@ -133,7 +100,9 @@ try {
   process.exit(1);
 }
 
-seedAdmin().then(() => {
+function start() {
+  // First: anything that logs would start a new file next to the old one
+  try { require('./src/services/legacyNames').adoptLogs(config.REPOS_BASE_PATH); } catch (err) { console.warn(`Old logs not renamed: ${err.message}`); }
   cleanupStaleDeployments();
   setInterval(cleanupStaleDeployments, 300000);
   require('./src/services/canaryService').startWatcher();
@@ -148,12 +117,16 @@ seedAdmin().then(() => {
 
   startMonitors();
 
-  server = app.listen(config.PORT, (err) => {
+  server = app.listen(config.PORT, config.HOST, (err) => {
     if (err) {
       console.error(`FATAL: Failed to start server on port ${config.PORT} - ${err.message}`);
       process.exit(1);
     }
-    console.log(`Sentinel backend running on port ${config.PORT}`);
+    console.log(`Homeport backend running on ${config.HOST}:${config.PORT}`);
+    const code = require('./src/services/setupCode').current();
+    if (code) console.log(`Setup code for the owner account: ${code}`);
     if (process.send) process.send('ready');
   });
-});
+}
+
+start();

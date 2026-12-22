@@ -7,7 +7,7 @@ const { getDb } = require('../db');
 const { redactLine } = require('./logRedaction');
 const { validateRepoName } = require('../middleware/validateInput');
 
-const SOURCES = ['sentinel', 'pipeline', 'nginx', 'docker', 'container', 'process'];
+const SOURCES = ['homeport', 'pipeline', 'nginx', 'docker', 'container', 'process'];
 const LEVELS = ['error', 'warn', 'info'];
 const FIRST_READ_BYTES = 256 * 1024;
 const MAX_READ_BYTES = 2 * 1024 * 1024;
@@ -50,7 +50,7 @@ function nginxAccessLevel(line) {
   return 'info';
 }
 
-function sentinelLine(line) {
+function homeportLine(line) {
   const m = /^\[([^\]]+)\]\s\[(\w+)\]\s/.exec(line);
   if (!m) return { at: null, level: guessLevel(line) };
   const lv = m[2].toLowerCase();
@@ -101,15 +101,15 @@ function collectAppFiles(rows, status) {
   const { getAppSecretValues } = require('./runtimeLogService');
   for (const app of appDirs()) {
     const secrets = getAppSecretValues(app);
-    for (const [source, file] of [['sentinel', 'sentinel.log'], ['pipeline', 'pipeline.log']]) {
+    for (const [source, file] of [['homeport', 'homeport.log'], ['pipeline', 'pipeline.log']]) {
       const { lines } = readNewLines(path.join(config.REPOS_BASE_PATH, app, 'logs', file), `${source}:${app}`);
       for (const l of lines) {
-        const p = source === 'sentinel' ? sentinelLine(l) : { at: null, level: guessLevel(l) };
+        const p = source === 'homeport' ? homeportLine(l) : { at: null, level: guessLevel(l) };
         rows.push({ at: isoOr(p.at), source, level: p.level, app, message: clean(l, secrets) });
       }
     }
   }
-  status.sentinel = { ok: true }; status.pipeline = { ok: true };
+  status.homeport = { ok: true }; status.pipeline = { ok: true };
 }
 
 function collectFile(rows, status, source, file, levelFn, label) {
@@ -118,6 +118,27 @@ function collectFile(rows, status, source, file, levelFn, label) {
   if (missing) { status[label || source] = { ok: false, reason: `${file} not found` }; return; }
   for (const l of lines) rows.push({ at: new Date().toISOString(), source, level: levelFn(l), app: null, message: clean(l) });
   status[label || source] = { ok: true };
+}
+
+const STOPPED_ON_PURPOSE = ['137', '143']; // killed or asked to stop, as every redeploy does; out of memory has its own event
+
+function eventLevel(action, exitCode) {
+  if (action === 'oom') return 'error';
+  if (action === 'die' && exitCode !== '0') return STOPPED_ON_PURPOSE.includes(exitCode) ? 'warn' : 'error';
+  return /^(kill|stop|pause)$/.test(action) ? 'warn' : 'info';
+}
+
+/** One line for an event of a container Homeport made, else null: this machine may run other people's. Commands run inside a
+ *  container (health checks, every few seconds) are left out. */
+function dockerEventRow(e) {
+  const action = String(e.Action || e.status || '');
+  const attributes = (e.Actor && e.Actor.Attributes) || {};
+  const name = attributes.name || e.from || e.id || '';
+  const app = appOfContainer(name);
+  if (action.startsWith('exec_') || (!app && attributes['sentinel.managed'] !== 'true')) return null;
+  const { exitCode } = attributes;
+  const at = e.timeNano ? new Date(Number(BigInt(e.timeNano) / 1000000n)).toISOString() : isoOr(e.time ? e.time * 1000 : null);
+  return { at, source: 'docker', level: eventLevel(action, exitCode), app, message: clean(`${e.Type || 'container'} ${action} ${name}${exitCode !== undefined ? ` (exit ${exitCode})` : ''}`) };
 }
 
 async function collectDocker(rows, status) {
@@ -129,12 +150,8 @@ async function collectDocker(rows, status) {
   if (!r.ok) { status.docker = { ok: false, reason: (r.err.split('\n')[0] || 'docker not available').slice(0, 200) }; return; }
   for (const l of r.out.split('\n').filter(Boolean)) {
     let e; try { e = JSON.parse(l); } catch { continue; }
-    const action = String(e.Action || e.status || '');
-    const name = (e.Actor && e.Actor.Attributes && e.Actor.Attributes.name) || e.from || e.id || '';
-    const level = /^(die|oom|kill)$/.test(action) ? (action === 'kill' ? 'warn' : 'error') : (/^(stop|pause)$/.test(action) ? 'warn' : 'info');
-    const exit = e.Actor && e.Actor.Attributes && e.Actor.Attributes.exitCode;
-    const at = e.timeNano ? new Date(Number(BigInt(e.timeNano) / 1000000n)).toISOString() : isoOr(e.time ? e.time * 1000 : null);
-    rows.push({ at, source: 'docker', level, app: appOfContainer(name), message: clean(`${e.Type || 'container'} ${action} ${name}${exit !== undefined ? ` (exit ${exit})` : ''}`) });
+    const row = dockerEventRow(e);
+    if (row) rows.push(row);
   }
   setCursor('docker:events', { until: now });
   status.docker = { ok: true };
@@ -146,7 +163,7 @@ function knownApps() {
 function appOfContainer(name) {
   const apps = knownApps();
   if (apps.has(name)) return name;
-  const base = String(name).replace(/-(canary|preview-.+)$/, '');
+  const base = String(name).replace(/-(canary|candidate|pv-.+)$/, '');
   return apps.has(base) ? base : null;
 }
 
@@ -184,7 +201,7 @@ async function collect() {
     collectAppFiles(rows, status);
     collectFile(rows, status, 'nginx', env('NGINX_ACCESS_LOG', '/var/log/nginx/access.log'), nginxAccessLevel, 'nginx_access');
     collectFile(rows, status, 'nginx', env('NGINX_ERROR_LOG', '/var/log/nginx/error.log'), (l) => (/\[(warn|notice)\]/.test(l) ? 'warn' : /\[(error|crit|alert|emerg)\]/.test(l) ? 'error' : guessLevel(l)), 'nginx_error');
-    if (process.env.SENTINEL_PROCESS_LOG) collectFile(rows, status, 'process', process.env.SENTINEL_PROCESS_LOG, guessLevel);
+    if (process.env.HOMEPORT_PROCESS_LOG) collectFile(rows, status, 'process', process.env.HOMEPORT_PROCESS_LOG, guessLevel);
     if (env('NODE_LOG_DOCKER', '1') !== '0') {
       await collectDocker(rows, status);
       await collectContainers(rows, status);
@@ -271,4 +288,5 @@ function startCollector() {
 }
 function stopCollector() { if (timer) { clearInterval(timer); timer = null; } }
 
-module.exports = { SOURCES, LEVELS, collect, list, summary, download, prune, startCollector, stopCollector, clean, guessLevel };
+module.exports = {
+  dockerEventRow, SOURCES, LEVELS, collect, list, summary, download, prune, startCollector, stopCollector, clean, guessLevel };

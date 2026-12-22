@@ -8,7 +8,7 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   API_RATE_LIMIT_MAX: '100000',
 });
@@ -168,7 +168,7 @@ t('export: CSV with a header, the same filters, and spreadsheet formulas neutral
   await call('POST', '/auth/login', { body: { username: '=HYPERLINK("http://x")', password: 'x' } });
   const r = await call('GET', '/trail/export?format=csv&result=denied', { as: people.olivia });
   assert.strictEqual(r.status, 200);
-  assert.match(r.headers.get('content-disposition'), /attachment; filename="sentinel-trail-\d{4}-\d{2}-\d{2}\.csv"/);
+  assert.match(r.headers.get('content-disposition'), /attachment; filename="homeport-trail-\d{4}-\d{2}-\d{2}\.csv"/);
   const text = await r.text();
   const lines = text.trim().split('\r\n');
   assert.strictEqual(lines[0], 'time_utc,user,action,app,result,ip,user_agent,details');

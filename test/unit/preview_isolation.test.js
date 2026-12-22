@@ -11,7 +11,7 @@ const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 const ROOT = path.resolve(__dirname, '../..');
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.join(ROOT, 'scripts'), PORT: '4000',
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
 });
 
@@ -49,10 +49,10 @@ const appConfigService = require('../../src/services/appConfigService');
     }
   });
 
-  await check('allocatePort never returns Sentinel\'s own port or anything below 4000', async () => {
+  await check('allocatePort never returns Homeport\'s own port or anything below 4000', async () => {
     const p = await allocatePort('newapp', { start: 3000, isPortFree: async () => true, publishedPorts: async () => new Set() });
     assert(p >= START);
-    assert.notStrictEqual(p, 4000, 'PORT=4000 is Sentinel itself in this test');
+    assert.notStrictEqual(p, 4000, 'PORT=4000 is Homeport itself in this test');
     assert.strictEqual(p, 4001);
   });
 
@@ -75,9 +75,10 @@ const appConfigService = require('../../src/services/appConfigService');
 
   await check('allocatePort avoids ports Docker already publishes (other apps on the host, seen from inside a container)', async () => {
     const p = await allocatePort('newapp', { isPortFree: async () => true, publishedPorts: async () => new Set([4001, 4002, 4003]) });
-    assert.strictEqual(p, 4004, 'skipped 4000 (Sentinel itself, in this test) and 4001-4003 (published by other containers)');
+    assert.strictEqual(p, 4004, 'skipped 4000 (Homeport itself, in this test) and 4001-4003 (published by other containers)');
+    require('../../src/services/portAllocator')._forgetInFlight(); // ports just handed out are held for 5 seconds
     const none = await allocatePort('newapp', { isPortFree: async () => true, publishedPorts: async () => new Set() });
-    assert.strictEqual(none, 4003, 'with nothing published only the ports of known apps (4001, 4002 from the test above) and Sentinel (4000) are skipped');
+    assert.strictEqual(none, 4003, 'with nothing published only the ports of known apps (4001, 4002 from the test above) and Homeport (4000) are skipped');
   });
 
   await check('allocatePort fails clearly when nothing is free', async () => {

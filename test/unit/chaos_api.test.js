@@ -13,7 +13,7 @@ const RUNNING_FILE = path.join(TMP, 'running');
 const DOCKER_LOG = path.join(TMP, 'docker.log');
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', DOCKER_LOG, UP_FILE, RUNNING_FILE,
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', DOCKER_LOG, UP_FILE, RUNNING_FILE,
   CHAOS_POLL_MS: '40', CHAOS_RECOVERY_TIMEOUT_SECONDS: '30', CHAOS_COOLDOWN_SECONDS: '600',
 });
 process.env.PATH = `${BIN}:${process.env.PATH}`;
@@ -32,7 +32,7 @@ const chaosService = require('../../src/services/chaosService');
 const { getDb } = require('../../src/db');
 const app = require('../../src/app');
 
-const ADMIN_KEY = process.env.SENTINEL_API_KEY;
+const ADMIN_KEY = process.env.HOMEPORT_API_KEY;
 let base; let server; let health;
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
@@ -49,7 +49,7 @@ let drillId;
 t('requires authentication; a stranger gets 404', async () => {
   assert.strictEqual((await call('POST', '/apps/myapp/chaos', { key: null, body: { confirm: true } })).status, 401);
   assert.strictEqual((await call('GET', '/apps/myapp/chaos/drill-myapp-1700000000000', { key: null })).status, 401);
-  getDb().prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('mallory', 'm@x.io', 'x', 'mallory-key-123456', 'member')").run();
+  getDb().prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('mallory', 'm@x.io', 'x', ?, 'member')").run(require('../../src/services/authService').hashToken('mallory-key-123456'));
   process.env.CHAOS_DRILL = '1';
   assert.strictEqual((await call('POST', '/apps/myapp/chaos', { key: 'mallory-key-123456', body: { confirm: true } })).status, 404);
   assert.strictEqual(kills(), 0);
@@ -69,7 +69,7 @@ t('enabled but not confirmed: 400 and nothing is killed', async () => {
   assert.strictEqual(kills(), 0);
 });
 t('confirmed drill: 202 with a poll URL; the timeline goes down, then recovered', async () => {
-  const owner = getDb().prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('alice', 'a@x.io', 'x', 'alice-key-1234567', 'member')").run();
+  const owner = getDb().prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('alice', 'a@x.io', 'x', ?, 'member')").run(require('../../src/services/authService').hashToken('alice-key-1234567'));
   getDb().prepare('UPDATE app_configs SET user_id = ? WHERE repo_name = ?').run(owner.lastInsertRowid, 'myapp');
   const r = await json(await call('POST', '/apps/myapp/chaos', { key: 'alice-key-1234567', body: { confirm: true } }));
   assert.strictEqual(r.status, 202, JSON.stringify(r.body));

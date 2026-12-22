@@ -238,7 +238,7 @@ async function sendQuarantineAlert({ repoName, reason }) {
 async function sendTestAlert(repoName) {
   const channels = channelsFor(readRaw(repoName), null);
   if (!channels.length) throw new AlertError('NO_CHANNEL', 'Save a Slack or Discord webhook URL first');
-  const result = await deliver(channels, `[TEST] Sentinel alerts for ${repoName} are working.`);
+  const result = await deliver(channels, `[TEST] Homeport alerts for ${repoName} are working.`);
   return { ...result, channels: channels.map((c) => c.kind) };
 }
 

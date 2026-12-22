@@ -21,7 +21,7 @@ cat > "$TMP/gitconfig" <<EOF
 [safe]
     directory = *
 EOF
-export GIT_CONFIG_GLOBAL="$TMP/gitconfig" REPOS_DIR="$TMP/repos"; unset BACKEND_URL SENTINEL_API_KEY
+export GIT_CONFIG_GLOBAL="$TMP/gitconfig" REPOS_DIR="$TMP/repos"; unset BACKEND_URL HOMEPORT_API_KEY
 ( cd "$ROOT/scripts" && env -u SOURCE_SUBDIR bash ./clone_pull.sh web https://github.com/acme/web.git HEAD dep-1 main >"$TMP/last.log" 2>&1 ); check "upstream clone exits 0" "$?" "0"
 check "upstream lives in repos/web/source" "$(cat "$TMP/repos/web/source/who")" "UPSTREAM"
 

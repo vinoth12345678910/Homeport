@@ -4,6 +4,7 @@ class ApiClient {
   constructor() {
     this.token = null
     this._refreshPromise = null
+    this.onConfirm = null // set by ConfirmAgain: (method) => one-time token, or null when the person cancels
   }
 
   setToken(token) { this.token = token }
@@ -15,8 +16,9 @@ class ApiClient {
     return h
   }
 
-  async request(method, path, body) {
+  async request(method, path, body, confirmToken) {
     const opts = { method, headers: this.getHeaders(), credentials: 'include' }
+    if (confirmToken) opts.headers['X-Confirm'] = confirmToken
     if (body !== undefined) opts.body = JSON.stringify(body)
     let res = await fetch(`${API_BASE}${path}`, opts)
     if (res.status === 401 && path !== '/auth/refresh') {
@@ -28,6 +30,11 @@ class ApiClient {
     }
     if (!res.ok) {
       let data; try { data = await res.json() } catch (e) { data = null }
+      if (data?.code === 'confirm_required' && this.onConfirm && !confirmToken) {
+        const token = await this.onConfirm(data.method)
+        if (token) return this.request(method, path, body, token)
+        throw Object.assign(new Error('Not confirmed, so nothing was changed.'), { status: res.status })
+      }
       const err = new Error(data?.message || `Request failed (${res.status})`)
       err.status = res.status; throw err
     }
@@ -68,7 +75,12 @@ class ApiClient {
   // With phone codes on, the answer to the password alone is { two_factor_required }: send it again with the code.
   login(username, password, code) { return this.post('/auth/login', { username, password, ...(code ? { code } : {}) }) }
   // `invite` is the token from an invite link (everyone except the very first user needs one)
-  register(username, email, password, invite) { return this.post('/auth/register', invite ? { username, email, password, invite } : { username, email, password }) }
+  register(username, email, password, { invite, setupCode } = {}) { return this.post('/auth/register', { username, email, password, invite, setup_code: setupCode }) }
+  createApiKey() { return this.post('/auth/api-key') }
+  deleteApiKey() { return this.delete('/auth/api-key') }
+  confirm(method, value) { return this.post('/auth/confirm', { [method]: value }) }
+  describeCliLogin(code) { return this.get(`/auth/cli/${encodeURIComponent(code)}`) }
+  answerCliLogin(code, allow) { return this.post(`/auth/cli/${encodeURIComponent(code)}`, { allow }) }
   // Ends every other session of this person; this browser goes on with the new token.
   async changePassword(current, wanted) { const r = await this.post('/auth/password', { current_password: current, new_password: wanted }); if (r?.accessToken) this.setToken(r.accessToken); return r }
   setupTwoFactor(password) { return this.post('/auth/2fa/setup', { password }) }
@@ -139,6 +151,44 @@ class ApiClient {
     return this._refreshPromise
   }
 
+  /** Reads a live stream with the token in the header. Reconnects until stop() is called. */
+  stream(path, { onData, onLive = () => {} }) {
+    const stop = new AbortController()
+    const read = async () => {
+      let res = await fetch(`${API_BASE}${path}`, { headers: this.getHeaders(), signal: stop.signal })
+      if (res.status === 401 && await this.refreshToken()) res = await fetch(`${API_BASE}${path}`, { headers: this.getHeaders(), signal: stop.signal })
+      if (!res.ok) return res.status >= 500 || res.status === 429
+      onLive(true)
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+      let rest = ''
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) return true
+        const events = (rest + value).split('\n\n')
+        rest = events.pop()
+        for (const event of events) {
+          const line = /^data: ?(.*)$/m.exec(event)
+          if (!line) continue
+          try { onData(JSON.parse(line[1])) } catch { /* not for us */ }
+        }
+      }
+    }
+    const run = async () => {
+      let again = true
+      let wait = 3000
+      while (again && !stop.signal.aborted) {
+        const started = Date.now()
+        again = await read().catch(() => true)
+        if (stop.signal.aborted) return
+        onLive(false)
+        wait = Date.now() - started > 10000 ? 3000 : Math.min(wait * 1.5, 30000)
+        await new Promise(resolve => setTimeout(resolve, wait))
+      }
+    }
+    run()
+    return () => stop.abort()
+  }
+
   logout() { return this.post('/auth/logout') }
   getMe() { return this.get('/users/me') }
   listApps() { return this.get('/apps') }
@@ -178,7 +228,7 @@ class ApiClient {
   getServerMetrics() { return this.get('/monitoring/health') }
   getAuditLog(params) { return this.get('/audit-log', params) }
   getTrail(params) { return this.get('/trail', params) }
-  exportTrail(params, format) { return this.download('/trail/export', { ...params, format }, `sentinel-trail.${format}`) }
+  exportTrail(params, format) { return this.download('/trail/export', { ...params, format }, `homeport-trail.${format}`) }
   getKeys() { return this.get('/keys') }
   getOverview() { return this.get('/overview') }
   getAdminOverview() { return this.get('/overview/admin') }
@@ -194,6 +244,7 @@ class ApiClient {
   listUsers(params) { return this.get('/users', params) }
   updateUser(id, data) { return this.patch(`/users/${encodeURIComponent(id)}`, data) }
   getGithubRepos() { return this.get('/github/repos') }
+  getEnvTemplate(repo, branch, rootDir) { return this.get('/github/env-template', { repo, branch: branch || null, root_dir: rootDir || null }) }
   importGithubRepo(data) { return this.post('/apps/import', data) }
   getGithubStatus() { return this.get('/github/status') }
   startGithubDevice() { return this.post('/github/device/start') }

@@ -1,6 +1,7 @@
 
 const crypto = require('crypto');
 const os = require('os');
+const { dashboardHosts } = require('./legacyNames');
 const config = require('../config');
 const settingsService = require('./settingsService');
 const appConfigService = require('./appConfigService');
@@ -72,7 +73,7 @@ async function ensureTunnel(token, cfg) {
       if (err.status !== 404) throw err;
     }
   }
-  const name = `sentinel-${os.hostname().replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 30)}-${crypto.randomBytes(3).toString('hex')}`;
+  const name = `homeport-${os.hostname().replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 30)}-${crypto.randomBytes(3).toString('hex')}`;
   const tunnel = await cf('POST', `/accounts/${cfg.account_id}/cfd_tunnel`, { token, body: { name, config_src: 'cloudflare' } });
   const tunnelToken = await cf('GET', `/accounts/${cfg.account_id}/cfd_tunnel/${tunnel.id}/token`, { token });
   settingsService.setSecret('cloudflare_tunnel_token', typeof tunnelToken === 'string' ? tunnelToken : String(tunnelToken));
@@ -87,7 +88,7 @@ async function ensureWildcardDns(token, cfg, base) {
   if (record) {
     if (record.type === 'CNAME' && record.content === target) return { ...cfg, dns_record_id: record.id };
     if (record.id !== cfg.dns_record_id) {
-      throw new CloudflareError('CONFLICT', `A DNS record for ${name} already exists (${record.type} ${record.content}). Remove it or pick another base domain; Sentinel will not overwrite it.`);
+      throw new CloudflareError('CONFLICT', `A DNS record for ${name} already exists (${record.type} ${record.content}). Remove it or pick another base domain; Homeport will not overwrite it.`);
     }
     await cf('PUT', `/zones/${cfg.zone_id}/dns_records/${record.id}`, { token, body: { type: 'CNAME', name, content: target, proxied: true, ttl: 1 } });
     return { ...cfg, dns_record_id: record.id };
@@ -98,11 +99,16 @@ async function ensureWildcardDns(token, cfg, base) {
   return { ...cfg, dns_record_id: created.id };
 }
 
-/** The note on every DNS record we make. It names this server, so two Sentinels on one Cloudflare account never touch each other's. */
+/** The note on every DNS record we make. It names this server, so two Homeports on one Cloudflare account never touch each other's. */
 function recordComment() {
   let id = settingsService.get('install_id');
   if (!id) { id = crypto.randomBytes(6).toString('hex'); settingsService.set('install_id', id); }
-  return `Managed by Sentinel (${id})`;
+  return `Managed by Homeport (${id})`;
+}
+
+/** Made by this server, also when the product was called Sentinel. */
+function isOurRecord(record) {
+  return !!record && typeof record.comment === 'string' && record.comment.replace('Sentinel', 'Homeport') === recordComment();
 }
 
 /** Does *.<base> already send this name to the tunnel? (A wildcard covers exactly one level, and not the bare domain.) */
@@ -112,7 +118,7 @@ function coveredByWildcard(host) {
 }
 
 /** Send one name of our zone to the tunnel: the main domain itself, or a name two levels deep. Never replaces a record that
- *  Sentinel did not make. (Cloudflare allows a CNAME on the bare domain; mail and TXT records next to it are fine.) */
+ *  Homeport did not make. (Cloudflare allows a CNAME on the bare domain; mail and TXT records next to it are fine.) */
 async function pointHere(host) {
   const token = needToken();
   const cfg = readCfg();
@@ -125,8 +131,8 @@ async function pointHere(host) {
   if (!record) {
     id = (await cf('POST', `/zones/${cfg.zone_id}/dns_records`, { token, body })).id;
   } else if (record.type !== 'CNAME' || record.content !== target) {
-    const ours = record.type === 'CNAME' && record.comment === recordComment(); // made by this server, for an earlier tunnel
-    if (!ours) throw new CloudflareError('CONFLICT', `${host} already points to ${record.content} (${record.type} record). Delete that record in Cloudflare, DNS, then press Try again. Sentinel does not replace records it did not make.`);
+    const ours = record.type === 'CNAME' && isOurRecord(record); // made by this server, for an earlier tunnel
+    if (!ours) throw new CloudflareError('CONFLICT', `${host} already points to ${record.content} (${record.type} record). Delete that record in Cloudflare, DNS, then press Try again. Homeport does not replace records it did not make.`);
     await cf('PUT', `/zones/${cfg.zone_id}/dns_records/${record.id}`, { token, body });
   } else if (record.comment !== recordComment()) {
     return; // it already points here, but a person made it: leave it out of what we clean up
@@ -169,10 +175,10 @@ async function connect({ token, baseDomain }) {
 
   const existing = await cf('GET', `/zones/${cfg.zone_id}/dns_records`, { token, query: { name: `*.${base}` } });
   const clash = Array.isArray(existing) ? existing[0] : null;
-  const ours = clash && typeof clash.comment === 'string' && (clash.comment === recordComment() || clash.comment === 'Managed by Sentinel'); // (the note without an id is from before it had one)
+  const ours = isOurRecord(clash) || (clash && ['Managed by Homeport', 'Managed by Sentinel'].includes(clash.comment)); // (the note without an id is from before it had one)
   if (ours) cfg.dns_record_id = clash.id; // left behind by an earlier setup of ours: adopt it instead of refusing
   if (clash && !ours && clash.id !== previous.dns_record_id) {
-    throw new CloudflareError('CONFLICT', `A DNS record for *.${base} already exists (${clash.type} ${clash.content}). Remove it or pick another base domain; Sentinel will not overwrite it.`);
+    throw new CloudflareError('CONFLICT', `A DNS record for *.${base} already exists (${clash.type} ${clash.content}). Remove it or pick another base domain; Homeport will not overwrite it.`);
   }
 
   settingsService.setSecret('cloudflare_token', token);
@@ -203,7 +209,7 @@ function buildIngress() {
   const base = settingsService.baseDomain();
   const upstream = process.env.APP_UPSTREAM_HOST || process.env.HEALTH_HOST || 'localhost';
   const rules = new Map();
-  if (base) rules.set(`sentinel.${base}`, `http://localhost:${config.PORT}`);
+  if (base) for (const host of dashboardHosts(base)) rules.set(host, `http://localhost:${config.PORT}`);
   const domainService = require('./domainService');
   const viaNginx = domainService.internalNginx() ? `http://localhost:${process.env.NGINX_LISTEN_PORT || 8080}` : null;
   for (const app of appConfigService.getAllAppConfigs()) {
@@ -255,7 +261,7 @@ function status() {
     tunnel_id: cfg ? cfg.tunnel_id || null : null,
     tunnel_hostname: tunnelHostname(),
     wildcard_dns: !!(cfg && cfg.dns_record_id),
-    dashboard_url: base && isConnected() ? `https://sentinel.${base}` : null,
+    dashboard_url: base && isConnected() ? `https://homeport.${base}` : null,
     hostnames: cfg && cfg.hostnames ? cfg.hostnames : [],
     last_sync_at: cfg ? cfg.last_sync_at || null : null,
     last_sync_error: cfg ? cfg.last_sync_error || null : null,

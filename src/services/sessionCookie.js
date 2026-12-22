@@ -1,6 +1,6 @@
 // The cookie that keeps a person signed in (the refresh token).
 //
-// Apps live on sibling names of the dashboard (shop.<base> next to sentinel.<base>, or <base> itself). For a browser those are
+// Apps live on sibling names of the dashboard (shop.<base> next to homeport.<base>, or <base> itself). For a browser those are
 // the "same site", so SameSite does not keep them apart. Two things do:
 //   - over HTTPS the cookie is called __Host-refreshToken: browsers refuse that name from any other host, so an app cannot
 //     plant its own session in somebody's browser;

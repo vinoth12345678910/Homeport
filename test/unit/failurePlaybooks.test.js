@@ -12,7 +12,7 @@ Object.assign(process.env, {
   DATA_PATH: DATA,
   SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
   GITHUB_WEBHOOK_SECRET: 'x',
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
 });
 
 const { RULES, diagnose } = require('../../src/services/failurePlaybooks');

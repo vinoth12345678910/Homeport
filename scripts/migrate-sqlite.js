@@ -5,7 +5,7 @@ const fs = require('fs');
 process.env.SCRIPTS_PATH = process.env.SCRIPTS_PATH || path.join(__dirname);
 process.env.DATA_PATH = process.env.DATA_PATH || path.join(__dirname, '..', 'data');
 process.env.REPOS_BASE_PATH = process.env.REPOS_BASE_PATH || path.join(__dirname, '..', 'repos');
-process.env.SENTINEL_API_KEY = process.env.SENTINEL_API_KEY || 'migration-script-key';
+process.env.HOMEPORT_API_KEY = process.env.HOMEPORT_API_KEY || 'migration-script-key';
 process.env.GITHUB_WEBHOOK_SECRET = process.env.GITHUB_WEBHOOK_SECRET || 'migration-script-secret';
 
 const { getDb } = require('../src/db');

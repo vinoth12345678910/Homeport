@@ -21,7 +21,7 @@ exit 0
 
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'), GITHUB_WEBHOOK_SECRET: 'x',
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', PATH: `${BIN}:${process.env.PATH}`,
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', PATH: `${BIN}:${process.env.PATH}`,
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef', ROUTING_MODE: 'none',
 });
 delete process.env.BASE_DOMAIN;
@@ -36,7 +36,7 @@ const results = [];
 function t(name, fn) { results.push([name, fn]); }
 let base; let server;
 const setActive = (repo, name) => { fs.mkdirSync(path.join(REPOS, repo), { recursive: true }); fs.writeFileSync(path.join(REPOS, repo, 'active_container.txt'), `${name}\n`); };
-const api = (url) => fetch(base + url, { headers: { 'x-api-key': process.env.SENTINEL_API_KEY } }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }));
+const api = (url) => fetch(base + url, { headers: { 'x-api-key': process.env.HOMEPORT_API_KEY } }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }));
 
 t('a running container is reported as running', () => {
   setActive('shop', 'shop'); process.env.FAKE_DOCKER = 'true|false|0|false';

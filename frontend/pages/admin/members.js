@@ -22,7 +22,7 @@ import { formatDate } from '@/lib/utils'
 
 const ROLE_HELP = {
   owner: 'Everything, on every app. Manages people, roles and keys.',
-  developer: 'Deploys, rolls back and edits settings on the apps they create or are given.',
+  developer: 'Deploys previews, asks for production deploys and edits settings on the apps they create or are given.',
   viewer: 'Read-only on the apps they are given. Never sees variable values.',
 }
 
@@ -238,7 +238,7 @@ export default function AdminMembersPage() {
                   <TableCell className="text-muted-foreground">{m.role === 'owner' ? 'All' : reach.size}
                     {m.role !== 'owner' && m.apps?.via_team?.length > 0 && <div className="text-xs">{m.apps.via_team.length} via team</div>}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{m.created_at ? formatDate(m.created_at) : '—'}</TableCell>
+                  <TableCell className="stamp text-muted-foreground">{m.created_at ? formatDate(m.created_at) : '—'}</TableCell>
                   <TableCell>
                     <Select value={m.role} onValueChange={v => changeRole(m, v)} disabled={lastOwner}>
                       <SelectTrigger size="sm" className="w-32" aria-label={`Role of ${m.username}`} title={lastOwner ? 'There must always be one owner' : undefined}>

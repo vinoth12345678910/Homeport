@@ -8,7 +8,7 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', BASE_URL: 'https://sentinel.example/sentinel',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', BASE_URL: 'https://homeport.example/homeport',
 });
 delete process.env.ALERT_WEBHOOK_URL;
 
@@ -31,7 +31,7 @@ const app = require('../../src/app');
 
 const SLACK = 'https://hooks.slack.com/services/T000/B000/abcdefgh1234';
 const DISCORD = 'https://discord.com/api/webhooks/123456/tokentokentoken9876';
-const KEY = process.env.SENTINEL_API_KEY;
+const KEY = process.env.HOMEPORT_API_KEY;
 let base; let server;
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
@@ -96,9 +96,9 @@ t('crash alert goes to Slack and Discord with the autopsy link and a valid signe
   assert.ok(slack.body.text.includes('myapp crashed') && slack.body.text.includes('exit code 137') && slack.body.text.includes('out of memory'));
   assert.ok(slack.body.text.includes('Rolled back to deploy-myapp-1'));
   assert.ok(slack.body.text.includes('Likely cause: Out of memory'));
-  assert.ok(slack.body.text.includes('https://sentinel.example/sentinel/dashboard/apps/myapp/autopsy?id=aut_1'));
+  assert.ok(slack.body.text.includes('https://homeport.example/homeport/dashboard/apps/myapp/autopsy?id=aut_1'));
   assert.ok(typeof discord.body.content === 'string' && !('text' in discord.body));
-  const link = slack.body.text.match(/https:\/\/sentinel\.example\/sentinel\/rollback\/(\S+)/);
+  const link = slack.body.text.match(/https:\/\/homeport\.example\/homeport\/rollback\/(\S+)/);
   assert.ok(link, 'rollback link present');
   const verified = safeRollout.verifyRollbackToken(link[1]);
   assert.strictEqual(verified.repo_name, 'myapp');
@@ -197,7 +197,7 @@ t('API: test alert with no channel is a 409, and a stranger gets 404', async () 
   appConfigService.createAppConfig('empty', 'https://github.com/x/empty');
   assert.strictEqual((await call('POST', '/apps/empty/alerts/test')).status, 409);
   const { getDb } = require('../../src/db');
-  getDb().prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('mallory', 'm@x.io', 'x', 'mallory-key-123456', 'member')").run();
+  getDb().prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('mallory', 'm@x.io', 'x', ?, 'member')").run(require('../../src/services/authService').hashToken('mallory-key-123456'));
   assert.strictEqual((await call('GET', '/apps/myapp/alerts', { key: 'mallory-key-123456' })).status, 404);
   assert.strictEqual((await call('PUT', '/apps/myapp/alerts', { key: 'mallory-key-123456', body: { enabled_events: [] } })).status, 404);
   assert.strictEqual((await call('POST', '/apps/myapp/alerts/test', { key: 'mallory-key-123456' })).status, 404);

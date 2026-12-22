@@ -42,15 +42,15 @@ fi
 
 validate_args "REPO_NAME" "$REPO_NAME" "DEPLOYMENT_ID" "$DEPLOYMENT_ID" "REPO_URL" "$REPO_URL" "COMMIT_HASH" "$COMMIT_HASH" "HOST_PORT" "$HOST_PORT" "CONTAINER_PORT" "$CONTAINER_PORT" "HEALTH_PATH" "$HEALTH_PATH"
 
-IS_SENTINEL=false
+IS_HOMEPORT=false
 REPO_NAME_LOWER=$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')
-if [ "$REPO_NAME_LOWER" = "sentinel" ]; then
-    IS_SENTINEL=true
-    log_info "Detected Sentinel self-deploy — using PM2 path"
-    # This path replaces the running Sentinel on the server itself: never with a branch nobody approved
+if [ "$REPO_NAME_LOWER" = "homeport" ] || [ "$REPO_NAME_LOWER" = "sentinel" ]; then
+    IS_HOMEPORT=true
+    log_info "Detected Homeport self-deploy — using PM2 path"
+    # This path replaces the running Homeport on the server itself: never with a branch nobody approved
     if [ "$IS_PREVIEW" = true ]; then
-        log_error "Sentinel itself has no previews: only its production branch is deployed"
-        update_state "FAILED" "Sentinel itself has no previews: only its production branch is deployed"
+        log_error "Homeport itself has no previews: only its production branch is deployed"
+        update_state "FAILED" "Homeport itself has no previews: only its production branch is deployed"
         exit 1
     fi
 fi
@@ -155,12 +155,12 @@ elif [ "$GUARD_RC" -ne 0 ]; then
     log_warn "Pre-flight Guard error (exit $GUARD_RC) — continuing without it"
 fi
 
-if [ "$IS_SENTINEL" = true ]; then
-    log_info "Stage 2: Deploying Sentinel via PM2"
+if [ "$IS_HOMEPORT" = true ]; then
+    log_info "Stage 2: Deploying Homeport via PM2"
     DEPLOY_EXIT=0
-    run_step "Deploy-Sentinel" ./deploy-sentinel.sh "$REPO_NAME" "$DEPLOYMENT_ID" "$HOST_PORT" "$HEALTH_PATH" || DEPLOY_EXIT=$?
+    run_step "Deploy-Homeport" ./deploy-homeport.sh "$REPO_NAME" "$DEPLOYMENT_ID" "$HOST_PORT" "$HEALTH_PATH" || DEPLOY_EXIT=$?
     if [ "$DEPLOY_EXIT" -ne 0 ]; then
-        log_error "Sentinel self-deploy failed"
+        log_error "Homeport self-deploy failed"
         update_state "FAILED_AT_DEPLOY"
         exit 1
     fi
@@ -179,7 +179,7 @@ else
         exit 1
     fi
     if [ "$DEPLOY_EXIT" -eq 21 ]; then
-        log_info "Canary rollout started — Sentinel takes it from here (see the app's Deploy strategy tab)"
+        log_info "Canary rollout started — Homeport takes it from here (see the app's Deploy strategy tab)"
         exit 0
     fi
     if [ "$DEPLOY_EXIT" -ne 0 ] && [ "$IS_PREVIEW" = true ]; then
@@ -222,7 +222,7 @@ log_info "Stage 5: Configuring Nginx reverse proxy"
 
 CUSTOM_DOMAINS=""
 if [ "$IS_PREVIEW" = false ]; then
-    APP_DATA=$(curl -s -H "x-api-key: $SENTINEL_API_KEY" "$BACKEND_URL/apps/$REPO_NAME" 2>/dev/null || echo "{}")
+    APP_DATA=$(curl -s -H "x-api-key: $HOMEPORT_API_KEY" "$BACKEND_URL/apps/$REPO_NAME" 2>/dev/null || echo "{}")
     CUSTOM_DOMAINS=$(echo "$APP_DATA" | python3 -c "
 import sys,json
 try:
@@ -251,7 +251,7 @@ if [ "$IS_PREVIEW" = false ] && [ -n "${APP_DOMAIN+set}" ]; then
         case "$CUSTOM_DOMAINS" in *,*) CUSTOM_DOMAINS="${CUSTOM_DOMAINS#*,}" ;; *) CUSTOM_DOMAINS="" ;; esac
     fi
 fi
-# The app's own address, chosen by Sentinel (an owner may have changed the name). Set but empty: another app has that name.
+# The app's own address, chosen by Homeport (an owner may have changed the name). Set but empty: another app has that name.
 APP_DOMAIN="${APP_DOMAIN-${REPO_LOWER}.${BASE_DOMAIN}}"
 
 NGINX_DOMAIN=""
@@ -333,7 +333,7 @@ sys.stdout.write(json.dumps({
             ENC_BRANCH=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$BRANCH")
             curl -s -o /dev/null -X PUT "$BACKEND_URL/apps/$REPO_NAME/previews/$ENC_BRANCH" \
                 -H "Content-Type: application/json" \
-                -H "x-api-key: $SENTINEL_API_KEY" \
+                -H "x-api-key: $HOMEPORT_API_KEY" \
                 -d "$PREVIEW_DATA" || log_warn "Failed to register preview with backend"
         else
             log_warn "Failed to build preview JSON payload"
@@ -350,7 +350,7 @@ sys.stdout.write(json.dumps({
         if [ -n "$DOMAIN_DATA" ]; then
             curl -s -o /dev/null -X PATCH "$BACKEND_URL/apps/$REPO_NAME/domain" \
                 -H "Content-Type: application/json" \
-                -H "x-api-key: $SENTINEL_API_KEY" \
+                -H "x-api-key: $HOMEPORT_API_KEY" \
                 -d "$DOMAIN_DATA" || log_warn "Failed to register domain with backend"
         else
             log_warn "Failed to build domain JSON payload"
@@ -365,14 +365,14 @@ sys.stdout.write(json.dumps({'preview_branch': os.environ['BRANCH'], 'host_port'
 " 2>/dev/null || echo "")
         ENC_BRANCH=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$BRANCH")
         [ -n "$PREVIEW_DATA" ] && curl -s -o /dev/null -X PUT "$BACKEND_URL/apps/$REPO_NAME/previews/$ENC_BRANCH" \
-            -H "Content-Type: application/json" -H "x-api-key: $SENTINEL_API_KEY" -d "$PREVIEW_DATA" || log_warn "Failed to register preview with backend"
+            -H "Content-Type: application/json" -H "x-api-key: $HOMEPORT_API_KEY" -d "$PREVIEW_DATA" || log_warn "Failed to register preview with backend"
         log_info "Preview $BRANCH is on port $HOST_PORT"
     fi
 else
     log_warn "Nginx config generation failed — deployment still healthy but may not be accessible via domain"
 fi
 
-if [ "$IS_SENTINEL" = false ]; then
+if [ "$IS_HOMEPORT" = false ]; then
     docker image prune -f --filter "label=sentinel.managed=true" --filter "until=24h" >/dev/null 2>&1 || true
 fi
 

@@ -72,7 +72,7 @@ function verifyChain(expectedHead) {
 
   for (const row of rows) {
     if (!row.hash) {
-      if (started) return broken(row.id, 'row without a hash inside the chain (inserted outside Sentinel?)');
+      if (started) return broken(row.id, 'row without a hash inside the chain (inserted outside Homeport?)');
       continue;
     }
     started = true;

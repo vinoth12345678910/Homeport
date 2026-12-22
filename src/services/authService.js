@@ -7,12 +7,14 @@ const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || crypto.randomBytes(64).
 const ACCESS_EXPIRY = '15m';
 const REFRESH_EXPIRY_DAYS = 7;
 
-function generateAccessToken(user) {
+const newSessionId = () => crypto.randomBytes(16).toString('hex');
+
+function generateAccessToken(user, sid = newSessionId()) {
   // Never dated before the person's last password change: tokens from before it (also in the same second) are refused
   const row = getDb().prepare('SELECT sessions_from FROM users WHERE id = ?').get(user.id);
   const iat = Math.max(Math.floor(Date.now() / 1000), (row && row.sessions_from) || 0);
   return jwt.sign(
-    { id: user.id, username: user.username, role: user.role, iat },
+    { id: user.id, username: user.username, role: user.role, sid, iat },
     ACCESS_SECRET,
     { expiresIn: ACCESS_EXPIRY }
   );
@@ -22,9 +24,9 @@ function hashToken(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
 }
 
-function generateRefreshToken(user) {
+function generateRefreshToken(user, sid = newSessionId()) {
   const token = jwt.sign(
-    { id: user.id, username: user.username, jti: crypto.randomBytes(16).toString('hex') },
+    { id: user.id, username: user.username, sid, jti: crypto.randomBytes(16).toString('hex') },
     REFRESH_SECRET,
     { expiresIn: `${REFRESH_EXPIRY_DAYS}d` }
   );
@@ -34,6 +36,11 @@ function generateRefreshToken(user) {
   db.prepare('INSERT INTO refresh_tokens (user_id, token, expires_at) VALUES (?, ?, ?)').run(user.id, hashToken(token), expiresAt);
 
   return token;
+}
+
+/** Both tokens of one sign-in. They share a session id, which a refresh keeps. */
+function startSession(user, sid = newSessionId()) {
+  return { accessToken: generateAccessToken(user, sid), refreshToken: generateRefreshToken(user, sid) };
 }
 
 function verifyAccessToken(token) {
@@ -78,6 +85,7 @@ function generateApiKey() {
 
 module.exports = {
   hashToken,
+  startSession,
   generateAccessToken,
   generateRefreshToken,
   verifyAccessToken,

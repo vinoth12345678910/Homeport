@@ -44,11 +44,8 @@ function log(user, action, resourceType, resourceId, details, opts) {
       ip_address: requestIp(opts),
     };
     if (process.env.AUDIT_CHAIN === '1') {
-      try { insertChained(db, entry); return; } catch (err) {
-        console.error(`audit chain error: ${err.message}`);
-        const hasChain = db.prepare('SELECT 1 FROM audit_log WHERE hash IS NOT NULL LIMIT 1').get();
-        if (hasChain) return;
-      }
+      // Fails open: an entry without a hash is flagged by the verification, which is better than no entry at all
+      try { insertChained(db, entry); return; } catch (err) { console.error(`audit chain error: ${err.message}`); }
     }
     insertPlain(db, entry);
   } catch {}

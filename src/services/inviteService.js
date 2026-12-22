@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const { getDb } = require('../db');
 const accessService = require('./accessService');
+const setupCode = require('./setupCode');
 const { validateRepoName } = require('../middleware/validateInput');
 
 const DEFAULT_TTL_HOURS = 72;
@@ -23,7 +24,7 @@ function nowSql() { return sqlTime(Date.now()); }
  */
 function createInvite({ role, apps = [], teamId = null, note = '', ttlHours = DEFAULT_TTL_HOURS, createdBy = null }) {
   const normalized = accessService.normalizeRole(role);
-  if (!accessService.ROLES.includes(normalized) || !['owner', 'developer', 'viewer'].includes(String(role).toLowerCase())) {
+  if (typeof role !== 'string' || !accessService.ROLES.includes(role.toLowerCase())) {
     throw new InviteError('role must be owner, developer or viewer');
   }
   const hours = Number(ttlHours);
@@ -69,8 +70,11 @@ function signupStatus() {
   return { first_user: first, open: first || process.env.OPEN_SIGNUP === '1' };
 }
 
-function signupDecision(inviteToken) {
-  if (userCount() === 0) return { allowed: true, role: 'owner', invite: null };
+function signupDecision(inviteToken, code) {
+  if (userCount() === 0) {
+    if (setupCode.matches(code)) return { allowed: true, role: 'owner', invite: null };
+    return { allowed: false, message: 'That is not the setup code of this server. It is printed when the server starts, and kept in the file setup-code in its data folder.' };
+  }
   if (inviteToken) {
     const invite = findValidInvite(inviteToken);
     if (!invite) return { allowed: false, message: 'This invite is invalid, already used or has expired. Ask your owner for a new one.' };

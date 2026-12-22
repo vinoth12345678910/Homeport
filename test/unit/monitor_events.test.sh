@@ -26,7 +26,7 @@ case "$1" in inspect) echo cid123;; events) :;; esac
 D
 OUT2="$(run)"; echo "$OUT2" | grep -q 'rc=1' && ok "returns 1 when nothing crashed" || bad "quiet case: $OUT2"
 
-# TEST1 (docs/bugs/BATCH5/SPEC.md): a deploy replaces the container while the monitor is reading events. The death of the old one
+# TEST1: a deploy replaces the container while the monitor is reading events. The death of the old one
 # is the deploy's own doing; a crash of the new one in the same look is real.
 cat > "$TMP/bin/docker" <<'D'
 #!/bin/bash
@@ -55,7 +55,7 @@ loop() { # <docker status> -> what the monitor wrote to its rollback log
 #!/bin/bash
 case "\$1 \$3" in events*) ;; "inspect {{.State.Running}}"*) echo "false false 137 $1";; inspect*) echo "cid123 $1";; esac
 D
-  ( cd "$d/scripts" && PATH="$TMP/bin:$PATH" REPOS_DIR="$d/repos" DATA_PATH= BACKEND_URL= SENTINEL_API_KEY= MONITOR_POLL_SECONDS=1 ROLLBACK_SETTLE_SECONDS=30 \
+  ( cd "$d/scripts" && PATH="$TMP/bin:$PATH" REPOS_DIR="$d/repos" DATA_PATH= BACKEND_URL= HOMEPORT_API_KEY= MONITOR_POLL_SECONDS=1 ROLLBACK_SETTLE_SECONDS=30 \
       exec bash ./monitor.sh app http://127.0.0.1:9/health >/dev/null 2>&1 ) & local pid=$!
   sleep 4; pkill -P $pid 2>/dev/null; kill $pid 2>/dev/null; wait $pid 2>/dev/null; cat "$d/rollbacks" 2>/dev/null
 }

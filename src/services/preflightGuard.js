@@ -72,7 +72,7 @@ function scanSecrets(sourceDir) {
     const rel = path.relative(sourceDir, file);
 
     if (ENV_FILE_NAME.test(name) && !ENV_TEMPLATE_SUFFIX.test(name)) {
-      push(warnings, { rule: 'committed-env-file', file: rel, line: 1, message: 'Environment file committed to the repository; keep secrets in Sentinel env vars instead' });
+      push(warnings, { rule: 'committed-env-file', file: rel, line: 1, message: 'Environment file committed to the repository; keep secrets in Homeport env vars instead' });
     }
     if (!shouldScanContent(name)) continue;
 
@@ -202,7 +202,7 @@ function scanDockerfile(sourceDir) {
       rule: 'root-user',
       file,
       line: lastFromLine,
-      message: 'Image runs as root unless a USER is set; Sentinel runs containers as uid 1000, so the app must work as a non-root user',
+      message: 'Image runs as root unless a USER is set; Homeport runs containers as uid 1000, so the app must work as a non-root user',
     });
   }
   return { blocking, warnings };

@@ -9,7 +9,7 @@ class CentralError extends Error {
 
 const K = { url: 'central_url', id: 'central_instance_id', secret: 'central_secret', key: 'central_public_key', self: 'central_self_url', name: 'central_name', pending: 'central_pending' };
 
-function configuredCentral() { return (process.env.SENTINEL_CENTRAL_URL || settings.get(K.url) || '').replace(/\/+$/, ''); }
+function configuredCentral() { return (process.env.HOMEPORT_CENTRAL_URL || settings.get(K.url) || '').replace(/\/+$/, ''); }
 function isLinked() { return !!(settings.get(K.id) && settings.get(K.key)); }
 
 function cleanUrl(raw) {
@@ -66,7 +66,7 @@ async function call(method, base, path, { body, auth } = {}) {
 async function startLink({ central, name, url } = {}) {
   if (isLinked()) throw new CentralError('ALREADY_LINKED', 'This server is already linked. Unlink it first.');
   const base = cleanUrl(central) || configuredCentral();
-  if (!base) throw new CentralError('NO_CENTRAL', 'No central account service address: pass --central https://... or set SENTINEL_CENTRAL_URL');
+  if (!base) throw new CentralError('NO_CENTRAL', 'No central account service address: pass --central https://... or set HOMEPORT_CENTRAL_URL');
   const self = cleanUrl(url) || selfUrl();
   if (!self) throw new CentralError('INVALID', 'This server has no public address yet. Give it one (--url https://...), or connect a domain first.');
   const label = String(name || require('os').hostname()).slice(0, 60);

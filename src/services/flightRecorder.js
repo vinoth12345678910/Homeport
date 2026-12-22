@@ -290,7 +290,9 @@ function handleCrash(repoName, deploymentId, crashInfo) {
   if (target) {
     autopsy.rolled_back_to = target.deployment_id;
     autopsy.rollback_status = 'pending';
-  } else if (!info.recovered && !autopsy.drill) {
+  } else if (info.recovered) {
+    autopsy.rollback_reason = 'The app was restarted at once, so no rollback was needed.';
+  } else if (!autopsy.drill) {
     autopsy.rollback_reason = safeRollout.previousImageIsPreview(repoName)
       ? 'The previous build is a preview; production is never rolled back to a preview. Roll back by hand to a production version.'
       : 'No previous successful image exists to roll back to (deploy a second version first).';

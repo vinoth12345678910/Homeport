@@ -1,5 +1,5 @@
 const isVercel = Boolean(process.env.VERCEL)
-const basePath = isVercel ? '' : '/sentinel'
+const basePath = isVercel ? '' : '/homeport'
 
 const nextConfig = {
   ...(isVercel ? {} : { output: 'export' }),

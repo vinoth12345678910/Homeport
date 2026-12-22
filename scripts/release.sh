@@ -34,7 +34,7 @@ fi
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
-PKG="$STAGE/sentinel"
+PKG="$STAGE/homeport"
 mkdir -p "$PKG/frontend" "$PKG/repos" "$PKG/data" "$PKG/logs"
 
 for item in server.js package.json package-lock.json ecosystem.config.js nginx.conf .env.example README.md LICENSE src scripts; do
@@ -44,15 +44,15 @@ find "$PKG/scripts" -name '*.bak' -delete
 cp -Rp "$FRONTEND_OUT" "$PKG/frontend/out"
 
 mkdir -p "$OUT_DIR"
-ARCHIVE="$OUT_DIR/sentinel-$VERSION.tar.gz"
-tar -czf "$ARCHIVE" -C "$STAGE" sentinel
+ARCHIVE="$OUT_DIR/homeport-$VERSION.tar.gz"
+tar -czf "$ARCHIVE" -C "$STAGE" homeport
 
 if command -v sha256sum >/dev/null 2>&1; then
-  (cd "$OUT_DIR" && sha256sum "sentinel-$VERSION.tar.gz" > "sentinel-$VERSION.tar.gz.sha256")
+  (cd "$OUT_DIR" && sha256sum "homeport-$VERSION.tar.gz" > "homeport-$VERSION.tar.gz.sha256")
 else
-  (cd "$OUT_DIR" && shasum -a 256 "sentinel-$VERSION.tar.gz" > "sentinel-$VERSION.tar.gz.sha256")
+  (cd "$OUT_DIR" && shasum -a 256 "homeport-$VERSION.tar.gz" > "homeport-$VERSION.tar.gz.sha256")
 fi
 
 echo "Release written: $ARCHIVE"
 echo "Checksum:        $ARCHIVE.sha256"
-echo "On the server: tar -xzf $(basename "$ARCHIVE") && cd sentinel && npm ci --omit=dev && cp .env.example .env && npm run prod"
+echo "On the server: tar -xzf $(basename "$ARCHIVE") && cd homeport && npm ci --omit=dev && cp .env.example .env && npm run prod"

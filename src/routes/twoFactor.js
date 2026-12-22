@@ -3,6 +3,7 @@
 //   POST   /auth/2fa/setup       { password }        a new key for your phone: { secret, uri }          (any signed-in user)
 //   POST   /auth/2fa/enable      { code }            turn it on; answers with the backup codes, once    (any signed-in user)
 //   POST   /auth/2fa/disable     { password, code }  turn it off                                        (any signed-in user)
+//   POST   /auth/confirm         { password | code } before a dangerous action (services/confirmService.js)    (any signed-in user)
 //   DELETE /members/:id/2fa                          turn it off for somebody who lost their phone      (members.manage)
 //
 // Wrong passwords and codes answer 400 or 403, never 401: the dashboard takes a 401 as "your session ended".
@@ -17,6 +18,8 @@ const sessionCookie = require('../services/sessionCookie');
 const passwordService = require('../services/passwordService');
 const trailService = require('../services/trailService');
 const twoFactor = require('../services/twoFactorService');
+const confirmService = require('../services/confirmService');
+const personalKeyService = require('../services/personalKeyService');
 
 const router = express.Router();
 const guard = [authMiddleware, apiRateLimiter, accountRateLimiter];
@@ -51,9 +54,11 @@ router.post('/auth/2fa/enable', guard, safely(async (req, res) => {
   if (!codes) return res.status(400).json({ message: 'That code is not right. Wait for a new one on your phone and try again.' });
   // Whoever else is signed in as this person never showed a code
   authService.endAllSessions(req.user.id);
-  sessionCookie.set(req, res, authService.generateRefreshToken(req.user));
+  const hadKey = personalKeyService.remove(req.user.id);
+  const { accessToken, refreshToken } = authService.startSession(req.user);
+  sessionCookie.set(req, res, refreshToken);
   auditLogService.log(req.user, 'auth.2fa_enable', 'user', req.user.id);
-  res.json({ backup_codes: codes, accessToken: authService.generateAccessToken(req.user) });
+  res.json({ backup_codes: codes, api_key_deleted: hadKey, accessToken });
 }));
 
 router.post('/auth/2fa/disable', guard, safely(async (req, res) => {
@@ -64,6 +69,16 @@ router.post('/auth/2fa/disable', guard, safely(async (req, res) => {
   twoFactor.disable(req.user.id);
   auditLogService.log(req.user, 'auth.2fa_disable', 'user', req.user.id);
   res.json({ message: 'Phone codes are off' });
+}));
+
+router.post('/auth/confirm', guard, safely(async (req, res) => {
+  if (!req.user.session) return res.status(400).json({ message: 'An API key cannot confirm. Sign in with your own account.' });
+  if (twoFactor.isEnabled(req.user.id)) {
+    const result = twoFactor.check(req.user.id, bodyOf(req).code, trailService.clientIp(req));
+    if (result !== 'ok') return refuseCode(res, req.user, result);
+  } else if (!await passwordIsRight(req, res)) return;
+  auditLogService.log(req.user, 'auth.confirm', 'user', req.user.id);
+  res.json({ token: confirmService.confirm(req.user.session) });
 }));
 
 router.delete('/members/:id/2fa', authMiddleware, apiRateLimiter, (req, res) => {

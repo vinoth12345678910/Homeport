@@ -3,9 +3,10 @@ const policy = require('../services/policy');
 const accessService = require('../services/accessService');
 const identityService = require('../services/identityService');
 const auditLogService = require('../services/auditLogService');
+const confirmService = require('../services/confirmService');
 const { validateRepoName } = require('./validateInput');
 
-const PAGE_PREFIXES = ['/_next', '/styles', '/dashboard', '/admin', '/login', '/rollback', '/invite', '/tailwind.css', '/favicon'];
+const PAGE_PREFIXES = ['/_next', '/styles', '/dashboard', '/admin', '/login', '/cli', '/rollback', '/invite', '/tailwind.css', '/favicon'];
 
 function isPageRequest(req) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
@@ -34,6 +35,11 @@ function deny(req, res, status, message, detail) {
   return res.status(status).json({ message });
 }
 
+/** A key cannot show that its owner is there, and whoever found one must not be able to take over. */
+function refuseKey(res) {
+  return res.status(403).json({ code: 'api_key_refused', message: 'A personal API key cannot do this. Sign in and do it yourself.' });
+}
+
 function enforcePolicy(req, res, next) {
   const hit = policy.match(req.method, req.path);
 
@@ -46,10 +52,11 @@ function enforcePolicy(req, res, next) {
   const { spec, params } = hit;
   if (spec === 'public') return next();
 
-  const auth = identityService.authenticate(req, { allowQueryToken: !!spec.sse });
+  const auth = identityService.authenticate(req);
   if (auth.error) return res.status(401).json({ message: auth.error });
   req.user = auth.user;
   if (spec === 'auth') return next();
+  if (spec === 'person') return req.user.personalKey ? refuseKey(res) : next();
 
   let repo = null;
   if (spec.app) {
@@ -63,10 +70,13 @@ function enforcePolicy(req, res, next) {
     if (!validateRepoName(repo)) return res.status(400).json({ message: 'Invalid repository name' });
   }
 
-  const decision = accessService.check(req.user, spec.perm, repo);
+  const decision = spec.perm ? accessService.check(req.user, spec.perm, repo) : { allowed: true };
   if (!decision.allowed) {
     return deny(req, res, decision.status, decision.reason, { permission: spec.perm, app: repo, role: req.user.role });
   }
+  const level = typeof spec.confirm === 'function' ? spec.confirm(req) : spec.confirm;
+  if (level && req.user.personalKey) return refuseKey(res);
+  if (level && confirmService.missing(req, level)) return confirmService.ask(req, res);
   return next();
 }
 

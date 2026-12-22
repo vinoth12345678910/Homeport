@@ -82,7 +82,7 @@ function inspectConfig(confPath) {
 async function applySplit({ confPath, stablePort, canaryPort, canaryPercent }) {
   if (!confPath) throw new TrafficError('NO_CONFIG', 'This app has no nginx configuration yet (deploy it once first)');
   const info = inspectConfig(confPath);
-  if (!info) throw new TrafficError('NO_UPSTREAM', 'The nginx configuration of this app has no Sentinel upstream block: redeploy once so it is regenerated');
+  if (!info) throw new TrafficError('NO_UPSTREAM', 'The nginx configuration of this app has no Homeport upstream block: redeploy once so it is regenerated');
 
   const block = renderUpstream({ name: info.upstream, stablePort, canaryPort, canaryPercent });
   const b = info.text.indexOf(BEGIN);

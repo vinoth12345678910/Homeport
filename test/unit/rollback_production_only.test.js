@@ -1,5 +1,5 @@
 // Run: node test/unit/rollback_production_only.test.js
-// B2 (docs/bugs/B2/SPEC.md): production is only ever rolled back to a build that was deployed to production. A preview
+// B2: production is only ever rolled back to a build that was deployed to production. A preview
 // (feature or fork branch) is never a rollback target: not per deployment, not through a signed link, not through the
 // plain rollback's previous_image.txt, and not through the Flight Recorder's automatic rollback.
 // Real Express app on a random port; stub pipeline.sh, rollback.sh and docker, so nothing real is touched.
@@ -21,7 +21,7 @@ fs.writeFileSync(path.join(BIN, 'docker'), '#!/bin/bash\nexit 1\n', { mode: 0o75
 
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: SCRIPTS, GITHUB_WEBHOOK_SECRET: 'x',
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', PATH: `${BIN}:${process.env.PATH}`,
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', PATH: `${BIN}:${process.env.PATH}`,
 });
 
 const unhandled = [];
@@ -37,7 +37,7 @@ const canaryService = require('../../src/services/canaryService');
 const { createDeployment } = require('../../src/models/deployment');
 const app = require('../../src/app');
 
-const KEY = process.env.SENTINEL_API_KEY;
+const KEY = process.env.HOMEPORT_API_KEY;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 function t(name, fn) { results.push([name, fn]); }
@@ -110,7 +110,7 @@ t('T1b: a failure to write the stamp never stops the deploy from starting', () =
   try {
     assert.doesNotThrow(() => pipelineService.trigger('myapp', d.deployment_id, 'https://github.com/owner/myapp.git', 'HEAD', 4601, 3000, '/health', 'feature/q'));
   } finally { deploymentService.patch = realPatch; }
-  const log = fs.readFileSync(path.join(REPOS, 'myapp', 'logs', 'sentinel.log'), 'utf8');
+  const log = fs.readFileSync(path.join(REPOS, 'myapp', 'logs', 'homeport.log'), 'utf8');
   assert.match(log, new RegExp(`\\[${d.deployment_id}\\] Could not record preview=true on the deployment: disk full`));
 });
 
@@ -187,7 +187,7 @@ t('T7: automatic rollback after a crash never picks a preview, and its last-reso
   const fb = flightRecorder.handleCrash('fbapp', 'deploy-fbapp-1', { reason: 'exit_code', exit_code: 1, oom_killed: false });
   assert.strictEqual(fb.rolled_back_to || null, null, `rolled back to ${fb.rolled_back_to}`);
   // The reason is not stored with the autopsy (no column for it); it is written to the app's log.
-  const log = fs.readFileSync(path.join(REPOS, 'fbapp', 'logs', 'sentinel.log'), 'utf8');
+  const log = fs.readFileSync(path.join(REPOS, 'fbapp', 'logs', 'homeport.log'), 'utf8');
   assert.match(log, new RegExp(`Crash autopsy ${fb.id} recorded \\(reason=exit_code, rollback=none: The previous build is a preview`));
   await sleep(300);
   assert.strictEqual(rollbackCalls().length, n, 'rollback.sh ran');

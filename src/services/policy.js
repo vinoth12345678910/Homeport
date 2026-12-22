@@ -1,6 +1,7 @@
 
 const deploymentService = require('./deploymentService');
 const flightRecorder = require('./flightRecorder');
+const { normalizeRole } = require('./accessService');
 
 const NOT_FOUND = Symbol('not-found');
 const { validateDeploymentId } = require('../middleware/validateInput');
@@ -16,8 +17,12 @@ const repoOfDeployment = (key) => (req, p) => {
 };
 
 const app = (perm, extra) => Object.assign({ perm, app: 'repoName' }, extra || {});
-const org = (perm) => ({ perm });
+const org = (perm, extra) => ({ perm, ...extra });
+const CONFIRM = { confirm: 'session' };
+const CONFIRM_ALWAYS = { confirm: 'fresh' };
+const CONFIRM_ROLE = { confirm: (req) => (normalizeRole(req.body && req.body.role) === 'owner' ? 'fresh' : 'session') };
 
+// 'public', 'auth' (anybody signed in, also with a key) or 'person' (not with a personal key: it is about how you sign in)
 const TABLE = [
   ['POST', '/webhook', 'public'],
   ['GET', '/health', 'public'],
@@ -26,6 +31,10 @@ const TABLE = [
   ['POST', '/auth/login', 'public'],
   ['POST', '/auth/refresh', 'public'],
   ['POST', '/auth/logout', 'public'],
+  ['POST', '/auth/cli/start', 'public'],
+  ['POST', '/auth/cli/poll', 'public'],
+  ['GET', '/auth/cli/:code', 'person'],
+  ['POST', '/auth/cli/:code', 'person'],
   ['GET', '/central/public', 'public'],
   ['GET', '/central/start', 'public'],
   ['GET', '/central/callback', 'public'],
@@ -38,10 +47,13 @@ const TABLE = [
   ['GET', '/status/:repoName', 'public'],
 
   ['GET', '/users/me', 'auth'],
-  ['POST', '/auth/password', 'auth'],                               // your own password; the current one is checked inside
-  ['POST', '/auth/2fa/setup', 'auth'],                              // your own phone codes; password or code are checked inside
-  ['POST', '/auth/2fa/enable', 'auth'],
-  ['POST', '/auth/2fa/disable', 'auth'],
+  ['POST', '/auth/password', 'person'],                             // your own password; the current one is checked inside
+  ['POST', '/auth/2fa/setup', 'person'],                            // your own phone codes; password or code are checked inside
+  ['POST', '/auth/2fa/enable', 'person'],
+  ['POST', '/auth/2fa/disable', 'person'],
+  ['POST', '/auth/confirm', 'person'],
+  ['POST', '/auth/api-key', CONFIRM_ALWAYS],
+  ['DELETE', '/auth/api-key', 'auth'],
   ['GET', '/orgs/me', 'auth'],
   ['GET', '/overview', 'auth'],
   ['GET', '/apps', 'auth'],
@@ -49,15 +61,16 @@ const TABLE = [
   ['GET', '/projects', 'auth'],
   ['GET', '/projects/:id', 'auth'],
   ['GET', '/github/repos', 'auth'],
+  ['GET', '/github/env-template', org('app.create')],
   ['GET', '/github/status', 'auth'],
-  ['POST', '/github/device/start', 'auth'],
-  ['POST', '/github/device/poll', 'auth'],
-  ['POST', '/auth/github/disconnect', 'auth'],
+  ['POST', '/github/device/start', 'person'],
+  ['POST', '/github/device/poll', 'person'],
+  ['POST', '/auth/github/disconnect', 'person'],
   ['GET', '/teams', 'auth'],
   ['GET', '/teams/:id', 'auth'],
   ['GET', '/central/status', 'auth'],
-  ['POST', '/central/connect', 'auth'],
-  ['DELETE', '/central/connect', 'auth'],
+  ['POST', '/central/connect', CONFIRM],
+  ['DELETE', '/central/connect', 'person'],
   ['GET', '/settings/domain', 'auth'],
 
   ['POST', '/apps/import', org('app.create')],
@@ -80,25 +93,25 @@ const TABLE = [
   ['GET', '/trail', org('trail.view')],
   ['GET', '/overview/admin', org('trail.view')],
   ['GET', '/trail/export', org('trail.view')],
-  ['POST', '/central/link/start', org('settings.manage')],
+  ['POST', '/central/link/start', org('settings.manage', CONFIRM)],
   ['POST', '/central/link/poll', org('settings.manage')],
-  ['DELETE', '/central', org('settings.manage')],
-  ['PUT', '/settings/domain', org('settings.manage')],
-  ['PUT', '/settings/github', org('settings.manage')],
-  ['POST', '/settings/cloudflare', org('settings.manage')],
+  ['DELETE', '/central', org('settings.manage', CONFIRM)],
+  ['PUT', '/settings/domain', org('settings.manage', CONFIRM)],
+  ['PUT', '/settings/github', org('settings.manage', CONFIRM)],
+  ['POST', '/settings/cloudflare', org('settings.manage', CONFIRM)],
   ['POST', '/settings/cloudflare/sync', org('settings.manage')],
-  ['DELETE', '/settings/cloudflare', org('settings.manage')],
+  ['DELETE', '/settings/cloudflare', org('settings.manage', CONFIRM)],
   ['GET', '/keys', org('keys.manage')],
-  ['POST', '/keys/rotate', org('keys.manage')],
+  ['POST', '/keys/rotate', org('keys.manage', CONFIRM)],
   ['GET', '/users', org('members.manage')],
-  ['PATCH', '/users/:id', org('members.manage')],
+  ['PATCH', '/users/:id', org('members.manage', CONFIRM_ROLE)],
   ['PATCH', '/orgs/me', org('members.manage')],
   ['GET', '/members', org('members.manage')],
-  ['PATCH', '/members/:id', org('members.manage')],
-  ['DELETE', '/members/:id', org('members.manage')],
-  ['DELETE', '/members/:id/2fa', org('members.manage')],
+  ['PATCH', '/members/:id', org('members.manage', CONFIRM_ROLE)],
+  ['DELETE', '/members/:id', org('members.manage', CONFIRM)],
+  ['DELETE', '/members/:id/2fa', org('members.manage', CONFIRM_ALWAYS)],
   ['GET', '/invites', org('members.manage')],
-  ['POST', '/invites', org('members.manage')],
+  ['POST', '/invites', org('members.manage', CONFIRM_ROLE)],
   ['DELETE', '/invites/:id', org('members.manage')],
   ['POST', '/teams', org('members.manage')],
   ['PATCH', '/teams/:id', org('members.manage')],
@@ -119,14 +132,14 @@ const TABLE = [
   ['GET', '/apps/:repoName/quarantine', app('app.view')],
   ['GET', '/apps/:repoName/chaos/:drillId', app('app.view')],
   ['GET', '/apps/:repoName/logs', app('app.view')],
-  ['GET', '/apps/:repoName/logs/stream', app('app.view', { sse: true })],
+  ['GET', '/apps/:repoName/logs/stream', app('app.view')],
   ['GET', '/apps/:repoName/autopsies', app('app.view')],
   ['GET', '/apps/:repoName/alerts', app('app.view')],
   ['GET', '/apps/:repoName/tunnel', app('app.view')],
   ['GET', '/autopsies/:id', { perm: 'app.view', app: repoOfAutopsy }],
   ['GET', '/deployments/:deploymentId', { perm: 'app.view', app: repoOfDeployment('deploymentId') }],
   ['GET', '/deployments/:deploymentId/logs', { perm: 'app.view', app: repoOfDeployment('deploymentId') }],
-  ['GET', '/deployments/:id/logs/stream', { perm: 'app.view', app: repoOfDeployment('id'), sse: true }],
+  ['GET', '/deployments/:id/logs/stream', { perm: 'app.view', app: repoOfDeployment('id') }],
 
   ['POST', '/apps/:repoName/deploy', app('app.deploy')],
   ['POST', '/apps/:repoName/deployments/:deploymentId/rollback', app('app.deploy.production')],
@@ -136,7 +149,7 @@ const TABLE = [
   ['POST', '/autopsies/:id/explain', { perm: 'app.deploy', app: repoOfAutopsy }],
 
   ['GET', '/apps/:repoName/env', app('app.env.read')],
-  ['GET', '/apps/:repoName/env/export', app('app.env.read')],
+  ['GET', '/apps/:repoName/env/export', app('app.env.read', CONFIRM)],
   ['POST', '/apps/:repoName/env', app('app.env.write')],
   ['DELETE', '/apps/:repoName/env/:key', app('app.env.write')],
 
@@ -156,7 +169,7 @@ const TABLE = [
   ['POST', '/apps/:repoName/alerts/test', app('app.manage')],
   ['POST', '/apps/:repoName/tunnel', app('app.manage')],
 
-  ['DELETE', '/apps/:repoName', app('app.admin')],
+  ['DELETE', '/apps/:repoName', app('app.admin', CONFIRM)],
   ['POST', '/apps/:repoName/quarantine', app('app.admin')],
   ['POST', '/apps/:repoName/quarantine/release', app('app.admin')],
   ['GET', '/apps/:repoName/quarantine/evidence', app('app.admin')],

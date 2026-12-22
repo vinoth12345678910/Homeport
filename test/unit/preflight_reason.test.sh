@@ -30,7 +30,7 @@ ln -s "$ROOT/src" "$TMP/src"
 
 setup_scripts() { # $1 = "stub-preflight" to replace the guard stage too
   rm -rf "$TMP/scripts"; cp -R "$ROOT/scripts" "$TMP/scripts"
-  local stages="clone_pull build deploy verify rollback nginx-config provision-ssl deploy-sentinel"
+  local stages="clone_pull build deploy verify rollback nginx-config provision-ssl deploy-homeport"
   [ "${1:-}" = "stub-preflight" ] && stages="$stages preflight"
   for s in $stages; do
     cat > "$TMP/scripts/$s.sh" <<EOF
@@ -62,7 +62,7 @@ run_pipeline() {
   export STUB_LOG="$TMP/calls.log" CURL_LOG="$TMP/curl.log"; : > "$STUB_LOG"; : > "$CURL_LOG"
   rm -f "$TMP/repos/app/.deploy.lock"
   OUT="$(cd "$TMP/scripts" && env GUARD_MODE=block "$@" BASE_DOMAIN=example.test PATH="$TMP/bin:$PATH" REPOS_DIR="$TMP/repos" \
-     BACKEND_URL=http://127.0.0.1:9 SENTINEL_API_KEY=k \
+     BACKEND_URL=http://127.0.0.1:9 HOMEPORT_API_KEY=k \
      bash ./pipeline.sh app dep-1 https://github.com/x/app abc 8080 3000 /health "" main 2>&1)"
   RC=$?
   CALLS="$(awk '{print $1}' "$STUB_LOG" | tr '\n' ' ')"

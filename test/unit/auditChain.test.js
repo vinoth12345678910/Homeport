@@ -8,7 +8,7 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   AUDIT_CHAIN_KEY: 'unit-test-chain-key-0123456789',
 });
 delete process.env.AUDIT_CHAIN;
@@ -19,7 +19,7 @@ const auditChain = require('../../src/services/auditChain');
 const app = require('../../src/app');
 delete process.env.AUDIT_CHAIN;
 
-const KEY = process.env.SENTINEL_API_KEY;
+const KEY = process.env.HOMEPORT_API_KEY;
 const db = getDb();
 const rows = () => db.prepare('SELECT * FROM audit_log ORDER BY id').all();
 const user = { id: 1, username: 'alice' };

@@ -14,7 +14,7 @@ fs.writeFileSync(DOCKER, `#!/bin/bash
 # Like real docker: events carry the current time; logs honour --since by printing only once (marker file).
 NOW=$(date +%s)
 case "$1" in
-  events) printf '{"Type":"container","Action":"die","Actor":{"Attributes":{"name":"shop","exitCode":"137"}},"timeNano":%s000000000}\\n' "$NOW"
+  events) printf '{"Type":"container","Action":"die","Actor":{"Attributes":{"name":"shop","exitCode":"1"}},"timeNano":%s000000000}\\n' "$NOW"
           printf '{"Type":"container","Action":"start","Actor":{"Attributes":{"name":"shop-canary"}},"timeNano":%s000000000}\\n' "$NOW" ;;
   ps) echo shop; echo postgres ;;
   logs) if [ "\${@: -1}" = "shop" ] && [ ! -f "${TMP}/logs-done" ]; then touch "${TMP}/logs-done"; echo "listening on :3000"; echo "Error: connect ECONNREFUSED db:5432"; fi ;;
@@ -23,7 +23,7 @@ esac
 
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
   NGINX_ACCESS_LOG: ACCESS, NGINX_ERROR_LOG: ERRLOG, DOCKER_BIN: DOCKER, NODE_LOG_RETENTION_DAYS: '7',
 });
@@ -51,9 +51,25 @@ function addUser(username, role) {
 const all = () => getDb().prepare('SELECT * FROM node_logs ORDER BY id').all();
 const append = (f, text) => fs.appendFileSync(f, text);
 
+// A recent time: a fixed date ages past NODE_LOG_RETENTION_DAYS and the line is removed as soon as it is collected.
+const RECENT = new Date(Date.now() - 3600000).toISOString();
+
+t('Docker events: only our own containers are kept, and red means an app really failed', async () => {
+  appConfigService.createAppConfig('mine', 'https://github.com/acme/mine.git', 1);
+  const row = (Action, name, more = {}, Type = 'container') => nodeLogs.dockerEventRow({ Type, Action, time: 1, Actor: { Attributes: { name, ...more } } });
+  const ours = { 'sentinel.managed': 'true' };
+  for (const skipped of [row('die', 'great_shirley', { exitCode: '0' }), row('die', 'supabase_db', { exitCode: '1' }), row('exec_create: x --password y', 'supabase_db'),
+    row('connect', 'bridge', {}, 'network'), row('exec_start: curl /health', 'mine', ours), row('exec_die', 'mine', ours)]) assert.strictEqual(skipped, null);
+  const level = (exitCode) => row('die', 'mine', { exitCode }).level;
+  assert.deepStrictEqual(['0', '143', '137', '1', '139'].map(level), ['info', 'warn', 'warn', 'error', 'error']);
+  assert.strictEqual(row('oom', 'mine').level, 'error');
+  assert.deepStrictEqual([row('start', 'mine-pv-dev', ours).app, row('start', 'mine-candidate').app, row('start', 'gone', ours).app], ['mine', 'mine', null]);
+  getDb().prepare("DELETE FROM app_configs WHERE repo_name = 'mine'").run();
+});
+
 t('collects all sources, with a level and the app where known', async () => {
   fs.mkdirSync(path.join(REPOS, 'shop', 'logs'), { recursive: true });
-  append(path.join(REPOS, 'shop', 'logs', 'sentinel.log'), '[2026-12-04T10:00:00.000Z] [WARN] [deploy-shop-1] Canary aborted: 3 failed checks\n');
+  append(path.join(REPOS, 'shop', 'logs', 'homeport.log'), `[${RECENT}] [WARN] [deploy-shop-1] Canary aborted: 3 failed checks\n`);
   append(path.join(REPOS, 'shop', 'logs', 'pipeline.log'), '[BUILD] step 3/7 RUN npm ci\n[DEPLOY] ERROR container did not become healthy\n');
   append(ACCESS, '1.2.3.4 - - [04/Dec/2026:10:00:00 +0000] "GET / HTTP/1.1" 200 12 "-" "curl"\n1.2.3.4 - - [04/Dec/2026:10:00:01 +0000] "GET /api HTTP/1.1" 502 0 "-" "curl"\n');
   append(ERRLOG, '2026/12/04 10:00:01 [error] 12#12: *1 connect() failed (111: Connection refused) while connecting to upstream\n');
@@ -61,18 +77,18 @@ t('collects all sources, with a level and the app where known', async () => {
   assert.ok(run.added >= 8, JSON.stringify(run));
   const rows = all();
   const find = (src, text) => rows.find((r) => r.source === src && r.message.includes(text));
-  assert.strictEqual(find('sentinel', 'Canary aborted').level, 'warn');
-  assert.strictEqual(find('sentinel', 'Canary aborted').app, 'shop');
-  assert.strictEqual(find('sentinel', 'Canary aborted').at, '2026-12-04T10:00:00.000Z');
+  assert.strictEqual(find('homeport', 'Canary aborted').level, 'warn');
+  assert.strictEqual(find('homeport', 'Canary aborted').app, 'shop');
+  assert.strictEqual(find('homeport', 'Canary aborted').at, RECENT);
   assert.strictEqual(find('pipeline', 'did not become healthy').level, 'error');
   assert.strictEqual(find('nginx', '" 502 ').level, 'error');
   assert.strictEqual(find('nginx', '" 200 ').level, 'info');
   assert.strictEqual(find('nginx', 'connect() failed').level, 'error');
   const die = find('docker', 'die shop');
-  assert.strictEqual(die.level, 'error'); assert.match(die.message, /exit 137/); assert.strictEqual(die.app, 'shop');
+  assert.strictEqual(die.level, 'error'); assert.match(die.message, /exit 1/); assert.strictEqual(die.app, 'shop');
   assert.strictEqual(find('docker', 'start shop-canary').app, 'shop', 'canary container belongs to its app');
   assert.strictEqual(find('container', 'ECONNREFUSED').level, 'error');
-  assert.ok(!rows.some((r) => r.source === 'container' && r.message.includes('postgres')), 'only Sentinel apps are read');
+  assert.ok(!rows.some((r) => r.source === 'container' && r.message.includes('postgres')), 'only Homeport apps are read');
 });
 
 t('nothing is read twice; new lines are picked up', async () => {
@@ -127,7 +143,7 @@ t('API: filters, search (literal %), live tail and summary for the owner', async
   assert.ok(sum.sources.nginx.error >= 1 && sum.errors_24h >= 4);
   assert.ok(sum.apps.includes('shop'));
   const dl = await call('GET', '/nodelogs/download?source=docker', people.olivia);
-  assert.match(dl.headers.get('content-disposition'), /sentinel-node-logs-/);
+  assert.match(dl.headers.get('content-disposition'), /homeport-node-logs-/);
   assert.match(await dl.text(), /ERROR docker\/shop container die shop/);
 });
 

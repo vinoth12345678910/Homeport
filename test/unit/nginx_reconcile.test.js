@@ -8,7 +8,7 @@ echo "# fake" > "${SITES}/sentinel-$(echo "$3" | sed 's/[^a-zA-Z0-9-]/-/g').conf
 `, { mode: 0o755 });
 Object.assign(process.env, {
   REPOS_BASE_PATH: path.join(TMP, 'repos'), DATA_PATH: path.join(TMP, 'data'), SCRIPTS_PATH: SCRIPTS, NGINX_SITES_AVAILABLE: SITES,
-  INTERNAL_NGINX: '1', ROUTING_MODE: 'tunnel', BASE_DOMAIN: 'example.test', SENTINEL_API_KEY: 'k-aaaaaaaaaaaaaaaaaaaa', GITHUB_WEBHOOK_SECRET: 'x',
+  INTERNAL_NGINX: '1', ROUTING_MODE: 'tunnel', BASE_DOMAIN: 'example.test', HOMEPORT_API_KEY: 'k-aaaaaaaaaaaaaaaaaaaa', GITHUB_WEBHOOK_SECRET: 'x',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
 });
 const apps = require('../../src/services/appConfigService');

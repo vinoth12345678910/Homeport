@@ -7,6 +7,7 @@ import { StatusBadge, LogBox } from '@/components/shell/parts'
 import api from '@/lib/api'
 
 const MAX_LINES = 1000
+const NO_CONTAINER = /No such container/i // said again at every reconnect until the app is deployed
 const NO_DOCKER = /docker\.sock|docker daemon|Cannot connect to the Docker|failed to connect to the docker API/i
 
 export default function LogsTab({ repoName }) {
@@ -20,7 +21,7 @@ export default function LogsTab({ repoName }) {
 
   useEffect(() => {
     if (!repoName) return undefined
-    let es = null
+    let stop = null
     let cancelled = false
     setLines([]); setError('')
 
@@ -29,18 +30,12 @@ export default function LogsTab({ repoName }) {
       .catch(e => { if (!cancelled) setError(e.message) })
       .finally(() => {
         if (cancelled || !api.token) return
-        es = new EventSource(`${process.env.NEXT_PUBLIC_API_URL || ''}/apps/${encodeURIComponent(repoName)}/logs/stream?tail=0&token=${encodeURIComponent(api.token)}`)
-        es.onopen = () => setLive(true)
-        es.onerror = () => setLive(false)
-        es.onmessage = (ev) => {
-          if (pausedRef.current) return
-          try {
-            const data = JSON.parse(ev.data)
-            if (typeof data.line === 'string') setLines(prev => [...prev, data.line].slice(-MAX_LINES))
-          } catch {}
-        }
+        stop = api.stream(`/apps/${encodeURIComponent(repoName)}/logs/stream?tail=0`, {
+          onLive: setLive,
+          onData: ({ line }) => { if (!pausedRef.current && typeof line === 'string') setLines(prev => (prev.at(-1) === line && NO_CONTAINER.test(line) ? prev : [...prev, line].slice(-MAX_LINES))) },
+        })
       })
-    return () => { cancelled = true; if (es) es.close() }
+    return () => { cancelled = true; stop?.() }
   }, [repoName])
 
   useEffect(() => { if (!paused && box.current) box.current.scrollTop = box.current.scrollHeight }, [lines, paused])
@@ -60,7 +55,7 @@ export default function LogsTab({ repoName }) {
       <CardContent>
         {error && <p className="mb-2 text-sm text-muted-foreground">{error}</p>}
         {lines.length > 0 && lines.every(l => NO_DOCKER.test(l)) ? (
-          <Alert className="border-warning/30 bg-warning-soft">
+          <Alert variant="warning">
             <TriangleAlert className="text-warning" />
             <AlertTitle>Docker is not running on this server</AlertTitle>
             <AlertDescription>The app runs in a Docker container, so there are no live logs until Docker is started and the app is deployed again.</AlertDescription>

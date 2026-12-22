@@ -19,7 +19,7 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   CHAOS_DRILL: '1', CHAOS_POLL_MS: '300', CHAOS_COOLDOWN_SECONDS: '0.05',
 });
 const chaosService = require('../../src/services/chaosService');
@@ -47,7 +47,7 @@ t('real kill: the platform brings the app back -> recovered, with a measured tim
   assert.deepStrictEqual([d.restored_by_sentinel, d.rolled_back], [false, false]);
   assert.strictEqual(running(), 'true');
 });
-t('real kill, nothing recovers it: Sentinel restores the container and reports not_recovered', async () => {
+t('real kill, nothing recovers it: Homeport restores the container and reports not_recovered', async () => {
   await sleep(100);
   process.env.CHAOS_RECOVERY_TIMEOUT_SECONDS = '2';
   const { drill_id } = chaosService.runDrill('myapp', user);

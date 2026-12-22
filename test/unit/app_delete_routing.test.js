@@ -1,5 +1,5 @@
 // Run: node test/unit/app_delete_routing.test.js
-// T1 (docs/bugs/T1/SPEC.md): deleting an app must leave it reachable at none of its addresses: no Cloudflare route
+// T1: deleting an app must leave it reachable at none of its addresses: no Cloudflare route
 // for its automatic, custom or preview domains, no nginx block, no per-app cloudflared. Routing runs with
 // ROUTING_MODE=tunnel and INTERNAL_NGINX=1 against temp nginx folders, a stub docker, a fake cloudflared and a local
 // mock of the Cloudflare tunnel-configuration API, so nothing real is touched.
@@ -27,7 +27,7 @@ exec sleep 30
 
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: SCRIPTS, GITHUB_WEBHOOK_SECRET: 'x',
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
   ROUTING_MODE: 'tunnel', INTERNAL_NGINX: '1', NGINX_SITES_AVAILABLE: AVAIL, NGINX_SITES_ENABLED: ENABLED,
   NGINX_RELOAD_CMD: 'true', PATH: `${BIN}:${process.env.PATH}`,
@@ -73,7 +73,7 @@ process.on('exit', () => {
   fs.rmSync(TMP, { recursive: true, force: true });
 });
 
-const KEY = process.env.SENTINEL_API_KEY;
+const KEY = process.env.HOMEPORT_API_KEY;
 const BASE = 'example.com';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
@@ -126,7 +126,7 @@ t('O1+O2: the deleted app\'s automatic, custom and preview hostnames are gone fr
   const hosts = lastHosts();
   for (const h of [domain, 'shop.example.org', `feat--shop.${BASE}`]) assert.ok(!hosts.includes(h), `${h} must not be routed after the delete`);
   assert.ok(hosts.includes(`keeper.${BASE}`), 'another app keeps its route');
-  assert.ok(hosts.includes(`sentinel.${BASE}`), 'Sentinel keeps its own route');
+  assert.ok(hosts.includes(`homeport.${BASE}`), 'Homeport keeps its own route');
   const ingress = cf.pushes[cf.pushes.length - 1];
   assert.deepStrictEqual(ingress[ingress.length - 1], { service: 'http_status:404' });
 });

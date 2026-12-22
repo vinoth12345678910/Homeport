@@ -1,7 +1,7 @@
 {
-  "name": "sentinel-desktop",
+  "name": "homeport-desktop",
   "version": "1.0.0",
-  "description": "Sentinel desktop app: all your Sentinel servers in one window",
+  "description": "Homeport desktop app: all your Homeport servers in one window",
   "main": "main.js",
   "private": true,
   "scripts": { "start": "electron .", "test": "node test/instances.test.js" },

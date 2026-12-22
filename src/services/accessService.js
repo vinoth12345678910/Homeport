@@ -1,4 +1,4 @@
-// Roles, permissions and who may reach which app (docs/ROADMAP_ROUND2.md, MVP item 1).
+// Roles, permissions and who may reach which app.
 //
 // Three roles (Admin is folded into Owner for the MVP):
 //   owner      everything, on every app
@@ -38,7 +38,7 @@ const ROLE_PERMISSIONS = {
 const CREATOR_PERMISSIONS = ['app.admin'];
 
 function normalizeRole(raw) {
-  const r = String(raw || '').toLowerCase();
+  const r = typeof raw === 'string' ? raw.toLowerCase() : '';
   if (r === 'owner' || r === 'admin') return 'owner';
   if (r === 'developer' || r === 'member') return 'developer';
   return 'viewer';

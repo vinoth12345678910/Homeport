@@ -1,4 +1,4 @@
-// Phone-code sign-in: a second step after the password (docs/bugs/BATCH5/SPEC.md).
+// Phone-code sign-in: a second step after the password.
 //
 // The code is the standard one every authenticator app makes (TOTP, RFC 6238: SHA-1, 6 digits, a new one every 30 seconds).
 // users.totp_secret_encrypted holds the key shared with the phone. It is only a proposal until totp_enabled_at is set.
@@ -46,8 +46,8 @@ function propose(userId) {
   const secret = base32(crypto.randomBytes(20));
   const r = getDb().prepare('UPDATE users SET totp_secret_encrypted = ?, totp_last_step = 0 WHERE id = ? AND totp_enabled_at IS NULL').run(encrypt(secret), userId);
   if (!r.changes) return null;
-  const label = encodeURIComponent(`Sentinel:${load(userId).username}`);
-  return { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Sentinel` };
+  const label = encodeURIComponent(`Homeport:${load(userId).username}`);
+  return { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Homeport` };
 }
 
 // Each code works once: the step it belongs to is remembered, and only later ones are accepted.

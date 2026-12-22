@@ -37,7 +37,7 @@ app.use(cors({
   origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : ['http://localhost:3001', 'http://localhost:3000'],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'x-confirm'],
 }));
 const cspDirectives = {
   defaultSrc: ["'self'"],
@@ -65,16 +65,20 @@ app.use('/', webhookRoutes);
 app.use(express.json({ limit: '1mb' }));
 
 app.use((req, res, next) => {
-  if (req.url === '/sentinel' || req.url.startsWith('/sentinel/') || req.url.startsWith('/sentinel?')) {
-    req.url = req.url.slice('/sentinel'.length) || '/';
-  }
-  next();
+  const [, prefix, rest] = /^(\/homeport|\/sentinel)(?=[/?]|$)(.*)$/s.exec(req.url) || [];
+  if (!prefix) return next();
+  req.url = rest.startsWith('/') ? rest : `/${rest}`;
+  // Links from before the rename (invites, bookmarks) land on the page under its new address
+  if (prefix === '/sentinel' && enforcePolicy.isPageRequest(req)) return res.redirect(301, `/homeport${rest}`);
+  return next();
 });
 
 app.use(enforcePolicy);
 
 app.use('/', healthRoutes);
 app.use('/', authRoutes);
+app.use('/', require('./routes/cliLogin'));
+app.use('/', require('./routes/personalKey'));
 app.use('/', memberRoutes);
 app.use('/', canaryRoutes);
 app.use('/', githubRoutes);
@@ -109,10 +113,12 @@ const frontendOut = path.join(__dirname, '..', 'frontend', 'out');
 
 app.use('/_next', express.static(path.join(frontendOut, '_next')));
 app.use('/styles', express.static(path.join(frontendOut, 'styles')));
-app.get('/favicon.ico', (req, res) => res.status(204).end());
+const sendIcon = (req, res) => res.sendFile(path.join(frontendOut, 'favicon.svg'), (err) => { if (err && !res.headersSent) res.status(204).end(); });
+app.get('/favicon.ico', sendIcon);
+app.get('/favicon.svg', sendIcon);
 app.get('/tailwind.css',(req, res) => res.sendFile(path.join(frontendOut, 'tailwind.css')));
 
-// Pages are never kept by the browser: one served again from its cache keeps the security headers of an older Sentinel (Safari
+// Pages are never kept by the browser: one served again from its cache keeps the security headers of an older Homeport (Safari
 // stayed without styles that way). The scripts and styles they load have their own names per version and are cached.
 app.use((req, res, next) => {
   if (enforcePolicy.isPageRequest(req)) res.set('Cache-Control', 'no-store');
@@ -151,6 +157,7 @@ app.get('/admin/domain',(req, res) => res.sendFile(path.join(frontendOut, 'admin
 app.get('/admin/nodelogs', (req, res) => res.sendFile(path.join(frontendOut, 'admin/nodelogs.html')));
 app.get('/admin/audit-scan', (req, res) => res.sendFile(path.join(frontendOut, 'admin/audit-scan.html')));
 
+app.get('/cli', (req, res) => res.sendFile(path.join(frontendOut, 'cli.html')));
 app.get('/login', (req, res) => res.sendFile(path.join(frontendOut, 'login.html')));
 
 app.get('/', (req, res) => res.sendFile(path.join(frontendOut, 'index.html')));

@@ -17,6 +17,7 @@ import api from '@/lib/api'
 import { useGuard, useAuth } from '@/lib/AuthContext'
 import { formatDate } from '@/lib/utils'
 import GithubConnect from '@/components/github/GithubConnect'
+import ApiKeyCard from '@/components/security/ApiKeyCard'
 import TwoFactorCard from '@/components/security/TwoFactorCard'
 
 const GITHUB_ERRORS = {
@@ -44,7 +45,7 @@ function Field({ icon: Icon, label, children }) {
   )
 }
 
-function PasswordCard() {
+function PasswordCard({ onChanged }) {
   const EMPTY = { current: '', wanted: '', again: '' }
   const [f, setF] = useState(EMPTY)
   const [busy, setBusy] = useState(false)
@@ -59,7 +60,11 @@ function PasswordCard() {
     e.preventDefault(); setError('')
     if (f.wanted !== f.again) return setError('The two new passwords are not the same.')
     setBusy(true)
-    try { await api.changePassword(f.current, f.wanted); setF(EMPTY); toast.success('Password changed', { description: 'Every other device was signed out.' }) }
+    try {
+      const done = await api.changePassword(f.current, f.wanted)
+      setF(EMPTY); onChanged()
+      toast.success('Password changed', { description: `Every other device was signed out.${done?.api_key_deleted ? ' Your API key was deleted.' : ''}` })
+    }
     catch (err) { setError(err.message) } finally { setBusy(false) }
   }
   return (
@@ -86,10 +91,10 @@ function PasswordCard() {
 function Command({ cmd }) {
   const copy = async () => { try { await navigator.clipboard.writeText(cmd); toast.success('Copied') } catch { toast.message(cmd) } }
   return (
-    <div className="flex items-center gap-2 rounded-lg bg-[#121210] py-1.5 pr-1.5 pl-3 font-mono text-xs text-[#E8E4DA]">
-      <span className="text-primary">$</span>
+    <div className="flex items-center gap-2 dark rounded-sm border border-log-border bg-log py-1.5 pr-1.5 pl-3 font-mono text-xs text-foreground">
+      <span className="text-accent-foreground">$</span>
       <span className="min-w-0 flex-1 truncate">{cmd}</span>
-      <Button variant="ghost" size="icon" className="size-7 text-[#8F8B80] hover:bg-white/10 hover:text-white" onClick={copy} aria-label={`Copy ${cmd}`}><Copy className="size-3.5" /></Button>
+      <Button variant="ghost" size="icon" className="size-7" onClick={copy} aria-label={`Copy ${cmd}`}><Copy className="size-3.5" /></Button>
     </div>
   )
 }
@@ -99,6 +104,7 @@ export default function SettingsPage() {
   const { role } = useAuth()
   const router = useRouter()
   const [me, setMe] = useState(null)
+  const reload = () => api.getMe().then(setMe).catch(() => {})
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const { github, github_error } = router.query
@@ -121,15 +127,15 @@ export default function SettingsPage() {
       <PageHeader title="Settings" description="Your account, GitHub and the command line." />
 
       {github === 'connected' && (
-        <Alert className="mb-4 border-success/30 bg-success-soft text-success">
-          <CircleCheck /><AlertDescription className="text-success">GitHub is connected.</AlertDescription>
+        <Alert variant="success" className="mb-4">
+          <CircleCheck /><AlertDescription>GitHub is connected.</AlertDescription>
         </Alert>
       )}
       <ErrorAlert>{github_error ? (GITHUB_ERRORS[github_error] || `GitHub error: ${github_error}`) : ''}</ErrorAlert>
 
       <Card className="mb-6">
         <CardContent className="flex flex-wrap items-center gap-4">
-          <span className="flex size-14 items-center justify-center rounded-full bg-primary font-display text-2xl font-bold text-primary-foreground uppercase">{String(me.username || '?').slice(0, 1)}</span>
+          <span className="flex size-14 items-center justify-center rounded-sm border bg-accent font-display text-2xl font-semibold text-accent-foreground uppercase">{String(me.username || '?').slice(0, 1)}</span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display text-xl font-semibold">{me.username || '—'}</span>
@@ -157,10 +163,10 @@ export default function SettingsPage() {
           </CardHeader>
           <CardContent className="flex-1">
             {me.github_username ? (
-              <div className="flex items-center gap-3 rounded-lg border bg-success-soft/60 px-4 py-3">
+              <div className="flex items-center gap-3 rounded-sm border bg-accent px-4 py-3">
                 <Github className="size-5" />
                 <span className="flex-1 font-medium">{me.github_username}</span>
-                <span className="inline-flex items-center gap-1.5 text-sm text-success"><CircleCheck className="size-4" /> Connected</span>
+                <span className="inline-flex items-center gap-1.5 text-sm"><CircleCheck className="size-4 text-success" /> Connected</span>
               </div>
             ) : (
               <div className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">
@@ -175,20 +181,22 @@ export default function SettingsPage() {
           </CardFooter>
         </Card>
 
-        <PasswordCard />
+        <PasswordCard onChanged={reload} />
 
-        <TwoFactorCard status={me.two_factor} onChanged={() => api.getMe().then(setMe).catch(() => {})} />
+        <TwoFactorCard status={me.two_factor} onChanged={reload} />
+
+        <ApiKeyCard status={me.personal_key} onChanged={reload} />
 
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><TerminalSquare className="size-4" /> Use the command line</CardTitle>
-            <CardDescription>The sentinel-cloud CLI does the same things as this dashboard from your terminal. Sign in once with your username and password.</CardDescription>
+            <CardDescription>The <code>homeport</code> command does the same things as this dashboard from your terminal. It signs in through this browser.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2 md:grid-cols-2">
-            <Command cmd={`npx sentinel-cloud login ${typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_URL || window.location.origin) : ''}`} />
-            <Command cmd="sentinel apps" />
-            <Command cmd="sentinel deploy <app> --branch main" />
-            <Command cmd="sentinel logs <app> -f" />
+            <Command cmd={`npx homeport-cloud login ${typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_URL || window.location.origin) : ''}`} />
+            <Command cmd="homeport apps" />
+            <Command cmd="homeport deploy <app> --branch main" />
+            <Command cmd="homeport logs <app> -f" />
           </CardContent>
         </Card>
       </div>
@@ -197,7 +205,7 @@ export default function SettingsPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect GitHub?</AlertDialogTitle>
-            <AlertDialogDescription>Sentinel stops reading your repositories. Your GitHub account itself is not changed.</AlertDialogDescription>
+            <AlertDialogDescription>Homeport stops reading your repositories. Your GitHub account itself is not changed.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

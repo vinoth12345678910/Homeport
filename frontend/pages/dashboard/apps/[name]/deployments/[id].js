@@ -10,6 +10,8 @@ import api from '@/lib/api'
 import { useGuard } from '@/lib/AuthContext'
 import { formatDate } from '@/lib/utils'
 
+const RUNNING = ['PENDING', 'STARTED', 'CLONED', 'BUILT', 'DEPLOYED', 'VERIFYING', 'HEALTHY', 'ROLLBACK_STARTED', 'ROLLING_BACK']
+
 function Fact({ label, children }) {
   return (
     <div className="min-w-0">
@@ -36,17 +38,18 @@ export default function DeploymentDetailPage() {
 
   useEffect(() => {
     if (!id || !name || !api.token) return undefined
-    const es = new EventSource(`${process.env.NEXT_PUBLIC_API_URL || ''}/deployments/${encodeURIComponent(id)}/logs/stream?token=${encodeURIComponent(api.token)}`)
-    es.onmessage = (ev) => {
-      try {
-        const data = JSON.parse(ev.data)
-        if (data.line || data.log) setLogs(prev => [...prev, data.line || data.log])
-        if (data.state || data.status) setDep(prev => (prev ? { ...prev, state: data.state || data.status } : prev))
-      } catch { setLogs(prev => [...prev, ev.data]) }
-    }
-    es.onerror = () => es.close()
-    return () => es.close()
+    return api.stream(`/deployments/${encodeURIComponent(id)}/logs/stream`, {
+      onData: ({ line }) => { if (line) setLogs(prev => [...prev, line]) },
+    })
   }, [id, name])
+
+  // The log stream only carries lines, so ask for the state until the deploy is over
+  const running = RUNNING.includes(dep?.state || dep?.status)
+  useEffect(() => {
+    if (!id || !running) return undefined
+    const timer = setInterval(() => api.getDeployment(id).then(d => { if (d) setDep(d) }).catch(() => {}), 3000)
+    return () => clearInterval(timer)
+  }, [id, running])
 
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [logs])
 
@@ -55,7 +58,6 @@ export default function DeploymentDetailPage() {
   if (!dep) return <AppShell title="Not found" crumbs={crumbs}><Card><Empty title="Deployment not found" /></Card></AppShell>
 
   const sha = dep.commit_hash || dep.commit || ''
-  const running = ['PENDING', 'STARTED', 'CLONED', 'BUILT', 'DEPLOYED', 'VERIFYING', 'HEALTHY', 'ROLLBACK_STARTED', 'ROLLING_BACK'].includes(dep.state || dep.status)
   const took = dep.created_at && dep.updated_at ? Math.max(0, Math.round((new Date(dep.updated_at) - new Date(dep.created_at)) / 1000)) : null
 
   return (
@@ -65,7 +67,7 @@ export default function DeploymentDetailPage() {
         description={`${dep.branch || 'main'}${dep.pusher ? ` · by ${dep.pusher}` : ''}${dep.created_at ? ` · ${formatDate(dep.created_at)}` : ''}`}
       />
       {dep.failure_reason && (
-        <Alert variant="destructive" className="mb-6 border-destructive/30 bg-destructive/5">
+        <Alert variant="destructive" className="mb-6">
           <CircleX />
           <AlertTitle>Why it failed</AlertTitle>
           <AlertDescription className="[overflow-wrap:anywhere]">{dep.failure_reason}</AlertDescription>
@@ -83,7 +85,7 @@ export default function DeploymentDetailPage() {
             {dep.target_deployment_id && <Fact label="Restored version"><code className="font-mono text-xs">{dep.target_deployment_id}</code></Fact>}
             {dep.autopsy_id && (
               <Fact label="Caused by a crash">
-                <Link href={`/dashboard/apps/${encodeURIComponent(name)}/autopsy?id=${encodeURIComponent(dep.autopsy_id)}`} className="text-primary hover:underline">Open the autopsy</Link>
+                <Link href={`/dashboard/apps/${encodeURIComponent(name)}/autopsy?id=${encodeURIComponent(dep.autopsy_id)}`} className="text-accent-foreground hover:underline">Open the autopsy</Link>
               </Fact>
             )}
           </dl>

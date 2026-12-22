@@ -23,8 +23,8 @@ trap 'rm -rf "$STAGE"' EXIT
 PKG="$STAGE/package"
 mkdir -p "$PKG/bin" "$PKG/app/frontend" "$OUT_DIR"
 
-cp -p cli/bin/sentinel.js "$PKG/bin/sentinel.js"
-chmod +x "$PKG/bin/sentinel.js"
+cp -p cli/bin/homeport.js "$PKG/bin/homeport.js"
+chmod +x "$PKG/bin/homeport.js"
 cp cli/README.md "$PKG/README.md"
 [ -f LICENSE ] && cp LICENSE "$PKG/LICENSE"
 
@@ -43,9 +43,9 @@ rm -rf "$PKG/app/control-plane/data"
 mkdir -p "$PKG/desktop"
 cp -Rp desktop/package.json desktop/main.js desktop/preload.js desktop/lib desktop/renderer "$PKG/desktop/"
 cp -Rp "$FRONTEND_OUT" "$PKG/app/frontend/out"
-echo "Built by scripts/pack-npm.sh: the dashboard in frontend/out is already built." > "$PKG/app/.sentinel-package"
+echo "Built by scripts/pack-npm.sh: the dashboard in frontend/out is already built." > "$PKG/app/.homeport-package"
 find "$PKG" \( -name '*.bak' -o -name '.DS_Store' -o -name 'node_modules' \) -prune -exec rm -rf {} +
 
 ( cd "$PKG" && npm pack --silent --pack-destination "$OUT_DIR" >/dev/null )
-echo "Package written: $OUT_DIR/sentinel-cloud-$VERSION.tgz"
-echo "Install it:      npm install -g $OUT_DIR/sentinel-cloud-$VERSION.tgz   then   sentinel up"
+echo "Package written: $OUT_DIR/homeport-cloud-$VERSION.tgz"
+echo "Install it:      npm install -g $OUT_DIR/homeport-cloud-$VERSION.tgz   then   homeport up"

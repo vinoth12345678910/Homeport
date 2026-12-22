@@ -14,7 +14,7 @@ const RUNNING_FILE = path.join(TMP, 'running');
 const STARTED_FILE = path.join(TMP, 'started');
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   DOCKER_LOG, UP_FILE, RUNNING_FILE, STARTED_FILE, CHAOS_POLL_MS: '40',
 });
 process.env.PATH = `${BIN}:${process.env.PATH}`;
@@ -100,7 +100,7 @@ t('happy path: killed -> down -> recovered, with a measured timeline and an audi
   assert.deepStrictEqual([d.rolled_back, d.restored_by_sentinel, d.drill, d.autopsy_id], [false, false, true, null]);
   assert.deepStrictEqual([d.image_before, d.image_after], ['myapp:v1', 'myapp:v1']);
   assert.strictEqual(chaosService.activeDrill('myapp'), null);
-  assert.ok(!calls().some((c) => c.startsWith('start')), 'a recovered app is not touched by Sentinel');
+  assert.ok(!calls().some((c) => c.startsWith('start')), 'a recovered app is not touched by Homeport');
   assert.deepStrictEqual(getDb().prepare("SELECT action, username FROM audit_log WHERE resource_id = 'myapp'").all(), [{ action: 'app.chaos_drill', username: 'vinoth' }]);
 });
 t('an autopsy linked by the Flight Recorder while the drill is running survives the watcher\'s own writes', async () => {
@@ -124,7 +124,7 @@ t('recovery by rollback is reported: the app comes back on a different image', a
   const d = chaosService.getDrill('myapp', drill_id);
   assert.deepStrictEqual([d.status, d.rolled_back, d.image_before, d.image_after], ['recovered', true, 'myapp:v1', 'myapp:v0']);
 });
-t('nothing recovers the app: Sentinel restores it and reports not_recovered', async () => {
+t('nothing recovers the app: Homeport restores it and reports not_recovered', async () => {
   reset(); process.env.CHAOS_RECOVERY_TIMEOUT_SECONDS = '0.4';
   const { drill_id } = chaosService.runDrill('myapp', user);
   await chaosService.waitForDrill(drill_id);

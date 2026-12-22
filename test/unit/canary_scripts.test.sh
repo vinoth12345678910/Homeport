@@ -33,7 +33,7 @@ sed -i.bak -e "s#/etc/nginx/sites-available#$TMP/nginx/available#g" -e "s#/etc/n
 printf '#!/bin/bash\nexit "${STUB_VERIFY_RC:-0}"\n' > "$TMP/scripts/verify.sh"; chmod +x "$TMP/scripts/verify.sh"
 
 env_run() {
-  ( cd "$TMP/scripts" && env PATH="$TMP/bin:$PATH" REPOS_DIR="$TMP/repos" BACKEND_URL=http://127.0.0.1:9 SENTINEL_API_KEY=k \
+  ( cd "$TMP/scripts" && env PATH="$TMP/bin:$PATH" REPOS_DIR="$TMP/repos" BACKEND_URL=http://127.0.0.1:9 HOMEPORT_API_KEY=k \
       DEPLOYMENT_ID=dep-1 STUB_DOCKER_LOG="$TMP/docker.log" STUB_CURL_LOG="$TMP/curl.log" $EXTRA_ENV bash "$@" >"$TMP/out.log" 2>&1 )
   RC=$?
 }
@@ -73,7 +73,7 @@ setup_app() {
   echo "app:dep-0" > "$TMP/repos/app/active_image.txt"
   [ "$1" != "-" ] && echo "$1" > "$TMP/repos/app/strategy.txt"
   case "$2" in
-    marker) printf '# sentinel-upstream-begin\nupstream sentinel_app {\n server 127.0.0.1:8080;\n}\n# sentinel-upstream-end\n' > "$TMP/conf.txt"; echo "$TMP/conf.txt" > "$TMP/repos/app/nginx_conf.txt";;
+    marker) printf '# sentinel-upstream-begin\nupstream homeport_app {\n server 127.0.0.1:8080;\n}\n# sentinel-upstream-end\n' > "$TMP/conf.txt"; echo "$TMP/conf.txt" > "$TMP/repos/app/nginx_conf.txt";;
     plain)  printf 'server { proxy_pass http://localhost:8080; }\n' > "$TMP/conf.txt"; echo "$TMP/conf.txt" > "$TMP/repos/app/nginx_conf.txt";;
     none)   :;;
   esac
@@ -88,7 +88,7 @@ contains "A: canary container started" "run .*--name app-canary" "$TMP/docker.lo
 contains "A: the canary runs the NEW image" "app:dep-1" "$TMP/docker.log"
 grep -q '^rm -f app$' "$TMP/docker.log" && bad "A: the stable container must NOT be removed" || ok "A: the stable container is not removed"
 grep -E 'run .*--name app ' "$TMP/docker.log" >/dev/null && bad "A: a stable container must not be started" || ok "A: no replacement stable container started"
-contains "A: Sentinel is told about the canary" "canary/begin" "$TMP/curl.log"
+contains "A: Homeport is told about the canary" "canary/begin" "$TMP/curl.log"
 contains "A: the announcement names the container" '"canary_container": "app-canary"' "$TMP/curl.log"
 contains "A: the announcement carries the image" '"image": "app:dep-1"' "$TMP/curl.log"
 contains "A: the announcement carries the stable port" '"stable_port": 8080' "$TMP/curl.log"
@@ -107,7 +107,7 @@ run_deploy
 check "C: unhealthy canary exits 20" "$RC" "20"
 contains "C: canary removed" "rm -f app-canary" "$TMP/docker.log"
 grep -E 'run .*--name app ' "$TMP/docker.log" >/dev/null && bad "C: stable must not be replaced" || ok "C: stable not replaced"
-lacks "C: Sentinel is not told about a canary that never ran" "canary/begin" "$TMP/curl.log"
+lacks "C: Homeport is not told about a canary that never ran" "canary/begin" "$TMP/curl.log"
 
 for S in standard -; do
   setup_app "$S" marker; EXTRA_ENV=""

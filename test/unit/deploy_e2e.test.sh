@@ -39,7 +39,7 @@ deploy() {
 }
 set_build() { echo "$2" > "$REPOS/$1/builds/current_build.txt"; }
 
-echo "SENTINEL_TEST_VAR=hello" > "$REPOS/$APP/.env.deployment"
+echo "HOMEPORT_TEST_VAR=hello" > "$REPOS/$APP/.env.deployment"
 build_image "$APP:d1" v1 good; build_image "$APP:d2" v2-broken bad; build_image "$APP:d3" v3 good
 
 set_build "$APP" "$APP:d1"
@@ -65,7 +65,7 @@ check "S4 rollback exits 0" "$?" "0"
 wait_body "$PORT" v1 && ok "S4 v1 is serving after rollback" || bad "S4 v1 not serving after rollback"
 check "S4 rolled-back container keeps memory limit" "$(docker inspect -f '{{.HostConfig.Memory}}' "$APP")" "536870912"
 check "S4 rolled-back container runs as uid 1000" "$(docker inspect -f '{{.Config.User}}' "$APP")" "1000:1000"
-case "$(docker inspect -f '{{.Config.Env}}' "$APP")" in *SENTINEL_TEST_VAR=hello*) ok "S4 rolled-back container has its env file";; *) bad "S4 env file missing after rollback";; esac
+case "$(docker inspect -f '{{.Config.Env}}' "$APP")" in *HOMEPORT_TEST_VAR=hello*) ok "S4 rolled-back container has its env file";; *) bad "S4 env file missing after rollback";; esac
 
 set_build "$APP2" "$APP:d3"
 deploy "$APP2" dep-5 "$PORT2" SAFE_ROLLOUT=1; check "S5 first deploy with SAFE_ROLLOUT=1 exits 0" "$?" "0"

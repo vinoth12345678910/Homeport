@@ -8,7 +8,7 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   API_RATE_LIMIT_MAX: '100000',
 });
@@ -68,9 +68,11 @@ t('F3: an ordinary rename still works', async () => {
   assert.strictEqual(r.status, 200); assert.strictEqual(r.json.name, 'three-renamed');
 });
 
-t('S1: /favicon.ico is answered quietly (204), not with a 404 the browser logs as an error', async () => {
+t('S1: /favicon.ico is the Homeport icon, or a quiet 204 when the frontend is not built, never a 404', async () => {
+  const built = require('fs').existsSync(require('path').join(__dirname, '../../frontend/out/favicon.svg'));
   const r = await fetch(base + '/favicon.ico');
-  assert.strictEqual(r.status, 204);
+  assert.strictEqual(r.status, built ? 200 : 204);
+  if (built) assert.match(r.headers.get('content-type'), /^image\/svg\+xml/);
 });
 
 t('import: a bad repository URL is explained without internal field names', async () => {

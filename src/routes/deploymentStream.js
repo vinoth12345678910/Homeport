@@ -8,7 +8,7 @@ const { redactLine } = require('../services/logRedaction');
 const router = express.Router();
 
 function authSSE(req, res, next) {
-  const result = require('../services/identityService').authenticate(req, { allowQueryToken: true });
+  const result = require('../services/identityService').authenticate(req);
   if (result.error) return res.status(401).json({ message: result.error });
   req.user = result.user;
   next();
@@ -19,7 +19,7 @@ const clients = new Map();
 function getLogPaths(repoName) {
   const logDir = path.join(config.REPOS_BASE_PATH, repoName, 'logs');
   return [
-    path.join(logDir, 'sentinel.log'),
+    path.join(logDir, 'homeport.log'),
     path.join(logDir, 'pipeline.log'),
     path.join(logDir, 'rollback.log'),
   ];
@@ -93,7 +93,7 @@ router.get('/deployments/:id/logs/stream', authSSE, (req, res) => {
 
   function checkFiles() {
     const client = clients.get(clientId);
-    if (!client) return;
+    if (!client || res.destroyed || res.writableEnded) return;
     for (const filePath of paths) {
       const { lines, newPos } = getNewLines(filePath, client.positions[filePath] || 0);
       client.positions[filePath] = newPos;
@@ -116,7 +116,9 @@ router.get('/deployments/:id/logs/stream', authSSE, (req, res) => {
 
   const pollInterval = setInterval(checkFiles, 2000);
 
-  req.on('close', () => {
+  require('../services/identityService').watchStream(req, res, repoName);
+
+  res.on('close', () => {
     clients.delete(clientId);
     watchers.forEach(w => { try { w.close(); } catch {} });
     clearInterval(pollInterval);

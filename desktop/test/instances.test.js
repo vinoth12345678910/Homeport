@@ -2,7 +2,7 @@ const assert = require('assert'); const fs = require('fs'); const os = require('
 const inst = require('../lib/instances');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-desk-')); const file = path.join(dir, 'x', 'instances.json');
 let n = 0; const ok = (m) => { n++; console.log(`ok   ${m}`); };
-assert.strictEqual(inst.normalizeUrl('sentinel.example.com'), 'https://sentinel.example.com'); ok('a bare host becomes https');
+assert.strictEqual(inst.normalizeUrl('homeport.example.com'), 'https://homeport.example.com'); ok('a bare host becomes https');
 assert.strictEqual(inst.normalizeUrl('https://a.example.com/path?x=1'), 'https://a.example.com'); ok('only the origin is kept');
 assert.strictEqual(inst.normalizeUrl('http://a.example.com'), null); ok('plain http to the internet is refused');
 assert.strictEqual(inst.normalizeUrl('http://192.168.1.5:3000'), 'http://192.168.1.5:3000'); ok('plain http works on a private network');

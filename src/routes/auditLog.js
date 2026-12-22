@@ -8,7 +8,7 @@ const router = express.Router();
 
 router.get('/audit-log', authMiddleware, requireRole('admin'), apiRateLimiter, (req, res) => {
   try {
-    const { limit, offset, user_id, action, resource_type } = req.query;
+    const { limit, offset, user_id, action, resource_type } = Object.fromEntries(Object.entries(req.query).filter(([, v]) => typeof v === 'string'));
     const rawLimit = parseInt(limit, 10);
     const rawOffset = parseInt(offset, 10);
     const entries = auditLogService.list({

@@ -38,16 +38,16 @@ function platformChecks() {
     const ring = safe(() => require('./encryption').keyringInfo().file, null);
     let mode = null;
     if (ring) mode = safe(() => fs.statSync(ring).mode & 0o777, null);
-    out.push(check('keys.file', 'Keys', 'high', 'Keyring file readable only by Sentinel',
+    out.push(check('keys.file', 'Keys', 'high', 'Keyring file readable only by Homeport',
       mode === null || process.platform === 'win32' ? 'skip' : (mode & 0o077 ? 'fail' : 'pass'),
       mode === null ? 'Keyring not found.' : `${ring} has mode ${mode.toString(8)}.`,
       `chmod 600 ${ring}`));
   }
 
-  const apiKey = env('SENTINEL_API_KEY');
+  const apiKey = env('HOMEPORT_API_KEY');
   out.push(check('auth.apikey', 'Access', 'high', 'Pipeline API key is long and random',
-    apiKey.length >= 32 ? 'pass' : 'fail', `SENTINEL_API_KEY is ${apiKey.length} characters.`,
-    'Set SENTINEL_API_KEY to at least 32 random characters, e.g. `openssl rand -hex 32`, then restart Sentinel.'));
+    apiKey.length >= 32 ? 'pass' : 'fail', `HOMEPORT_API_KEY is ${apiKey.length} characters.`,
+    'Set HOMEPORT_API_KEY to at least 32 random characters, e.g. `openssl rand -hex 32`, then restart Homeport.'));
   const jwtOk = env('JWT_ACCESS_SECRET').length >= 32 && env('JWT_REFRESH_SECRET').length >= 32;
   out.push(check('auth.jwt', 'Access', 'medium', 'Sign-in secrets are fixed (sessions survive a restart)',
     jwtOk ? 'pass' : 'warn',
@@ -55,7 +55,7 @@ function platformChecks() {
     'Set JWT_ACCESS_SECRET and JWT_REFRESH_SECRET to 64 random characters each (`openssl rand -hex 32`).'));
   out.push(check('auth.signup', 'Access', 'high', 'Sign-up is by invite only',
     env('OPEN_SIGNUP') === '1' ? 'fail' : 'pass',
-    env('OPEN_SIGNUP') === '1' ? 'OPEN_SIGNUP=1: anyone who can reach Sentinel can create an account.' : 'New people need an invite link.',
+    env('OPEN_SIGNUP') === '1' ? 'OPEN_SIGNUP=1: anyone who can reach Homeport can create an account.' : 'New people need an invite link.',
     'Remove OPEN_SIGNUP from the environment and invite people from Admin > Members.'));
 
   const db = getDb();
@@ -97,13 +97,13 @@ function platformChecks() {
     alerts ? 'pass' : 'fail', alerts ? 'An alert channel is configured.' : 'No Slack / Discord alert channel anywhere.',
     'App page > Alerts: add a Slack or Discord webhook (or set ALERT_WEBHOOK_URL for all apps).'));
 
-  const backupDir = env('SENTINEL_BACKUP_DIR') || path.join(config.DATA_PATH, 'backups');
+  const backupDir = env('HOMEPORT_BACKUP_DIR') || path.join(config.DATA_PATH, 'backups');
   const newest = safe(() => Math.max(...fs.readdirSync(backupDir).map((f) => fs.statSync(path.join(backupDir, f)).mtimeMs)), -Infinity);
   const ageDays = Number.isFinite(newest) ? Math.floor((Date.now() - newest) / 86400000) : null;
   out.push(check('ops.backup', 'Operations', 'high', 'Database and keyring backed up in the last 7 days',
     ageDays !== null && ageDays <= 7 ? 'pass' : 'fail',
     ageDays === null ? `No backups in ${backupDir}.` : `Newest backup is ${ageDays} day(s) old.`,
-    `Add a daily cron job: sqlite3 ${path.join(config.DATA_PATH, 'sentinel.db')} ".backup ${backupDir}/sentinel-$(date +%F).db" && cp ${path.join(config.DATA_PATH, 'keyring.json')} ${backupDir}/ — and copy the folder off the server.`));
+    `Add a daily cron job: sqlite3 ${require('./legacyNames').databaseFile(config.DATA_PATH)} ".backup ${backupDir}/homeport-$(date +%F).db" && cp ${path.join(config.DATA_PATH, 'keyring.json')} ${backupDir}/ — and copy the folder off the server.`));
   return out;
 }
 
@@ -136,7 +136,7 @@ async function appChecks() {
         'App page > Pre-flight: fix the findings, then redeploy.', repo));
       if (envFile) {
         out.push(check('app.envfile', 'Apps', 'high', 'No .env file committed to the repository', 'fail',
-          'The repository contains a committed .env file.', 'Remove it from git (and rotate what was in it); keep values in Sentinel > Environment.', repo));
+          'The repository contains a committed .env file.', 'Remove it from git (and rotate what was in it); keep values in Homeport > Environment.', repo));
       }
     }
     const tunnel = safe(() => JSON.parse(fs.readFileSync(path.join(config.REPOS_BASE_PATH, repo, 'tunnel.json'), 'utf8')), null);
@@ -154,7 +154,7 @@ async function appChecks() {
   if (names.length) {
     const ping = await run(dockerBin(), ['info', '--format', '{{.ServerVersion}}']);
     if (!ping.ok) {
-      out.push(check('app.containers', 'Apps', 'high', 'Containers checked (user and published ports)', 'skip', 'Docker is not reachable from Sentinel.', 'Run Sentinel on the server where Docker runs.'));
+      out.push(check('app.containers', 'Apps', 'high', 'Containers checked (user and published ports)', 'skip', 'Docker is not reachable from Homeport.', 'Run Homeport on the server where Docker runs.'));
     } else {
       const r = await run(dockerBin(), ['inspect', '--format', '{{json .}}', ...names]);
       for (const line of r.out.split('\n').filter(Boolean)) {

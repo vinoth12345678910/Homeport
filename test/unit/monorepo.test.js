@@ -1,5 +1,5 @@
 // Run: node test/unit/monorepo.test.js
-// T4 (docs/bugs/TRACKER.md): one repository with several folders can be deployed as several apps, and a push reaches all of them.
+// T4: one repository with several folders can be deployed as several apps, and a push reaches all of them.
 // Real Express app on a random port; the pipeline is a stub that records what it was asked to run.
 const assert = require('assert');
 const crypto = require('crypto');
@@ -13,7 +13,7 @@ const SCRIPTS = dir('scripts');
 fs.writeFileSync(path.join(SCRIPTS, 'pipeline.sh'), `#!/bin/bash\necho "$1=\${APP_ROOT_DIR-unset}" >> "${TMP}/pipeline.log"\n`, { mode: 0o755 });
 Object.assign(process.env, {
   REPOS_BASE_PATH: dir('repos'), DATA_PATH: dir('data'), SCRIPTS_PATH: SCRIPTS, GITHUB_WEBHOOK_SECRET: 'hook-secret',
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', WEBHOOK_RATE_LIMIT_MAX: '100000', ROUTING_MODE: 'none',
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', WEBHOOK_RATE_LIMIT_MAX: '100000', ROUTING_MODE: 'none',
 });
 delete process.env.BASE_DOMAIN;
 

@@ -97,7 +97,7 @@ function listVersions(repoName) {
 
 
 function signingKey() {
-  return `sentinel-rollback-link:v1:${config.SENTINEL_API_KEY}`;
+  return `sentinel-rollback-link:v1:${config.HOMEPORT_API_KEY}`;
 }
 
 function b64url(buf) {

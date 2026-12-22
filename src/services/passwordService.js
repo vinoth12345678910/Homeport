@@ -4,7 +4,7 @@ const bcrypt = require('bcrypt');
 const { getDb } = require('../db');
 
 const COMMON = new Set(['password', 'passw0rd', 'letmein', 'welcome', 'qwerty', 'qwertyuiop', 'qwertyui', 'iloveyou', 'admin', 'administrator',
-  'sentinel', 'changeme', 'football', 'baseball', 'dragon', 'monkey', 'sunshine', 'princess', 'superman', 'trustno1', 'abcdefgh', 'asdfghjkl', 'zxcvbnm']);
+  'homeport', 'changeme', 'football', 'baseball', 'dragon', 'monkey', 'sunshine', 'princess', 'superman', 'trustno1', 'abcdefgh', 'asdfghjkl', 'zxcvbnm']);
 
 /** What is wrong with a new password, or null when it is fine. `names` are words it must not be built from (username, email). */
 function passwordProblem(password, names = []) {
@@ -31,11 +31,6 @@ function recent(userId) {
   return list;
 }
 
-function recordFailure(userId) {
-  if (failures.size > 10000) failures.clear(); // made-up names must not fill the memory
-  failures.set(userId, [...recent(userId), Date.now()].slice(-1000));
-}
-
 function knownAddress(userId, ip) {
   return !!ip && !!getDb().prepare("SELECT 1 FROM audit_log WHERE user_id = ? AND ip_address = ? AND action IN ('auth.login', 'auth.register') LIMIT 1").get(userId, ip);
 }
@@ -43,12 +38,22 @@ function knownAddress(userId, ip) {
 /** `who` is a user id, or the typed name when nobody has it: both get the same answers, so names cannot be collected this way. */
 function tooManyFailures(who, ip) { return recent(who).length >= maxFailures() && !(typeof who === 'number' && knownAddress(who, ip)); }
 
+/** Counts a try as failed before the password is checked, so tries sent at the same moment see each other. null = too many. */
+function beginAttempt(who, ip) {
+  if (tooManyFailures(who, ip)) return null;
+  if (failures.size > 10000) for (const key of failures.keys()) if (typeof key === 'string') failures.delete(key); // made-up names must not fill the memory
+  const at = Date.now();
+  failures.set(who, [...recent(who), at].slice(-1000));
+  return { succeeded() { const list = recent(who); const i = list.indexOf(at); if (i !== -1) list.splice(i, 1); } };
+}
+
 /** The password of somebody who is already signed in, with the same brake as at sign-in: 'ok', 'wrong' or 'limited'. */
 async function checkOwnPassword(row, password, ip) {
-  if (tooManyFailures(row.id, ip)) return 'limited';
-  if (typeof password === 'string' && await bcrypt.compare(password, row.password_hash)) return 'ok';
-  recordFailure(row.id);
-  return 'wrong';
+  const attempt = beginAttempt(row.id, ip);
+  if (!attempt) return 'limited';
+  if (typeof password !== 'string' || !await bcrypt.compare(password, row.password_hash)) return 'wrong';
+  attempt.succeeded();
+  return 'ok';
 }
 
 // Wrong phone codes (twoFactorService) are counted apart: whoever types one already has the password, and there are only a million.
@@ -63,4 +68,4 @@ function tooManyCodes(userId, ip) {
   return wrong >= MAX_WRONG_CODES_KNOWN || (wrong >= MAX_WRONG_CODES && !knownAddress(userId, ip));
 }
 
-module.exports = { passwordProblem, checkOwnPassword, recordFailure, tooManyFailures, recordWrongCode, tooManyCodes };
+module.exports = { passwordProblem, checkOwnPassword, beginAttempt, tooManyFailures, recordWrongCode, tooManyCodes };

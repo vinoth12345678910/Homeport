@@ -31,7 +31,7 @@ mkdir -p "$NGINX_AVAILABLE" "$NGINX_ENABLED" || { log_error "Cannot create nginx
 CATCHALL="$NGINX_AVAILABLE/00-sentinel-catchall.conf"
 if [ ! -f "$CATCHALL" ]; then
     cat > "$CATCHALL" <<CATCHEOF
-# Sentinel: requests for a hostname that no app owns get a plain 404
+# Homeport: requests for a hostname that no app owns get a plain 404
 server {
     listen $LISTEN_PORT;
     server_name _;
@@ -68,7 +68,7 @@ fi
 UPSTREAM_NAME="sentinel_$(echo "$DOMAIN" | sed 's/[^a-zA-Z0-9]/_/g')"
 
 cat > "$CONFIG_PATH" <<CFGEOF
-# Sentinel - $REPO_NAME
+# Homeport - $REPO_NAME
 # Generated on $(date)
 # sentinel-upstream-begin
 upstream $UPSTREAM_NAME {

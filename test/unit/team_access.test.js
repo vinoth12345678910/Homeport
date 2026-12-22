@@ -1,5 +1,5 @@
 // Run: node test/unit/team_access.test.js
-// TM3 (docs/bugs/TM/SPEC.md, O11-O18): people in a team reach the team's apps with their own role, lose them at once
+// TM3: people in a team reach the team's apps with their own role, lose them at once
 // when the link goes, and an invite can put someone straight into a team. Real Express app on a random port.
 const assert = require('assert');
 const fs = require('fs');
@@ -10,7 +10,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-tm3-'));
 const dir = (name) => { const d = path.join(TMP, name); fs.mkdirSync(d); return d; };
 Object.assign(process.env, {
   REPOS_BASE_PATH: dir('repos'), DATA_PATH: dir('data'), SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', API_RATE_LIMIT_MAX: '100000',
 });
 delete process.env.BASE_DOMAIN;
@@ -21,6 +21,7 @@ const appConfigService = require('../../src/services/appConfigService');
 const teamService = require('../../src/services/teamService');
 const authService = require('../../src/services/authService');
 const pipelineService = require('../../src/services/pipelineService');
+require('./_confirmed');
 const app = require('../../src/app');
 pipelineService.trigger = () => {};
 

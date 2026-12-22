@@ -33,7 +33,7 @@ function rotateIfNeeded(logFile) {
 function log(repoName, level, deploymentId, message) {
   try {
     const logDir = ensureLogDir(repoName);
-    const logFile = path.join(logDir, 'sentinel.log');
+    const logFile = path.join(logDir, 'homeport.log');
     rotateIfNeeded(logFile);
     rotateIfNeeded(path.join(logDir, 'pipeline.log'));
     rotateIfNeeded(path.join(logDir, 'rollback.log'));

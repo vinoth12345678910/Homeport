@@ -62,7 +62,7 @@ function trigger(repoName, deploymentId, repoUrl, commitHash, hostPort, containe
 
   const env = Object.assign({}, process.env, {
     BACKEND_URL: config.BACKEND_URL,
-    SENTINEL_API_KEY: config.SENTINEL_API_KEY,
+    HOMEPORT_API_KEY: config.HOMEPORT_API_KEY,
     REPOS_DIR: toPosix(config.REPOS_BASE_PATH),
     BASE_DOMAIN: config.BASE_DOMAIN,
     APP_DOMAIN: require('./domainService').automaticDomain(repoName) || '', // the app's own address; empty = it has none
@@ -167,7 +167,7 @@ function triggerRollback(repoName, deploymentId, hostPort, containerPort, health
 
   const env = Object.assign({}, process.env, {
     BACKEND_URL: config.BACKEND_URL,
-    SENTINEL_API_KEY: config.SENTINEL_API_KEY,
+    HOMEPORT_API_KEY: config.HOMEPORT_API_KEY,
     REPOS_DIR: toPosix(config.REPOS_BASE_PATH),
   });
   if (targetDeploymentId) {

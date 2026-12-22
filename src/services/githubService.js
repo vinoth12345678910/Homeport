@@ -5,7 +5,7 @@ const { getDb } = require('../db');
 const apiBase = () => (process.env.GITHUB_API_BASE || 'https://api.github.com').replace(/\/+$/, '');
 const webBase = () => (process.env.GITHUB_WEB_BASE || 'https://github.com').replace(/\/+$/, '');
 const SCOPES = 'repo admin:repo_hook';
-const UA = { 'User-Agent': 'Sentinel', Accept: 'application/vnd.github+json' };
+const UA = { 'User-Agent': 'Homeport', Accept: 'application/vnd.github+json' };
 
 class GithubError extends Error {
   constructor(code, message, status) { super(message); this.name = 'GithubError'; this.code = code; this.status = status; }
@@ -105,6 +105,39 @@ async function listUserRepos(token) {
   return out;
 }
 
+const ENV_TEMPLATES = ['.env.example', '.env.sample', '.env.template'];
+const MAX_TEMPLATE_BYTES = 100 * 1024;
+
+/** Names only. Lines inside a quoted value of several lines are part of that value. */
+function templateKeys(text) {
+  const keys = new Set();
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    keys.add(m[1]);
+    const opens = /^(['"])(?!.*\1)/.exec(m[2]);
+    const end = opens ? lines.findIndex((l, j) => j > i && l.trimEnd().endsWith(opens[1])) : -1;
+    if (end !== -1) i = end;
+  }
+  return [...keys];
+}
+
+/** The variable names in the repository's .env.example. Values are never passed on, and a real .env is never read. */
+async function envTemplate(token, fullName, { branch, dir } = {}) {
+  const headers = { ...UA, Accept: 'application/vnd.github.raw+json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  const ref = branch ? `?ref=${encodeURIComponent(branch)}` : '';
+  for (const name of ENV_TEMPLATES) {
+    const file = dir ? `${dir}/${name}` : name;
+    const res = await fetch(`${apiBase()}/repos/${fullName}/contents/${file}${ref}`, { headers, signal: AbortSignal.timeout(10000) });
+    if (!res.ok) continue;
+    const text = (await res.text()).slice(0, MAX_TEMPLATE_BYTES);
+    return { file, keys: templateKeys(text).slice(0, 100) };
+  }
+  return { file: null, keys: [] };
+}
+
 async function getRepo(token, fullName) {
   const res = await gh(token, `/repos/${fullName}`);
   return res.ok ? res.json() : null;
@@ -114,7 +147,8 @@ async function findExistingWebhook(token, repoFullName, webhookUrl) {
   const res = await gh(token, `/repos/${repoFullName}/hooks?per_page=100`);
   if (!res.ok) return null;
   const hooks = await res.json();
-  return hooks.find((h) => h.config && h.config.url === webhookUrl) || null;
+  const before = webhookUrl.replace('://homeport.', '://sentinel.'); // registered before the rename: still delivered here
+  return hooks.find((h) => h.config && [webhookUrl, before].includes(h.config.url)) || null;
 }
 
 async function registerWebhook(token, repoFullName, webhookUrl, secret) {
@@ -155,7 +189,7 @@ async function tokenState(userId, { force = false } = {}) {
   if (!force && hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.state;
   let state = 'unknown';
   try {
-    const r = await fetch(`${apiBase()}/user`, { headers: { authorization: `Bearer ${token}`, 'user-agent': 'sentinel', accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(6000) });
+    const r = await fetch(`${apiBase()}/user`, { headers: { authorization: `Bearer ${token}`, 'user-agent': 'homeport', accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(6000) });
     state = r.status === 401 ? 'rejected' : (r.ok ? 'valid' : 'unknown');
   } catch { state = 'unknown'; }
   tokenChecks.set(userId, { at: Date.now(), state });
@@ -203,6 +237,6 @@ function gitAuthEnv(token, repoUrl) {
 module.exports = {
   tokenState,
   GithubError, isConfigured, deviceFlowAvailable, getClientId, getAuthorizationUrl, exchangeCodeForToken,
-  startDeviceFlow, pollDeviceFlow, getAuthenticatedUser, listUserRepos, getRepo, findExistingWebhook, registerWebhook,
+  startDeviceFlow, pollDeviceFlow, getAuthenticatedUser, listUserRepos, getRepo, envTemplate, templateKeys, findExistingWebhook, registerWebhook,
   storeUserToken, getUserToken, getUserGitHubInfo, clearUserToken, tokenForApp, gitAuthEnv,
 };

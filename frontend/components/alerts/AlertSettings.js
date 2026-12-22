@@ -71,7 +71,7 @@ export default function AlertSettings({ repoName }) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <div className="flex flex-wrap gap-2 lg:col-span-2">
+      <div className="flex flex-wrap gap-x-6 gap-y-2 lg:col-span-2">
         <Badge variant={hasSlack ? 'success' : 'secondary'}>Slack: {hasSlack ? 'connected' : 'not set'}</Badge>
         <Badge variant={hasDiscord ? 'success' : 'secondary'}>Discord: {hasDiscord ? 'connected' : 'not set'}</Badge>
         <Badge variant={form.status_page_public ? 'success' : 'secondary'}>Status page: {form.status_page_public ? 'public' : 'private'}</Badge>
@@ -84,9 +84,9 @@ export default function AlertSettings({ repoName }) {
           <CardDescription>Leave a field empty to remove that channel. Saved URLs are hidden for safety.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <Button variant="link" size="sm" className="h-auto justify-self-start p-0" onClick={() => setGuide(g => !g)}><CircleHelp /> {guide ? 'Hide the guide' : 'How do I get a webhook URL?'}</Button>
+          <Button variant="link" size="sm" className="h-auto justify-self-start px-0!" onClick={() => setGuide(g => !g)}><CircleHelp /> {guide ? 'Hide the guide' : 'How do I get a webhook URL?'}</Button>
           {guide && (
-            <div className="grid gap-2 rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed">
+            <div className="grid gap-2 rounded-lg border bg-muted p-3 text-xs leading-relaxed">
               <p><strong>Discord:</strong> open the channel settings (gear icon) → Integrations → Webhooks → New Webhook → Copy Webhook URL, and paste it below.</p>
               <p><strong>Slack:</strong> go to <code className="font-mono">api.slack.com/apps</code> → Create App → Incoming Webhooks → Add New Webhook to Workspace, and copy the <code className="font-mono">hooks.slack.com/services/…</code> URL.</p>
             </div>
@@ -150,12 +150,12 @@ export default function AlertSettings({ repoName }) {
           <CardDescription>An example. Real alerts use this app's own details.</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-1 rounded-lg border-l-4 border-l-destructive bg-muted/40 p-4 text-sm">
-            <strong>[Sentinel] {repoName} crashed (out of memory, exit 137)</strong>
+          <div className="grid gap-1 rounded-lg border border-destructive-border bg-destructive-soft p-4 text-sm">
+            <strong>[Homeport] {repoName} crashed (out of memory, exit 137)</strong>
             <span className="text-muted-foreground">Changed files: index.js · Rolled back to the previous working version automatically</span>
             <span className="text-muted-foreground">Likely cause: used more than its 512 MB memory limit</span>
-            <span>Autopsy: <code className="font-mono text-xs">/sentinel/dashboard/apps/{repoName}/autopsy?id=…</code></span>
-            <span>One-click rollback (24h): <code className="font-mono text-xs">/sentinel/rollback/&lt;signed-token&gt;</code></span>
+            <span>Autopsy: <code className="font-mono text-xs">/homeport/dashboard/apps/{repoName}/autopsy?id=…</code></span>
+            <span>One-click rollback (24h): <code className="font-mono text-xs">/homeport/rollback/&lt;signed-token&gt;</code></span>
           </div>
         </CardContent>
       </Card>

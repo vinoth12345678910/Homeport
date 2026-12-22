@@ -3,7 +3,7 @@ const tailwindcss = require('@tailwindcss/postcss')
 const fs = require('fs')
 const path = require('path')
 
-const src = path.join(__dirname, '..', 'styles', 'landing.css')
+const src = path.join(__dirname, '..', 'styles', 'globals.css')
 const dst = path.join(__dirname, '..', 'public', 'tailwind.css')
 
 postcss([tailwindcss()])

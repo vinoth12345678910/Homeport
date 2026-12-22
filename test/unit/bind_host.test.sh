@@ -1,5 +1,5 @@
 #!/bin/bash
-# #5 (docs/bugs/S5/SPEC.md): app ports are published on APP_BIND_HOST (default 127.0.0.1), never on all interfaces by
+# #5: app ports are published on APP_BIND_HOST (default 127.0.0.1), never on all interfaces by
 # default. An invalid APP_BIND_HOST stops deploy.sh / rollback.sh before any container is touched.
 # Run: bash test/unit/bind_host.test.sh   (no Docker daemon: fake `docker` and `curl` on PATH record their calls)
 set -uo pipefail
@@ -54,7 +54,7 @@ printf '#!/bin/bash\nexit 0\n' > "$TMP/scripts/verify.sh"
 mkdir -p "$TMP/repos/myapp"
 echo "myapp:good" > "$TMP/repos/myapp/previous_image.txt"
 echo "myapp" > "$TMP/repos/myapp/active_container.txt"
-runit() { (cd "$TMP/scripts" && PATH="$TMP/bin:$PATH" REPOS_DIR="$TMP/repos" BACKEND_URL=http://backend.test SENTINEL_API_KEY=k "$@" >/dev/null 2>&1); }
+runit() { (cd "$TMP/scripts" && PATH="$TMP/bin:$PATH" REPOS_DIR="$TMP/repos" BACKEND_URL=http://backend.test HOMEPORT_API_KEY=k "$@" >/dev/null 2>&1); }
 
 : > "$FAKE_DOCKER_LOG"; : > "$FAKE_STATE_LOG"
 APP_BIND_HOST=localhost runit bash ./rollback.sh myapp rb-1 http://localhost:8080/health 8080 3000; RC=$?

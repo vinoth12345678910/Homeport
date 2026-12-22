@@ -1,15 +1,27 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
-import Head from 'next/head'
+import { CircleCheck, CircleX, TriangleAlert } from 'lucide-react'
+import PublicPage from '@/components/shell/PublicPage'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { cn } from '@/lib/cn'
 import api from '../../lib/api'
 import { formatDate } from '../../lib/utils'
 
 const LABEL = {
-  up: { text: 'All systems operational', color: '#1a9d5a' },
-  degraded: { text: 'Recovered from a recent problem', color: '#d98a00' },
-  down: { text: 'Currently having problems', color: '#c0392b' },
+  up: { text: 'All systems operational', icon: CircleCheck, tone: 'text-success' },
+  degraded: { text: 'Recovered from a recent problem', icon: TriangleAlert, tone: 'text-warning' },
+  down: { text: 'Currently having problems', icon: CircleX, tone: 'text-destructive' },
 }
 const DEPLOY = { succeeded: 'Deployed', failed: 'Failed', rolled_back: 'Rolled back', in_progress: 'In progress', unknown: 'Unknown' }
+
+function Section({ title, empty, children }) {
+  return (
+    <Card className="gap-4">
+      <CardHeader><h2 className="text-lg font-semibold">{title}</h2></CardHeader>
+      <CardContent className="text-sm">{children.length === 0 ? <p className="text-muted-foreground">{empty}</p> : <ul className="divide-y">{children}</ul>}</CardContent>
+    </Card>
+  )
+}
 
 export default function PublicStatusPage() {
   const router = useRouter()
@@ -27,56 +39,44 @@ export default function PublicStatusPage() {
   const label = data ? LABEL[data.status] || LABEL.up : null
 
   return (
-    <>
-      <Head>
-        <title>{repo ? `${repo} status` : 'Status'} — Sentinel</title>
-        <link rel="stylesheet" href={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/styles/globals.css`} />
-      </Head>
-      <main style={{ maxWidth: 640, margin: '0 auto', padding: 'var(--space-4, 24px)' }}>
-        <h1 style={{ marginBottom: 4 }}>{repo || 'Status'}</h1>
+    <PublicPage title={repo ? `${repo} status` : 'Status'}>
+      <h1 className="text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{repo || 'Status'}</h1>
 
-        {state === 'loading' && <p className="text-muted">Loading…</p>}
-        {state === 'private' && <p>There is no public status page for this app.</p>}
-        {state === 'error' && <p>The status could not be loaded. Try again in a moment.</p>}
+      {state === 'loading' && <p className="text-muted-foreground">Loading…</p>}
+      {state === 'private' && <p>There is no public status page for this app.</p>}
+      {state === 'error' && <p>The status could not be loaded. Try again in a moment.</p>}
 
-        {state === 'ok' && data && (
-          <>
-            <div className="card" style={{ marginBottom: 16 }}>
-              <div className="card-body">
-                <strong style={{ color: label.color, fontSize: 20 }}>{label.text}</strong>
-                <p className="text-xs text-muted" style={{ margin: '4px 0 0' }}>
-                  {data.incidents_30d} incident(s) in the last 30 days · updated {formatDate(data.generated_at)}
-                </p>
-              </div>
-            </div>
+      {state === 'ok' && data && (
+        <>
+          <Card>
+            <CardContent className="grid gap-1">
+              <strong className="flex items-center gap-2 text-xl font-semibold"><label.icon className={cn('size-5 shrink-0', label.tone)} /> {label.text}</strong>
+              <p className="text-sm text-muted-foreground">
+                {data.incidents_30d} incident(s) in the last 30 days · updated <span className="stamp">{formatDate(data.generated_at)}</span>
+              </p>
+            </CardContent>
+          </Card>
 
-            <div className="card" style={{ marginBottom: 16 }}>
-              <div className="card-header"><h3 className="card-title">Recent incidents</h3></div>
-              <div className="card-body">
-                {data.incidents.length === 0 ? <p className="text-muted">No incidents recorded.</p> : data.incidents.map((i, n) => (
-                  <div key={n} style={{ padding: '6px 0', borderTop: n ? '1px solid var(--border)' : 'none' }}>
-                    <div className="text-sm">{i.summary} {i.recovered ? 'It was recovered automatically.' : 'It needed attention.'}</div>
-                    <div className="text-xs text-muted">{formatDate(i.at)}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
+          <Section title="Recent incidents" empty="No incidents recorded.">
+            {data.incidents.map((i, n) => (
+              <li key={n} className="grid gap-1 py-2.5 first:pt-0 last:pb-0">
+                <span>{i.summary} {i.recovered ? 'It was recovered automatically.' : 'It needed attention.'}</span>
+                <span className="stamp text-muted-foreground">{formatDate(i.at)}</span>
+              </li>
+            ))}
+          </Section>
 
-            <div className="card">
-              <div className="card-header"><h3 className="card-title">Recent deployments</h3></div>
-              <div className="card-body">
-                {data.recent_deployments.length === 0 ? <p className="text-muted">No deployments yet.</p> : data.recent_deployments.map((d, n) => (
-                  <div key={n} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderTop: n ? '1px solid var(--border)' : 'none' }}>
-                    <span className="text-sm">{DEPLOY[d.state] || d.state}</span>
-                    <span className="text-xs text-muted">{formatDate(d.at)}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <p className="text-xs text-muted" style={{ marginTop: 12 }}>This page shows incidents Sentinel recorded. It does not measure uptime percentage.</p>
-          </>
-        )}
-      </main>
-    </>
+          <Section title="Recent deployments" empty="No deployments yet.">
+            {data.recent_deployments.map((d, n) => (
+              <li key={n} className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+                <span>{DEPLOY[d.state] || d.state}</span>
+                <span className="stamp text-muted-foreground">{formatDate(d.at)}</span>
+              </li>
+            ))}
+          </Section>
+          <p className="text-xs text-muted-foreground">This page shows incidents Homeport recorded. It does not measure uptime percentage.</p>
+        </>
+      )}
+    </PublicPage>
   )
 }

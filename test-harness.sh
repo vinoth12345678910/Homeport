@@ -9,7 +9,7 @@ TEST_DIR="${SCRIPT_DIR}/test-tmp"
 REPOS_DIR="${SCRIPT_DIR}/repos"
 BACKEND_PID=""
 GITHUB_WEBHOOK_SECRET="my-test-secret"
-SENTINEL_API_KEY="test-api-key-123"
+HOMEPORT_API_KEY="test-api-key-123"
 SIGNATURE_HEADER="sha256=dummy"
 
 export REPOS_DIR="${REPOS_DIR}"
@@ -102,7 +102,7 @@ echo "Starting backend..."
 cat > "${TEST_DIR}/.env.test" << ENVEOF
 PORT=45678
 GITHUB_WEBHOOK_SECRET=${GITHUB_WEBHOOK_SECRET}
-SENTINEL_API_KEY=${SENTINEL_API_KEY}
+HOMEPORT_API_KEY=${HOMEPORT_API_KEY}
 REPOS_BASE_PATH=${REPOS_DIR}
 SCRIPTS_PATH=$(pwd)/scripts
 DATA_PATH=${TEST_DIR}/data
@@ -113,7 +113,7 @@ ENVEOF
 echo '{"repo_name":"testapp","repo_url":"https://github.com/test/testapp.git","health_path":"/health","container_port":3000,"host_port":5001,"registered_at":"2026-01-01","updated_at":null}' > "${TEST_DIR}/data/apps/testapp.json"
 
 cd "$(pwd)"
-NODE_ENV=test PORT=45678 GITHUB_WEBHOOK_SECRET="${GITHUB_WEBHOOK_SECRET}" SENTINEL_API_KEY="${SENTINEL_API_KEY}" REPOS_BASE_PATH="${REPOS_DIR}" DATA_PATH="${TEST_DIR}/data" BACKEND_URL="http://localhost:45678" node server.js &> "${TEST_DIR}/backend.log" &
+NODE_ENV=test PORT=45678 GITHUB_WEBHOOK_SECRET="${GITHUB_WEBHOOK_SECRET}" HOMEPORT_API_KEY="${HOMEPORT_API_KEY}" REPOS_BASE_PATH="${REPOS_DIR}" DATA_PATH="${TEST_DIR}/data" BACKEND_URL="http://localhost:45678" node server.js &> "${TEST_DIR}/backend.log" &
 BACKEND_PID=$!
 sleep 2
 
@@ -171,12 +171,12 @@ HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:45678/web
 assert_eq "W-05 Path traversal repoName" "${HTTP}" "400"
 
 echo "W-05b: URL-encoded path traversal → 400"
-HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${SENTINEL_API_KEY}" \
+HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${HOMEPORT_API_KEY}" \
   "http://localhost:45678/apps/%2e%2e%2f%2e%2e%2fetc")
 assert_eq "W-05b URL path traversal" "${HTTP}" "400"
 
 echo "W-06: Path traversal deploymentId → 400"
-BODY6=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${SENTINEL_API_KEY}" \
+BODY6=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${HOMEPORT_API_KEY}" \
   "http://localhost:45678/deployments/something%2f..%2f..%2fetc")
 assert_eq "W-06 Path traversal deploymentId" "${BODY6}" "400"
 
@@ -248,7 +248,7 @@ else
 fi
 
 echo "W-12: Invalid repoName chars → 400"
-HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${SENTINEL_API_KEY}" \
+HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${HOMEPORT_API_KEY}" \
   "http://localhost:45678/apps/my%20app")
 assert_eq "W-12 Space in repoName" "${HTTP}" "400"
 
@@ -257,47 +257,47 @@ HTTP=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:45678/health)
 assert_eq "W-13 Health unauthed" "${HTTP}" "200"
 
 echo "W-14: host_port validation → 400"
-HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${SENTINEL_API_KEY}" \
+HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${HOMEPORT_API_KEY}" \
   -H "Content-Type: application/json" \
   -X POST http://localhost:45678/apps/porttest/config \
   -d '{"host_port":0}')
 assert_eq "W-14 host_port=0" "${HTTP}" "400"
 
-HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${SENTINEL_API_KEY}" \
+HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${HOMEPORT_API_KEY}" \
   -H "Content-Type: application/json" \
   -X POST http://localhost:45678/apps/porttest/config \
   -d '{"host_port":70000}')
 assert_eq "W-14 host_port=70000" "${HTTP}" "400"
 
-HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${SENTINEL_API_KEY}" \
+HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${HOMEPORT_API_KEY}" \
   -H "Content-Type: application/json" \
   -X POST http://localhost:45678/apps/porttest/config \
   -d '{"host_port":"abc"}')
 assert_eq "W-14 host_port=abc" "${HTTP}" "400"
 
 echo "W-15: container_port validation → 400"
-HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${SENTINEL_API_KEY}" \
+HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${HOMEPORT_API_KEY}" \
   -H "Content-Type: application/json" \
   -X POST http://localhost:45678/apps/porttest/config \
   -d '{"container_port":0}')
 assert_eq "W-15 container_port=0" "${HTTP}" "400"
 
 echo "W-16: health_path validation → 400"
-HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${SENTINEL_API_KEY}" \
+HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${HOMEPORT_API_KEY}" \
   -H "Content-Type: application/json" \
   -X POST http://localhost:45678/apps/porttest/config \
   -d '{"health_path":"no-leading-slash"}')
 assert_eq "W-16 health_path no slash" "${HTTP}" "400"
 
 echo "W-17: Unexpected fields ignored → 200"
-HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${SENTINEL_API_KEY}" \
+HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${HOMEPORT_API_KEY}" \
   -H "Content-Type: application/json" \
   -X POST http://localhost:45678/apps/porttest/config \
   -d '{"host_port":5001,"database_url":"xyz"}')
 assert_eq "W-17 Unexpected fields ignored" "${HTTP}" "200"
 
 echo "W-18: Non-existent app → 404"
-HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${SENTINEL_API_KEY}" \
+HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${HOMEPORT_API_KEY}" \
   "http://localhost:45678/apps/nonexistent-repo-12345")
 assert_eq "W-18 Non-existent app" "${HTTP}" "404"
 

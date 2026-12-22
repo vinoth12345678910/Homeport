@@ -11,7 +11,7 @@ const BIN = path.join(TMP, 'bin'); fs.mkdirSync(BIN);
 const DOCKER_LOG = path.join(TMP, 'docker.log');
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', DOCKER_LOG,
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', DOCKER_LOG,
 });
 process.env.PATH = `${BIN}:${process.env.PATH}`;
 fs.writeFileSync(path.join(BIN, 'docker'), `#!/bin/bash
@@ -33,7 +33,7 @@ const appConfigService = require('../../src/services/appConfigService');
 const { getDb } = require('../../src/db');
 const app = require('../../src/app');
 
-const ADMIN_KEY = process.env.SENTINEL_API_KEY;
+const ADMIN_KEY = process.env.HOMEPORT_API_KEY;
 let base; let server;
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
@@ -56,7 +56,7 @@ t('a user who does not own the app (and is not an admin) cannot touch it', async
   const r = await json(await call('POST', '/apps/myapp/quarantine', { key: 'stranger-key-123' }));
   assert.strictEqual(r.status, 401);
   const db = getDb();
-  db.prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('mallory', 'm@x.io', 'x', 'mallory-key-123456', 'member')").run();
+  db.prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('mallory', 'm@x.io', 'x', ?, 'member')").run(require('../../src/services/authService').hashToken('mallory-key-123456'));
   clearCalls();
   assert.strictEqual((await call('POST', '/apps/myapp/quarantine', { key: 'mallory-key-123456' })).status, 404);
   assert.strictEqual((await call('GET', '/apps/myapp/quarantine', { key: 'mallory-key-123456' })).status, 404);
@@ -66,7 +66,7 @@ t('a user who does not own the app (and is not an admin) cannot touch it', async
 });
 t('the app owner can quarantine; an invalid repo name and a non-string reason are rejected', async () => {
   const db = getDb();
-  const owner = db.prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('alice', 'a@x.io', 'x', 'alice-key-1234567', 'member')").run();
+  const owner = db.prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('alice', 'a@x.io', 'x', ?, 'member')").run(require('../../src/services/authService').hashToken('alice-key-1234567'));
   db.prepare('UPDATE app_configs SET user_id = ? WHERE repo_name = ?').run(owner.lastInsertRowid, 'myapp');
   assert.strictEqual((await call('POST', '/apps/bad%20name/quarantine')).status, 400);
   assert.strictEqual((await call('POST', '/apps/myapp/quarantine', { body: { reason: 42 } })).status, 400);

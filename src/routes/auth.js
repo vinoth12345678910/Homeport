@@ -3,10 +3,13 @@ const bcrypt = require('bcrypt');
 const { getDb } = require('../db');
 const authService = require('../services/authService');
 const auditLogService = require('../services/auditLogService');
+const confirmService = require('../services/confirmService');
 const inviteService = require('../services/inviteService');
+const setupCode = require('../services/setupCode');
 const accessService = require('../services/accessService');
 const authMiddleware = require('../middleware/authMiddleware');
 const passwordService = require('../services/passwordService');
+const personalKeyService = require('../services/personalKeyService');
 const sessionCookie = require('../services/sessionCookie');
 const trailService = require('../services/trailService');
 const twoFactor = require('../services/twoFactorService');
@@ -14,6 +17,7 @@ const { refuseCode } = require('./twoFactor');
 const { apiRateLimiter, loginRateLimiter, accountRateLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
+const RESERVED_NAMES = ['server-key', 'system'];
 // Compared against when the username is unknown, so that answer takes as long as a wrong password.
 const NO_USER_HASH = bcrypt.hashSync(authService.generateApiKey(), 12);
 
@@ -28,11 +32,12 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
     if (typeof username !== 'string' || typeof email !== 'string' || typeof password !== 'string' || !username.trim() || !email.trim() || !password) {
       return res.status(400).json({ message: 'username, email, and password are required' });
     }
+    if (RESERVED_NAMES.includes(username.trim().toLowerCase())) return res.status(400).json({ message: 'That username is used by the server itself. Pick another one.' });
     const weak = passwordService.passwordProblem(password, [username, email]);
     if (weak) return res.status(400).json({ message: weak });
 
     const db = getDb();
-    const signup = inviteService.signupDecision(body.invite);
+    const signup = inviteService.signupDecision(body.invite, body.setup_code);
     if (!signup.allowed) return res.status(403).json({ message: signup.message });
 
     const existing = db.prepare('SELECT id FROM users WHERE username = ? OR email = ?').get(username, email);
@@ -41,20 +46,15 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const apiKey = authService.generateApiKey();
-    const apiKeyHash = authService.hashToken(apiKey);
     let result;
     try {
       result = db.transaction(() => {
-        if (!signup.invite && signup.role === 'owner' && process.env.OPEN_SIGNUP !== '1') {
-          const count = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
-          if (count > 0) {
-            throw new inviteService.InviteError('Sign-up is by invitation. Ask your organization owner for an invite link.');
-          }
+        if (!signup.invite && signup.role === 'owner' && !setupCode.needed()) {
+          throw new inviteService.InviteError('Sign-up is by invitation. Ask your organization owner for an invite link.');
         }
         const r = db.prepare(
-          'INSERT INTO users (username, email, password_hash, api_key, role) VALUES (?, ?, ?, ?, ?)'
-        ).run(username, email, passwordHash, apiKeyHash, signup.role);
+          'INSERT INTO users (username, email, password_hash, role) VALUES (?, ?, ?, ?)'
+        ).run(username, email, passwordHash, signup.role);
         if (signup.invite) inviteService.consumeInvite(db, signup.invite, r.lastInsertRowid);
         return r;
       })();
@@ -63,9 +63,9 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
       throw err;
     }
 
+    if (signup.role === 'owner') setupCode.clear();
     const user = { id: result.lastInsertRowid, username, role: signup.role };
-    const accessToken = authService.generateAccessToken(user);
-    const refreshToken = authService.generateRefreshToken(user);
+    const { accessToken, refreshToken } = authService.startSession(user);
 
     sessionCookie.set(req, res, refreshToken);
 
@@ -73,7 +73,6 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
 
     res.status(201).json({
       accessToken,
-      apiKey,
       user: { id: user.id, username, email, role: signup.role },
     });
   } catch (err) {
@@ -93,15 +92,17 @@ router.post('/auth/login', apiRateLimiter, loginRateLimiter, async (req, res) =>
     const db = getDb();
     const row = db.prepare('SELECT * FROM users WHERE username = ? OR email = ?').get(username, username);
     const who = row ? row.id : `name:${username.toLowerCase().slice(0, 200)}`;
-    if (passwordService.tooManyFailures(who, trailService.clientIp(req))) {
+    const attempt = passwordService.beginAttempt(who, trailService.clientIp(req));
+    if (!attempt) {
       return res.status(429).json({ message: 'Too many failed sign-ins for this account. Wait 15 minutes, or sign in from a place you used before.' });
     }
 
     const valid = await bcrypt.compare(password, row ? row.password_hash : NO_USER_HASH) && !!row;
     if (!valid) {
-      passwordService.recordFailure(who);
       return res.status(401).json({ message: 'Invalid credentials' });
     }
+
+    attempt.succeeded();
 
     // The password may have been changed while this was being checked: then the old one opens nothing any more
     const now = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(row.id);
@@ -116,8 +117,7 @@ router.post('/auth/login', apiRateLimiter, loginRateLimiter, async (req, res) =>
       const result = twoFactor.check(row.id, body.code, trailService.clientIp(req));
       if (result !== 'ok') return refuseCode(res, user, result);
     }
-    const accessToken = authService.generateAccessToken(user);
-    const refreshToken = authService.generateRefreshToken(user);
+    const { accessToken, refreshToken } = authService.startSession(user);
 
     sessionCookie.set(req, res, refreshToken);
 
@@ -150,16 +150,20 @@ router.post('/auth/password', authMiddleware, apiRateLimiter, accountRateLimiter
     if (wanted === current) return res.status(400).json({ message: 'Pick a password you do not use now' });
 
     const hash = await bcrypt.hash(wanted, 12);
-    db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?").run(hash, row.id);
+    // Only if it is still the password that was checked: another change may have come first
+    const { changes } = db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ? AND password_hash = ?").run(hash, row.id, row.password_hash);
+    if (!changes) return res.status(400).json({ message: 'Your current password is not right' });
     authService.endAllSessions(row.id);
+    const hadKey = personalKeyService.remove(row.id);
     // Whoever knew the old password could have connected their own central account to sign in with later
     const central = require('../services/centralService');
     const hadCentral = !!central.connectedAccount(row.id);
     if (hadCentral) central.disconnectAccount(row.id);
     const user = { id: row.id, username: row.username, role: row.role };
-    sessionCookie.set(req, res, authService.generateRefreshToken(user));
+    const { accessToken, refreshToken } = authService.startSession(user);
+    sessionCookie.set(req, res, refreshToken);
     auditLogService.log(user, 'auth.password_change', 'user', user.id);
-    res.json({ message: 'Password changed. Every other session was signed out.', central_disconnected: hadCentral, accessToken: authService.generateAccessToken(user) });
+    res.json({ message: 'Password changed. Every other session was signed out.', central_disconnected: hadCentral, api_key_deleted: hadKey, accessToken });
   } catch (err) {
     console.error('Password change error:', err);
     res.status(500).json({ message: 'Could not change the password' });
@@ -186,8 +190,7 @@ router.post('/auth/refresh', sessionCookie.sameSiteOnly, apiRateLimiter, (req, r
 
     authService.revokeRefreshToken(token);
     const user = { id: row.id, username: row.username, role: row.role };
-    const accessToken = authService.generateAccessToken(user);
-    const refreshToken = authService.generateRefreshToken(user);
+    const { accessToken, refreshToken } = authService.startSession(user, decoded.sid);
 
     sessionCookie.set(req, res, refreshToken);
 
@@ -202,6 +205,8 @@ router.post('/auth/logout', sessionCookie.sameSiteOnly, apiRateLimiter, (req, re
   try {
     const token = sessionCookie.read(req);
     if (token) {
+      const session = authService.verifyRefreshToken(token);
+      if (session) confirmService.forget(session.sid);
       authService.revokeRefreshToken(token);
     }
 

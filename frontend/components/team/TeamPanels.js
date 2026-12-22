@@ -171,7 +171,7 @@ export function ForksPanel({ repoName }) {
               {sources.map(s => (
                 <li key={s.id} className="flex items-center gap-3 px-6 py-3">
                   <code className="min-w-0 flex-1 truncate font-mono text-sm font-medium">{s.full_name}</code>
-                  <Badge variant={s.kind === 'upstream' ? 'info' : 'secondary'}>{s.kind === 'upstream' ? 'app repository' : `fork${s.added_by ? ` · ${s.added_by}` : ''}`}</Badge>
+                  <Badge variant="secondary">{s.kind === 'upstream' ? 'app repository' : `fork${s.added_by ? ` · ${s.added_by}` : ''}`}</Badge>
                   {s.kind === 'fork' && (canProd || s.user_id === user?.id) && (
                     <Button variant="ghost" size="icon" className="size-8" onClick={() => remove(s.id)} aria-label={`Disconnect ${s.full_name}`}><Trash2 /></Button>
                   )}

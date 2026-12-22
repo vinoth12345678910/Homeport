@@ -8,7 +8,7 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
 });
 delete process.env.ALERT_WEBHOOK_URL;
 
@@ -19,7 +19,7 @@ const canary = require('../../src/services/canaryService');
 const traffic = require('../../src/services/trafficService');
 const app = require('../../src/app');
 
-const ADMIN_KEY = process.env.SENTINEL_API_KEY;
+const ADMIN_KEY = process.env.HOMEPORT_API_KEY;
 let base; let server;
 const people = {};
 const tests = [];
@@ -96,7 +96,7 @@ t('strategy: a developer can change it, a viewer cannot; invalid settings are 40
   assert.strictEqual(row.username, 'dave');
 });
 
-t('status says whether canary can run: it needs an nginx config with the Sentinel upstream block', async () => {
+t('status says whether canary can run: it needs an nginx config with the Homeport upstream block', async () => {
   let r = await j(await call('GET', '/apps/web/canary', { as: people.vic }));
   assert.strictEqual(r.status, 200);
   assert.strictEqual(r.body.ready.ok, false);
@@ -108,9 +108,9 @@ t('status says whether canary can run: it needs an nginx config with the Sentine
   fs.writeFileSync(conf, 'server { proxy_pass http://localhost:8080; }\n');
   fs.writeFileSync(path.join(REPOS, 'web', 'nginx_conf.txt'), conf);
   r = await j(await call('GET', '/apps/web/canary', { as: people.vic }));
-  assert.ok(/older version of Sentinel/.test(r.body.ready.reason), 'a config without the upstream block');
+  assert.ok(/older version of Homeport/.test(r.body.ready.reason), 'a config without the upstream block');
 
-  fs.writeFileSync(conf, `${traffic.BEGIN}\nupstream sentinel_web {\n  server 127.0.0.1:8080;\n}\n${traffic.END}\nserver { proxy_pass http://sentinel_web; }\n`);
+  fs.writeFileSync(conf, `${traffic.BEGIN}\nupstream homeport_web {\n  server 127.0.0.1:8080;\n}\n${traffic.END}\nserver { proxy_pass http://homeport_web; }\n`);
   r = await j(await call('GET', '/apps/web/canary', { as: people.vic }));
   assert.deepStrictEqual(r.body.ready, { ok: true, reason: null });
   assert.strictEqual(await status('GET', '/apps/web/canary', { as: people.sam }), 404);

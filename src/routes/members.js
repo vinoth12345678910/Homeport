@@ -1,4 +1,4 @@
-// Organization, members, invites and who can reach which app (docs/ROADMAP_ROUND2.md, MVP item 1).
+// Organization, members, invites and who can reach which app.
 // Which role may call each route is decided in services/policy.js (members.manage = owner).
 //
 //   GET    /orgs/me                    who am I, my role, my permissions, the apps I can reach (any signed-in user)
@@ -120,7 +120,7 @@ router.get('/invites', authMiddleware, apiRateLimiter, (req, res) => {
 /** The full link on this server's public address, so it works on any machine. null when there is none (the page then uses its own). */
 function inviteUrl(token) {
   const base = require('../services/domainService').publicUrl();
-  return base ? `${base}/sentinel/invite/${token}` : null;
+  return base ? `${base}/homeport/invite/${token}` : null;
 }
 
 router.post('/invites', authMiddleware, apiRateLimiter, (req, res) => {

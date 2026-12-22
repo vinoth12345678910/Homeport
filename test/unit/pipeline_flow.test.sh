@@ -11,7 +11,7 @@ chmod +x "$TMP/bin/docker" "$TMP/bin/timeout"
 
 setup_scripts() {
   rm -rf "$TMP/scripts"; cp -R "$ROOT/scripts" "$TMP/scripts"
-  for s in clone_pull build deploy verify rollback nginx-config provision-ssl deploy-sentinel preflight; do
+  for s in clone_pull build deploy verify rollback nginx-config provision-ssl deploy-homeport preflight; do
     cat > "$TMP/scripts/$s.sh" <<EOF
 #!/bin/bash
 echo "$s \$*" >> "\$STUB_LOG"
@@ -28,7 +28,7 @@ run_pipeline() {
   export STUB_LOG="$TMP/calls.log"; : > "$STUB_LOG"
   rm -f "$TMP/repos/app/.deploy.lock"
   (cd "$TMP/scripts" && env BASE_DOMAIN=example.test "$@" PATH="$TMP/bin:$PATH" REPOS_DIR="$TMP/repos" \
-     BACKEND_URL=http://127.0.0.1:9 SENTINEL_API_KEY=k \
+     BACKEND_URL=http://127.0.0.1:9 HOMEPORT_API_KEY=k \
      bash ./pipeline.sh app dep-1 https://github.com/x/app abc 8080 3000 /health "" main >/dev/null 2>&1)
   RC=$?
   CALLS="$(awk '{print $1}' "$STUB_LOG" | tr '\n' ' ')"
@@ -74,11 +74,11 @@ has rollback && { echo "FAIL I: rollback must not run when the live version was 
 has verify && { echo "FAIL I: verify must not run after rejection"; FAIL=1; } || echo "ok   I: verify skipped after rejection"
 has nginx-config && { echo "FAIL I: nginx must not be touched after rejection"; FAIL=1; } || echo "ok   I: nginx untouched after rejection"
 
-# S. Sentinel itself is replaced on the server, outside Docker: only its production branch may do that
-setup_scripts; export STUB_LOG="$TMP/calls.log"; : > "$STUB_LOG"; mkdir -p "$TMP/repos/Sentinel"
-(cd "$TMP/scripts" && env PATH="$TMP/bin:$PATH" REPOS_DIR="$TMP/repos" BACKEND_URL=http://127.0.0.1:9 SENTINEL_API_KEY=k \
-   bash ./pipeline.sh Sentinel dep-s https://github.com/x/sentinel abc 8080 3000 /health "" feature/evil >/dev/null 2>&1)
-check "S: a preview branch of Sentinel is refused" "$?" "1"
+# S. Homeport itself is replaced on the server, outside Docker: only its production branch may do that
+setup_scripts; export STUB_LOG="$TMP/calls.log"; : > "$STUB_LOG"; mkdir -p "$TMP/repos/Homeport"
+(cd "$TMP/scripts" && env PATH="$TMP/bin:$PATH" REPOS_DIR="$TMP/repos" BACKEND_URL=http://127.0.0.1:9 HOMEPORT_API_KEY=k \
+   bash ./pipeline.sh Homeport dep-s https://github.com/x/homeport abc 8080 3000 /health "" feature/evil >/dev/null 2>&1)
+check "S: a preview branch of Homeport is refused" "$?" "1"
 check "S: and nothing of it ran" "$(cat "$STUB_LOG")" ""
 
 # F2. The chosen folder does not exist: stop before anything is built
@@ -95,7 +95,7 @@ grep -q "^nginx-config app 8080 main--app.example.test$" "$STUB_LOG" && echo "ok
 run_pipeline DEPLOY_KIND=preview PREVIEW_DOMAIN= ROUTING_MODE=nginx
 grep -q "^nginx-config" "$STUB_LOG" && { echo "FAIL K2: a preview whose name is taken must not write nginx"; FAIL=1; } || echo "ok   K2: a preview whose name is taken writes no nginx block"
 
-# D2. A container with the app's name that Sentinel did not make is left alone
+# D2. A container with the app's name that Homeport did not make is left alone
 setup_scripts; cp "$ROOT/scripts/deploy.sh" "$TMP/scripts/deploy.sh"; mkdir -p "$TMP/foreign" "$TMP/repos/db/builds"; echo "db:dep-1" > "$TMP/repos/db/builds/current_build.txt"
 printf '#!/bin/bash\necho "$*" >> "%s"\n[ "$1" = container ] && echo "%s"\nexit 0\n' "$TMP/foreign.log" "|postgres:16" > "$TMP/foreign/docker"; chmod +x "$TMP/foreign/docker"
 (cd "$TMP/scripts" && env PATH="$TMP/foreign:$PATH" REPOS_DIR="$TMP/repos" bash ./deploy.sh db dep-1 8080 3000 /health "" >/dev/null 2>&1)
@@ -126,7 +126,7 @@ run_pipeline BASE_DOMAIN=
 check "K: no base domain succeeds" "$RC" "0"
 check "K: no base domain runs no nginx and no certificate step" "$CALLS" "clone_pull preflight build deploy verify "
 
-# L. The address comes from Sentinel (APP_DOMAIN): an owner may have changed the app's name (docs/bugs/TM/SPEC.md, O6, O10)
+# L. The address comes from Homeport (APP_DOMAIN): an owner may have changed the app's name
 nginx_args() { sed -n 's/^nginx-config //p' "$STUB_LOG"; }
 run_pipeline APP_DOMAIN=shop.example.test
 check "L: nginx gets the chosen address, as the app's main config" "$(nginx_args)" "app 8080 shop.example.test main"

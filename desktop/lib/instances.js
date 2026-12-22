@@ -25,7 +25,7 @@ function save(file, instances) {
 
 function add(file, { name, url }) {
   const origin = normalizeUrl(url);
-  if (!origin) throw new Error('Enter the address like https://sentinel.example.com (http only works for local addresses)');
+  if (!origin) throw new Error('Enter the address like https://homeport.example.com (http only works for local addresses)');
   const list = load(file);
   if (list.some((i) => i.url === origin)) throw new Error('That server is already in the list');
   const item = { id: crypto.randomBytes(6).toString('hex'), name: String(name || new URL(origin).hostname).trim().slice(0, 60), url: origin };
