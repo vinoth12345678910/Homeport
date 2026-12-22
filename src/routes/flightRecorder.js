@@ -16,7 +16,7 @@ function requireAppOwnership(repoName, userId) {
 }
 
 function authSSE(req, res, next) {
-  const { user, error } = require('../services/identityService').authenticate(req, { allowQueryToken: true });
+  const { user, error } = require('../services/identityService').authenticate(req);
   if (!user) return res.status(401).json({ message: error });
   req.user = user;
   return next();

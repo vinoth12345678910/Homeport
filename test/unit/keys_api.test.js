@@ -17,6 +17,7 @@ const { getDb } = require('../../src/db');
 const appConfigService = require('../../src/services/appConfigService');
 const authService = require('../../src/services/authService');
 const encryption = require('../../src/services/encryption');
+require('./_confirmed');
 const app = require('../../src/app');
 delete process.env.ENCRYPTION_KEY;
 encryption._reset();

@@ -14,7 +14,7 @@ services:
     mem_limit: 1g
     cpus: "1.0"
     ports:
-      - "3000:3000"          # use "127.0.0.1:3000:3000" when behind a reverse proxy or Cloudflare Tunnel
+      - "127.0.0.1:3000:3000"   # "3000:3000" opens it to your network (then also set ALLOWED_HOSTS)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - sentinel-data:/data
@@ -22,7 +22,7 @@ services:
       - "host.docker.internal:host-gateway"
     # environment:
     #   PUBLIC_URL: https://sentinel.example.com      # an address GitHub can reach (a connected domain sets this itself)
-    #   ALLOWED_HOSTS: sentinel.example.com           # extra host names (bare IP addresses are always accepted)
+    #   ALLOWED_HOSTS: sentinel.example.com           # extra host names and addresses, comma-separated
 
 volumes:
   sentinel-data:

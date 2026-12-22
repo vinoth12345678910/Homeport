@@ -17,6 +17,7 @@ delete process.env.OPEN_SIGNUP;
 const { getDb } = require('../../src/db');
 const appConfigService = require('../../src/services/appConfigService');
 const authService = require('../../src/services/authService');
+require('./_confirmed');
 const app = require('../../src/app');
 
 const ADMIN_KEY = process.env.SENTINEL_API_KEY;
@@ -58,7 +59,7 @@ const names = (arr) => arr.map((a) => a.repo_name || a.name).sort();
 
 t('first sign-up becomes the Owner; the page can ask whether sign-up is open', async () => {
   assert.deepStrictEqual((await j(await call('GET', '/auth/signup-status'))).body, { first_user: true, open: true });
-  const r = await j(await call('POST', '/auth/register', { body: { username: 'olivia', email: 'olivia@example.test', password: 'long-enough-1' } }));
+  const r = await j(await call('POST', '/auth/register', { body: { username: 'olivia', email: 'olivia@example.test', password: 'long-enough-1', setup_code: require('../../src/services/setupCode').current() } }));
   assert.strictEqual(r.status, 201);
   assert.strictEqual(r.body.user.role, 'owner');
   people.olivia = { id: r.body.user.id, username: 'olivia', role: 'owner', token: r.body.accessToken };
@@ -214,11 +215,11 @@ t('pipeline state updates stay admin-key only', async () => {
   assert.strictEqual(await status('PATCH', '/deployments/deploy-alpha-1/state', { as: 'adminkey', body: { state: 'SUCCESS' } }), 200);
 });
 
-t('SSE streams refuse unreachable apps (404) and anonymous callers (401); the token may be in the query', async () => {
+t('SSE streams refuse unreachable apps (404) and anonymous callers (401); a token in the address does not count', async () => {
   assert.strictEqual(await status('GET', '/apps/beta/logs/stream'), 401);
-  assert.strictEqual(await status('GET', `/apps/beta/logs/stream?token=${encodeURIComponent(people.vic.token)}`), 404);
-  assert.strictEqual(await status('GET', `/deployments/deploy-beta-1/logs/stream?token=${encodeURIComponent(people.vic.token)}`), 404);
-  assert.strictEqual(await status('GET', '/apps/beta/logs/stream?token=not-a-token'), 401);
+  assert.strictEqual(await status('GET', '/apps/beta/logs/stream', { as: people.vic }), 404);
+  assert.strictEqual(await status('GET', '/deployments/deploy-beta-1/logs/stream', { as: people.vic }), 404);
+  assert.strictEqual(await status('GET', `/apps/beta/logs/stream?token=${encodeURIComponent(people.olivia.token)}`), 401);
 });
 
 

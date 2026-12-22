@@ -1,5 +1,5 @@
 // Run: node test/unit/two_factor.test.js
-// Phone-code sign-in (docs/bugs/BATCH5/SPEC.md, B1-B13): real Express app on a random port, real sign-ins with a cookie jar.
+// Phone-code sign-in (docs/bugs/BATCH5/SPEC.md; B13, the command line, signs in through the browser now: cli.test.js): real Express app on a random port, real sign-ins with a cookie jar.
 const assert = require('assert');
 const { execFile, execFileSync } = require('child_process');
 const fs = require('fs');
@@ -18,6 +18,7 @@ const authService = require('../../src/services/authService');
 const encryption = require('../../src/services/encryption');
 const keyService = require('../../src/services/keyService');
 const twoFactor = require('../../src/services/twoFactorService');
+require('./_confirmed');
 const app = require('../../src/app');
 
 let base; let server; const tests = []; const t = (name, fn) => tests.push([name, fn]);
@@ -126,7 +127,7 @@ t('B5: the limit also holds at a usual address, on every route, and cannot be wi
   const login = await status(async () => (await signIn('erin', { code: wrong })).status);
   assert.strictEqual(login.at(-1), 429, 'sign-in from the usual address');
   const passwordService = require('../../src/services/passwordService');
-  for (let i = 0; i < 10001; i += 1) passwordService.recordFailure(`name:made-up-${i}`);
+  for (let i = 0; i < 10001; i += 1) passwordService.beginAttempt(`name:made-up-${i}`);
   assert.strictEqual((await signIn('erin', { code: wrong })).status, 429, 'after 10,001 other failures');
   getDb().prepare('DELETE FROM users WHERE id = ?').run(ids.erin);
 });
@@ -197,18 +198,6 @@ t('B11: key rotation includes the phone key', async () => {
   keyService.rotate({ id: ids.olivia, username: 'olivia' });
   assert.notStrictEqual(row('olivia').totp_secret_encrypted, before);
   assert.strictEqual((await signIn('olivia', { code: fresh('olivia') })).status, 200);
-});
-
-t('B13: the command line asks for the code', async () => {
-  const home = path.join(TMP, 'home'); fs.mkdirSync(home);
-  const cli = (...args) => new Promise((resolve) => {
-    const p = execFile('node', [path.resolve(__dirname, '../../cli/bin/sentinel.js'), 'login', base, '--username', 'olivia', '--password', PASSWORD, ...args.slice(1)], { env: { ...process.env, HOME: home, SENTINEL_API_KEY: '' } }, (err, out, errOut) => resolve({ code: err ? err.code : 0, out: out + errOut }));
-    p.stdin.end(args[0] ? `${args[0]}\n` : '');
-  });
-  const asked = await cli(fresh('olivia'));
-  assert.strictEqual(asked.code, 0, asked.out); assert.match(asked.out, /Code from your authenticator app[\s\S]*Logged in as olivia/);
-  assert.strictEqual((await cli('', '--code', fresh('olivia'))).code, 0);
-  assert.strictEqual((await cli(wrongFor('olivia'))).code, 1);
 });
 
 t('B9: on the server, the reset script turns it off', async () => {

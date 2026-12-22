@@ -105,6 +105,24 @@ async function listUserRepos(token) {
   return out;
 }
 
+const ENV_TEMPLATES = ['.env.example', '.env.sample', '.env.template'];
+const MAX_TEMPLATE_BYTES = 100 * 1024;
+
+/** The variable names in the repository's .env.example. Values are never passed on, and a real .env is never read. */
+async function envTemplate(token, fullName, { branch, dir } = {}) {
+  const headers = { ...UA, Accept: 'application/vnd.github.raw+json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  const ref = branch ? `?ref=${encodeURIComponent(branch)}` : '';
+  for (const name of ENV_TEMPLATES) {
+    const file = dir ? `${dir}/${name}` : name;
+    const res = await fetch(`${apiBase()}/repos/${fullName}/contents/${file}${ref}`, { headers, signal: AbortSignal.timeout(10000) });
+    if (!res.ok) continue;
+    const text = (await res.text()).slice(0, MAX_TEMPLATE_BYTES);
+    const keys = [...text.matchAll(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gm)].map((m) => m[1]);
+    return { file, keys: [...new Set(keys)].slice(0, 100) };
+  }
+  return { file: null, keys: [] };
+}
+
 async function getRepo(token, fullName) {
   const res = await gh(token, `/repos/${fullName}`);
   return res.ok ? res.json() : null;
@@ -203,6 +221,6 @@ function gitAuthEnv(token, repoUrl) {
 module.exports = {
   tokenState,
   GithubError, isConfigured, deviceFlowAvailable, getClientId, getAuthorizationUrl, exchangeCodeForToken,
-  startDeviceFlow, pollDeviceFlow, getAuthenticatedUser, listUserRepos, getRepo, findExistingWebhook, registerWebhook,
+  startDeviceFlow, pollDeviceFlow, getAuthenticatedUser, listUserRepos, getRepo, envTemplate, findExistingWebhook, registerWebhook,
   storeUserToken, getUserToken, getUserGitHubInfo, clearUserToken, tokenForApp, gitAuthEnv,
 };

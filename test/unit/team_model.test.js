@@ -24,6 +24,7 @@ Object.assign(process.env, {
 const { getDb } = require('../../src/db');
 const appConfigService = require('../../src/services/appConfigService');
 const authService = require('../../src/services/authService');
+require('./_confirmed');
 const app = require('../../src/app');
 
 let base; let server;

@@ -1,15 +1,20 @@
 // Refuses requests whose Host header is not one of ours (DNS-rebinding and host-header attacks).
 //
-// Allowed: localhost and 127.0.0.1 (any port), the base domain (unless an app uses it) and the dashboard host ("sentinel.<base domain>")
+// Allowed: localhost and this machine's own addresses (any port), the base domain (unless an app uses it) and the dashboard host ("sentinel.<base domain>")
 // once a domain is set up, and anything in ALLOWED_HOSTS (comma-separated, for example an IP or an extra name).
 
+const net = require('net');
+const os = require('os');
 const settingsService = require('../services/settingsService');
 
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
 
+const bracketed = (host) => (net.isIPv6(host) ? `[${host}]` : host);
+
 function allowedNames() {
   const names = new Set(LOCAL);
-  for (const h of (process.env.ALLOWED_HOSTS || '').split(',')) if (h.trim()) names.add(h.trim().toLowerCase());
+  for (const { address } of Object.values(os.networkInterfaces()).flat()) names.add(bracketed(address));
+  for (const h of (process.env.ALLOWED_HOSTS || '').split(',')) if (h.trim()) names.add(bracketed(h.trim().toLowerCase()));
   let base = '';
   try { base = settingsService.baseDomain(); } catch { base = ''; }
   if (base) {
@@ -29,9 +34,8 @@ function hostValidation(req, res, next) {
   const lower = host.toLowerCase();
   const hostname = lower.startsWith('[') ? lower.slice(0, lower.indexOf(']') + 1) : lower.split(':')[0];
   const names = allowedNames();
-  const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname) || /^\[[0-9a-f:.]+\]$/.test(hostname);
-  if (!isIp && !names.has(lower) && !names.has(hostname)) {
-    return res.status(400).json({ message: 'Invalid host header' });
+  if (!names.has(lower) && !names.has(hostname)) {
+    return res.status(400).json({ message: 'This server does not answer to that address. Add it to ALLOWED_HOSTS to allow it.' });
   }
   next();
 }

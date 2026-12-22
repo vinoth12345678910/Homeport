@@ -72,6 +72,7 @@ const mock = http.createServer((req, res) => {
       if (!gh.tokens[auth]) return json(401, { message: 'Bad credentials' });
       return m[2] === 'secret' ? json(404, { message: 'Not Found' }) : json(200, { default_branch: m[2] === 'web' ? 'trunk' : 'main', full_name: `${m[1]}/${m[2]}` });
     }
+    if (p === '/repos/acme/web/contents/apps/api/.env.sample' && url.searchParams.get('ref') === 'dev') { res.writeHead(200); return res.end('# comment\nDATABASE_URL=postgres://real-looking\nexport PORT=3000\nPORT=1\nnot a line\n'); }
     if ((m = /^\/repos\/([^/]+)\/([^/]+)\/hooks$/.exec(p))) {
       const key = `${m[1]}/${m[2]}`;
       if (!gh.tokens[auth]) return json(401, { message: 'Bad credentials' });
@@ -102,6 +103,7 @@ const { getDb } = require('../../src/db');
 const appConfigService = require('../../src/services/appConfigService');
 const authService = require('../../src/services/authService');
 const githubService = require('../../src/services/githubService');
+require('./_confirmed');
 const app = require('../../src/app');
 
 let base; let server;
@@ -279,6 +281,14 @@ t('redirect flow: the state is bound to the browser, and a forged callback never
   assert.match(good.headers.get('location'), /github=connected/);
   assert.strictEqual(login.status >= 200, true);
   delete process.env.GITHUB_OAUTH_CLIENT_SECRET; delete process.env.GITHUB_OAUTH_CLIENT_ID;
+});
+
+t('env template: names only, from the chosen branch and folder; bad input and viewers are refused', async () => {
+  const get = async (q, as = people.olivia) => j(await call('GET', `/github/env-template?${q}`, { as }));
+  assert.deepStrictEqual((await get('repo=acme/web&branch=dev&root_dir=apps/api')).body, { file: 'apps/api/.env.sample', keys: ['DATABASE_URL', 'PORT'] });
+  assert.deepStrictEqual((await get('repo=acme/web')).body, { file: null, keys: [] });
+  for (const bad of ['', 'repo=a/b/../c', 'repo=acme/web&branch=../x', 'repo=acme/web&root_dir=../x', 'repo=acme/web&branch=a&branch=b']) assert.strictEqual((await get(bad)).status, 400, bad);
+  assert.strictEqual((await call('GET', '/github/env-template?repo=acme/web')).status, 401);
 });
 
 t('import: bad input is refused with a clear message (and build/start commands are not silently dropped)', async () => {

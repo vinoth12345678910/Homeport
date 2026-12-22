@@ -23,6 +23,15 @@ const apiRateLimiter = rateLimit({
   handler: logRateLimit,
 });
 
+// The CLI asks every few seconds while it waits for the browser: apart, so it does not use up the dashboard's requests.
+const cliRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: logRateLimit,
+});
+
 const loginMax = Number(process.env.LOGIN_RATE_LIMIT_MAX) || (Number(process.env.API_RATE_LIMIT_MAX) > 100 ? Number(process.env.API_RATE_LIMIT_MAX) : 20);
 const loginRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -45,4 +54,4 @@ const accountRateLimiter = rateLimit({
   handler: logRateLimit,
 });
 
-module.exports = { webhookRateLimiter, apiRateLimiter, loginRateLimiter, accountRateLimiter };
+module.exports = { webhookRateLimiter, apiRateLimiter, cliRateLimiter, loginRateLimiter, accountRateLimiter };

@@ -160,6 +160,19 @@ router.get('/github/repos', authMiddleware, apiRateLimiter, async (req, res) => 
 });
 
 
+router.get('/github/env-template', authMiddleware, apiRateLimiter, async (req, res) => {
+  const { repo, branch, root_dir } = req.query;
+  if (!teamService.validFullName(repo)) return res.status(400).json({ message: 'repo must look like owner/name' });
+  if (branch !== undefined && !validBranch(branch)) return res.status(400).json({ message: 'Invalid branch name' });
+  let dir;
+  try { dir = teamService.cleanRootDir(root_dir); } catch (err) { return res.status(400).json({ message: err.message }); }
+  try {
+    res.json(await githubService.envTemplate(githubService.getUserToken(req.user.id), repo, { branch, dir }));
+  } catch {
+    res.status(502).json({ message: 'Could not read the repository on GitHub' });
+  }
+});
+
 async function ensureWebhook(token, fullName) {
   const url = domainService.webhookUrl();
   if (!url) return { registered: false, reason: 'no_public_url', message: 'GitHub cannot reach this server yet, so pushes will not deploy by themselves. Connect a domain (Admin, Domain) or set PUBLIC_URL.' };
@@ -184,6 +197,7 @@ router.post('/apps/:repoName/webhook', authMiddleware, apiRateLimiter, async (re
 });
 
 
+const validBranch = (b) => typeof b === 'string' && /^[A-Za-z0-9._/-]{1,100}$/.test(b) && !b.includes('..') && !b.startsWith('-');
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function readEnv(raw) {
@@ -207,7 +221,7 @@ router.post('/apps/import', authMiddleware, apiRateLimiter, async (req, res) => 
     if (build_command || start_command) {
       return res.status(400).json({ message: 'Sentinel builds from your repository\'s Dockerfile, so build and start commands are not used. Put them in the Dockerfile.' });
     }
-    if (branch !== undefined && (typeof branch !== 'string' || !/^[A-Za-z0-9._/-]{1,100}$/.test(branch) || branch.includes('..') || branch.startsWith('-'))) {
+    if (branch !== undefined && !validBranch(branch)) {
       return res.status(400).json({ message: 'Invalid branch name' });
     }
     let rootDir;

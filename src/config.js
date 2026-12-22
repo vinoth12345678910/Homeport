@@ -31,6 +31,7 @@ if (!process.env.SENTINEL_API_KEY) {
 
 const config = {
   PORT: parseInt(process.env.PORT, 10) || 3000,
+  HOST: process.env.HOST || '127.0.0.1',
   GITHUB_WEBHOOK_SECRET: process.env.GITHUB_WEBHOOK_SECRET,
   SENTINEL_API_KEY: process.env.SENTINEL_API_KEY,
   REPOS_BASE_PATH: reposBasePath,

@@ -85,6 +85,8 @@ run node test/unit/team_access.test.js
 run node test/unit/security_hardening.test.js
 run node test/unit/two_factor.test.js
 run node test/unit/monorepo.test.js
+run node test/unit/hardening_round3.test.js
+run bash test/unit/monitor_restart.test.sh
 
 echo
 if [ "${#FAILED[@]}" -eq 0 ]; then echo "ALL SUITES PASSED"; exit 0; fi

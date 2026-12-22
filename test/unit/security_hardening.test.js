@@ -33,6 +33,7 @@ const authService = require('../../src/services/authService');
 const teamService = require('../../src/services/teamService');
 const inviteService = require('../../src/services/inviteService');
 const { getDb } = require('../../src/db');
+require('./_confirmed');
 const app = require('../../src/app');
 
 const triggered = [];

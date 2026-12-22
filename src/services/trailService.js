@@ -4,7 +4,7 @@ const { getDb } = require('../db');
 
 const store = new AsyncLocalStorage();
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const SKIP = new Set(['POST /auth/refresh']);
+const SKIP = new Set(['POST /auth/refresh', 'POST /auth/cli/poll']);
 const RESULTS = ['success', 'denied', 'failed'];
 
 function clientIp(req) {
@@ -59,6 +59,7 @@ function middleware(req, res, next) {
         const hit = policy.match(req.method, req.path);
         const route = `${req.method} ${hit ? hit.pattern : '(unknown route)'}`;
         if (SKIP.has(route)) return;
+        if (res.statusCode === 428) return; // only asked to confirm: nothing was tried yet
         const result = resultFor(res.statusCode);
         if (ctx.recorded) return;
         if (ctx.audited && result === 'success') return;

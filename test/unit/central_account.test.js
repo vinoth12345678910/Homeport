@@ -17,6 +17,7 @@ const { getDb } = require('../../src/db');
 const authService = require('../../src/services/authService');
 const central = require('../../src/services/centralService');
 const { createApp } = require('../../control-plane/server');
+require('./_confirmed');
 const app = require('../../src/app');
 
 const tests = [];

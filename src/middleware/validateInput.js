@@ -1,8 +1,9 @@
 const SAFE_PATTERN = /^[a-zA-Z0-9_-]+$/;
+const REPO_NAME = /^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/; // a leading dash would read as an option on a command line
 const MAX_REPO_NAME_LENGTH = 100;
 
 function validateRepoName(repoName) {
-  if (!repoName || typeof repoName !== 'string' || !SAFE_PATTERN.test(repoName) || repoName.length > MAX_REPO_NAME_LENGTH) {
+  if (!repoName || typeof repoName !== 'string' || !REPO_NAME.test(repoName) || repoName.length > MAX_REPO_NAME_LENGTH) {
     return false;
   }
   return true;

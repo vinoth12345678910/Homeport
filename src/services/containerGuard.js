@@ -25,6 +25,19 @@ async function removePreview(app, name) {
   if (await owner(name, app) !== 'foreign') execFile('docker', ['rm', '-f', name], () => {});
 }
 
+const docker = (args) => new Promise((resolve) => {
+  execFile('docker', args, { timeout: 30000 }, (err, stdout) => resolve(String(stdout || '').split('\n').filter(Boolean)));
+});
+
+/** Remove a deleted app's container, its previews and its images. Containers other programs made are left alone. */
+async function removeApp(app) {
+  const previews = (await docker(['ps', '-a', '--filter', 'label=sentinel.managed=true', '--format', '{{.Names}}'])).filter((n) => n.startsWith(`${app}-pv-`));
+  const mine = await owner(app) === 'ours' ? [app] : [];
+  for (const name of [...mine, ...previews]) await docker(['rm', '-f', name]);
+  const images = (await docker(['images', '--format', '{{.Repository}}:{{.Tag}}'])).filter((i) => i.startsWith(`${app.toLowerCase()}:`));
+  if (images.length) await docker(['rmi', ...images]);
+}
+
 function isSentinelName(name) { return String(name).toLowerCase() === 'sentinel'; }
 
 /** Why this app name cannot be used, or null. "-canary", "-candidate" and "-pv-" name the helper containers of another app. */
@@ -32,4 +45,4 @@ function nameProblem(name) {
   return /-(canary|candidate)$|-pv-/i.test(name) ? 'App names cannot end in -canary or -candidate, or contain -pv- (Sentinel uses those for its own containers)' : null;
 }
 
-module.exports = { owner, removePreview, isSentinelName, nameProblem };
+module.exports = { owner, removePreview, removeApp, isSentinelName, nameProblem };

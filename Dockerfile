@@ -65,6 +65,7 @@ RUN sed -i 's/\r$//' scripts/*.sh /usr/local/bin/sentinel-entrypoint \
 # start and kept in /data/data/secrets.json.
 ENV NODE_ENV=production \
     ENABLE_MONITORS=0 \
+    HOST=0.0.0.0 \
     PORT=3000 \
     REPOS_BASE_PATH=/data/repos \
     DATA_PATH=/data/data \

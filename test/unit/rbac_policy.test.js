@@ -55,6 +55,8 @@ t('every rule is well formed and only asks for permissions that exist', () => {
   for (const [method, pattern, spec] of policy.TABLE) {
     assert.ok(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method), `${method} ${pattern}`);
     if (spec === 'public' || spec === 'auth') continue;
+    if (spec.confirm && typeof spec.confirm !== 'function') assert.ok(['session', 'fresh'].includes(spec.confirm), `${method} ${pattern}: unknown confirm level`);
+    if (!spec.perm) { assert.ok(spec.confirm && !spec.app, `${method} ${pattern}: a rule without a permission is for any signed-in user and must say why it is not just 'auth'`); continue; }
     assert.ok(accessService.ALL_PERMISSIONS.includes(spec.perm), `${method} ${pattern}: unknown permission ${spec.perm}`);
     if (spec.app) {
       const named = typeof spec.app === 'string' ? spec.app : null;
@@ -68,7 +70,7 @@ t('only the routes that must be public are public', () => {
   assert.deepStrictEqual(pub, [
     'GET /api-docs', 'GET /auth/github', 'GET /auth/github/callback', 'GET /auth/signup-status', 'GET /central/callback', 'GET /central/public', 'GET /central/start', 'GET /health',
     'GET /invites/:token', 'GET /rollback-links/:token', 'GET /status/:repoName',
-    'POST /auth/login', 'POST /auth/logout', 'POST /auth/refresh', 'POST /auth/register',
+    'POST /auth/cli/poll', 'POST /auth/cli/start', 'POST /auth/login', 'POST /auth/logout', 'POST /auth/refresh', 'POST /auth/register',
     'POST /rollback-links/:token', 'POST /webhook',
   ].sort(), 'a new public route needs a conscious decision: update this list');
 });

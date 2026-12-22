@@ -8,7 +8,7 @@ const { redactLine } = require('../services/logRedaction');
 const router = express.Router();
 
 function authSSE(req, res, next) {
-  const result = require('../services/identityService').authenticate(req, { allowQueryToken: true });
+  const result = require('../services/identityService').authenticate(req);
   if (result.error) return res.status(401).json({ message: result.error });
   req.user = result.user;
   next();

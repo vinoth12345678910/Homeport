@@ -68,7 +68,7 @@ const docs = {
       list: { method: 'GET', path: '/deployments', auth: true },
       get: { method: 'GET', path: '/deployments/:id', auth: true },
       logs: { method: 'GET', path: '/deployments/:id/logs', auth: true },
-      stream: { method: 'GET', path: '/deployments/:id/logs/stream', auth: true, note: 'SSE stream, accepts ?token= query param' },
+      stream: { method: 'GET', path: '/deployments/:id/logs/stream', auth: true, note: 'SSE stream; send the token in the Authorization header' },
     },
     github: {
       repos: { method: 'GET', path: '/github/repos', auth: true },

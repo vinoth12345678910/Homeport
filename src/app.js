@@ -75,6 +75,7 @@ app.use(enforcePolicy);
 
 app.use('/', healthRoutes);
 app.use('/', authRoutes);
+app.use('/', require('./routes/cliLogin'));
 app.use('/', memberRoutes);
 app.use('/', canaryRoutes);
 app.use('/', githubRoutes);
@@ -151,6 +152,7 @@ app.get('/admin/domain',(req, res) => res.sendFile(path.join(frontendOut, 'admin
 app.get('/admin/nodelogs', (req, res) => res.sendFile(path.join(frontendOut, 'admin/nodelogs.html')));
 app.get('/admin/audit-scan', (req, res) => res.sendFile(path.join(frontendOut, 'admin/audit-scan.html')));
 
+app.get('/cli', (req, res) => res.sendFile(path.join(frontendOut, 'cli.html')));
 app.get('/login', (req, res) => res.sendFile(path.join(frontendOut, 'login.html')));
 
 app.get('/', (req, res) => res.sendFile(path.join(frontendOut, 'index.html')));

@@ -195,14 +195,7 @@ router.delete('/apps/:repoName', authMiddleware, apiRateLimiter, async (req, res
       fs.rmSync(repoDir, { recursive: true, force: true });
     }
 
-    const child = require('child_process');
-    try {
-      // Only a container Sentinel made: another program on this server may use the same name
-      if (await require('../services/containerGuard').owner(repoName) === 'ours') child.execSync(`docker rm -f ${repoName} 2>/dev/null || true`);
-      // its preview containers too
-      child.execSync(`docker ps -a --filter label=sentinel.managed=true --format '{{.Names}}' | grep -E '^${repoName}-pv-' | xargs -r docker rm -f 2>/dev/null || true`);
-      child.execSync(`docker rmi $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i "^${repoName}:") 2>/dev/null || true`);
-    } catch {}
+    await require('../services/containerGuard').removeApp(repoName);
 
     // After the config is gone: the Cloudflare routes are rebuilt from the apps that remain
     if (appConfig) await require('../services/domainService').removeAppRouting(appConfig);
@@ -210,7 +203,8 @@ router.delete('/apps/:repoName', authMiddleware, apiRateLimiter, async (req, res
     // The request timeout may have answered already while routing waited on Cloudflare
     if (!res.headersSent) res.json({ message: 'App deleted', repo_name: repoName });
   } catch (err) {
-    if (!res.headersSent) res.status(500).json({ message: err.message });
+    console.error('Delete app error:', err);
+    if (!res.headersSent) res.status(500).json({ message: 'Failed to delete the app' });
   }
 });
 

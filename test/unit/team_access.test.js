@@ -21,6 +21,7 @@ const appConfigService = require('../../src/services/appConfigService');
 const teamService = require('../../src/services/teamService');
 const authService = require('../../src/services/authService');
 const pipelineService = require('../../src/services/pipelineService');
+require('./_confirmed');
 const app = require('../../src/app');
 pipelineService.trigger = () => {};
 
