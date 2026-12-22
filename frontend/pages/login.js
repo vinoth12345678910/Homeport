@@ -33,7 +33,9 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const { login, register } = useAuth()
   const router = useRouter()
-  const [signupOpen, setSignupOpen] = useState(true)
+  const [signupOpen, setSignupOpen] = useState(false)
+  const [firstUser, setFirstUser] = useState(false)
+  const [setupCode, setSetupCode] = useState('')
   const [central, setCentral] = useState(false)
   useEffect(() => {
     api.getCentralPublic().then(c => setCentral(!!(c && c.linked))).catch(() => {})
@@ -41,8 +43,16 @@ export default function LoginPage() {
     if (m) setError(m)
   }, [])
   useEffect(() => {
-    api.getSignupStatus().then(s => { if (s && s.open === false) setSignupOpen(false) }).catch(() => {})
+    api.getSignupStatus().then(s => {
+      setSignupOpen(!!s?.open)
+      if (s?.first_user) { setFirstUser(true); setTab('register') }
+    }).catch(() => {})
   }, [])
+
+  const enter = () => {
+    const { next } = router.query
+    router.push(typeof next === 'string' && /^\/(?![/\\])/.test(next) ? next : '/dashboard')
+  }
 
   const handleLogin = async (e) => {
     e.preventDefault()
@@ -53,7 +63,7 @@ export default function LoginPage() {
     try {
       const ok = await login(username, password, askCode ? code : undefined)
       if (ok === 'code') setAskCode(true)
-      else if (ok) router.push('/dashboard')
+      else if (ok) enter()
       else setError('Invalid credentials.')
     } catch (err) {
       setError(err.message || 'Login failed.')
@@ -64,14 +74,14 @@ export default function LoginPage() {
   const handleRegister = async (e) => {
     e.preventDefault()
     setError('')
-    if (!signupOpen) { setError('Sign-up is by invitation. Ask the owner of your organization for an invite link.'); return }
+    if (firstUser && !setupCode.trim()) { setError('Enter the setup code of this server.'); return }
     if (!username || !email || !password || !confirm) { setError('Please fill in all fields.'); return }
     if (password !== confirm) { setError('Passwords do not match.'); return }
     if (password.length < 8) { setError('Password must be at least 8 characters.'); return }
     setLoading(true)
     try {
-      const ok = await register(username, email, password)
-      if (ok) router.push('/dashboard')
+      const ok = await register(username, email, password, firstUser ? { setupCode } : {})
+      if (ok) enter()
       else setError('Registration failed.')
     } catch (err) {
       setError(err.message || 'Registration failed.')
@@ -81,7 +91,7 @@ export default function LoginPage() {
   const isLogin = tab === 'login'
   const switchTab = (next) => { setTab(next); setError(''); setAskCode(false); setCode('') }
   const startOver = () => { setAskCode(false); setCode(''); setPassword(''); setError('') }
-  const [heading, hint] = !isLogin ? ['Create account', 'One account for every app on your server.']
+  const [heading, hint] = firstUser && !isLogin ? ['Set up Homeport', 'Create the owner account of this new server.'] : !isLogin ? ['Create account', 'One account for every app on your server.']
     : askCode ? ['Check your phone', 'Type the 6-digit code from your authenticator app. Lost your phone? Use a backup code.']
       : ['Sign in', 'Your apps, deploys and logs are inside.']
 
@@ -103,12 +113,12 @@ export default function LoginPage() {
 
           <main className="grid flex-1 place-items-center px-4 pb-16">
             <div className="grid w-full max-w-md gap-6 rounded-sm border bg-card p-6 md:p-8">
-              <Tabs value={tab} onValueChange={switchTab}>
+              {signupOpen && !firstUser && <Tabs value={tab} onValueChange={switchTab}>
                 <TabsList className="w-full">
                   <TabsTrigger value="login">Sign in</TabsTrigger>
                   <TabsTrigger value="register">Create account</TabsTrigger>
                 </TabsList>
-              </Tabs>
+              </Tabs>}
 
               <div className="grid gap-1">
                 <h1 className="text-3xl font-semibold tracking-tight">{heading}</h1>
@@ -122,6 +132,12 @@ export default function LoginPage() {
                   <Field id="code" label="Code" type="text" autoComplete="one-time-code" autoFocus maxLength={16} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value)} />
                 ) : (
                   <>
+                    {!isLogin && firstUser && (
+                      <div className="grid gap-2">
+                        <Field id="setup-code" label="Setup code" type="text" autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX" value={setupCode} onChange={(e) => setSetupCode(e.target.value)} />
+                        <p className="text-xs text-muted-foreground">The server prints it when it starts. With Docker: <code className="font-mono">docker logs homeport</code>. Or run <code className="font-mono">homeport setup</code> instead of this page.</p>
+                      </div>
+                    )}
                     <Field id="username" label="Username" type="text" autoComplete="username" placeholder={isLogin ? 'Your username' : 'Choose a username'} value={username} onChange={(e) => setUsername(e.target.value)} />
                     {!isLogin && <Field id="email" label="Email" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />}
                     <Field id="password" label="Password" type="password" autoComplete={isLogin ? 'current-password' : 'new-password'} placeholder={isLogin ? 'Your password' : 'At least 8 characters'} value={password} onChange={(e) => setPassword(e.target.value)} />

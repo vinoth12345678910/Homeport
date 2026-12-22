@@ -36,16 +36,12 @@ export default function DeploymentDetailPage() {
 
   useEffect(() => {
     if (!id || !name || !api.token) return undefined
-    const es = new EventSource(`${process.env.NEXT_PUBLIC_API_URL || ''}/deployments/${encodeURIComponent(id)}/logs/stream?token=${encodeURIComponent(api.token)}`)
-    es.onmessage = (ev) => {
-      try {
-        const data = JSON.parse(ev.data)
-        if (data.line || data.log) setLogs(prev => [...prev, data.line || data.log])
-        if (data.state || data.status) setDep(prev => (prev ? { ...prev, state: data.state || data.status } : prev))
-      } catch { setLogs(prev => [...prev, ev.data]) }
-    }
-    es.onerror = () => es.close()
-    return () => es.close()
+    return api.stream(`/deployments/${encodeURIComponent(id)}/logs/stream`, {
+      onData: ({ line, state }) => {
+        if (line) setLogs(prev => [...prev, line])
+        if (state) setDep(prev => (prev ? { ...prev, state } : prev))
+      },
+    })
   }, [id, name])
 
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [logs])

@@ -149,6 +149,41 @@ class ApiClient {
     return this._refreshPromise
   }
 
+  /** Reads a live stream with the token in the header. Reconnects until stop() is called. */
+  stream(path, { onData, onLive = () => {} }) {
+    const stop = new AbortController()
+    const read = async () => {
+      let res = await fetch(`${API_BASE}${path}`, { headers: this.getHeaders(), signal: stop.signal })
+      if (res.status === 401 && await this.refreshToken()) res = await fetch(`${API_BASE}${path}`, { headers: this.getHeaders(), signal: stop.signal })
+      if (!res.ok) return res.status >= 500 || res.status === 429
+      onLive(true)
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+      let rest = ''
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) return true
+        const events = (rest + value).split('\n\n')
+        rest = events.pop()
+        for (const event of events) {
+          const line = /^data: ?(.*)$/m.exec(event)
+          if (!line) continue
+          try { onData(JSON.parse(line[1])) } catch { /* not for us */ }
+        }
+      }
+    }
+    const run = async () => {
+      let again = true
+      while (again && !stop.signal.aborted) {
+        again = await read().catch(() => true)
+        if (stop.signal.aborted) return
+        onLive(false)
+        await new Promise(resolve => setTimeout(resolve, 3000))
+      }
+    }
+    run()
+    return () => stop.abort()
+  }
+
   logout() { return this.post('/auth/logout') }
   getMe() { return this.get('/users/me') }
   listApps() { return this.get('/apps') }
@@ -188,7 +223,7 @@ class ApiClient {
   getServerMetrics() { return this.get('/monitoring/health') }
   getAuditLog(params) { return this.get('/audit-log', params) }
   getTrail(params) { return this.get('/trail', params) }
-  exportTrail(params, format) { return this.download('/trail/export', { ...params, format }, `sentinel-trail.${format}`) }
+  exportTrail(params, format) { return this.download('/trail/export', { ...params, format }, `homeport-trail.${format}`) }
   getKeys() { return this.get('/keys') }
   getOverview() { return this.get('/overview') }
   getAdminOverview() { return this.get('/overview/admin') }

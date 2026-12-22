@@ -51,7 +51,7 @@ export default function InvitePage() {
     if (form.password !== form.confirm) { setError('Passwords do not match.'); return }
     setBusy(true)
     try {
-      const ok = await register(form.username.trim(), form.email.trim(), form.password, token)
+      const ok = await register(form.username.trim(), form.email.trim(), form.password, { invite: token })
       if (ok) router.push('/dashboard')
       else setError('Sign-up failed.')
     } catch (err) {

@@ -1,8 +1,18 @@
 const { app, BrowserWindow, Menu, Tray, ipcMain, shell, nativeImage } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const inst = require('./lib/instances');
 
 const file = () => path.join(app.getPath('userData'), 'instances.json');
+
+/** The server list saved when the app was called Sentinel. */
+function adoptOldList() {
+  const old = path.join(app.getPath('appData'), 'sentinel-desktop', 'instances.json');
+  if (fs.existsSync(file()) || !fs.existsSync(old)) return;
+  fs.mkdirSync(path.dirname(file()), { recursive: true });
+  fs.copyFileSync(old, file());
+}
+
 let win; let tray;
 const open = new Map();
 

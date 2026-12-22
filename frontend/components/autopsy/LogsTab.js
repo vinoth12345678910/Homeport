@@ -20,7 +20,7 @@ export default function LogsTab({ repoName }) {
 
   useEffect(() => {
     if (!repoName) return undefined
-    let es = null
+    let stop = null
     let cancelled = false
     setLines([]); setError('')
 
@@ -29,18 +29,12 @@ export default function LogsTab({ repoName }) {
       .catch(e => { if (!cancelled) setError(e.message) })
       .finally(() => {
         if (cancelled || !api.token) return
-        es = new EventSource(`${process.env.NEXT_PUBLIC_API_URL || ''}/apps/${encodeURIComponent(repoName)}/logs/stream?tail=0&token=${encodeURIComponent(api.token)}`)
-        es.onopen = () => setLive(true)
-        es.onerror = () => setLive(false)
-        es.onmessage = (ev) => {
-          if (pausedRef.current) return
-          try {
-            const data = JSON.parse(ev.data)
-            if (typeof data.line === 'string') setLines(prev => [...prev, data.line].slice(-MAX_LINES))
-          } catch {}
-        }
+        stop = api.stream(`/apps/${encodeURIComponent(repoName)}/logs/stream?tail=0`, {
+          onLive: setLive,
+          onData: ({ line }) => { if (!pausedRef.current && typeof line === 'string') setLines(prev => [...prev, line].slice(-MAX_LINES)) },
+        })
       })
-    return () => { cancelled = true; if (es) es.close() }
+    return () => { cancelled = true; stop?.() }
   }, [repoName])
 
   useEffect(() => { if (!paused && box.current) box.current.scrollTop = box.current.scrollHeight }, [lines, paused])

@@ -10,9 +10,8 @@ import { cn } from '@/lib/cn'
 import api from '@/lib/api'
 import { useAuth, useGuard } from '@/lib/AuthContext'
 
-const SOURCES = [['', 'All'], ['sentinel', 'Homeport'], ['pipeline', 'Pipeline'], ['nginx', 'nginx'], ['docker', 'Docker'], ['container', 'Containers'], ['process', 'Process']]
+const SOURCES = [['', 'All'], ['homeport', 'Homeport'], ['pipeline', 'Pipeline'], ['nginx', 'nginx'], ['docker', 'Docker'], ['container', 'Containers'], ['process', 'Process']]
 const LEVEL = { error: 'text-destructive', warn: 'text-warning', info: 'text-muted-foreground' }
-const sourceName = (source) => (source === 'sentinel' ? 'homeport' : source)
 const PREFIX = /^\[\d{4}-\d\d-\d\dT[^\]]+\]\s+\[\w+\]\s+(?:\[[^\]]*\]\s+)?/
 const why = (reason = '') => (/docker\.sock|docker API|daemon/i.test(reason) ? 'Docker is not running'
   : /not found|ENOENT/i.test(reason) ? 'log file not found on this machine' : reason)
@@ -180,8 +179,8 @@ export default function NodeLogsPage() {
               l.level === 'error' && 'bg-destructive-soft')}>
               <span className="text-muted-foreground tabular-nums" title={l.at}>{time(l.at)}</span>
               <span className={LEVEL[l.level]}>{l.level}</span>
-              <span className="truncate" title={`${sourceName(l.source)}${l.app ? `/${l.app}` : ''}`}>
-                {sourceName(l.source)}{l.app ? <span className="text-muted-foreground">/{l.app}</span> : ''}
+              <span className="truncate" title={`${l.source}${l.app ? `/${l.app}` : ''}`}>
+                {l.source}{l.app ? <span className="text-muted-foreground">/{l.app}</span> : ''}
               </span>
               <span className={cn('col-span-full min-w-0 break-words whitespace-pre-wrap md:col-span-1', l.level === 'error' && 'text-destructive')}>{String(l.message).replace(PREFIX, '')}</span>
             </div>

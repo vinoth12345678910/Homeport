@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import Head from 'next/head'
 import { useRouter } from 'next/router'
 import { Check, X } from 'lucide-react'
+import PublicPage from '@/components/shell/PublicPage'
 import { ErrorAlert } from '@/components/shell/parts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -30,9 +30,8 @@ export default function CliPage() {
 
   if (!user) return null
   return (
-    <main className="grid min-h-screen place-items-center p-6">
-      <Head><title>Sign in a terminal · Homeport</title></Head>
-      <Card className="w-full max-w-md">
+    <PublicPage title="Sign in a terminal">
+      <Card>
         <CardHeader>
           <CardTitle>{done ? 'Done' : 'Sign in a terminal?'}</CardTitle>
           <CardDescription>{done ? DONE[done] : `It will be able to do everything ${user.username} can.`}</CardDescription>
@@ -54,6 +53,6 @@ export default function CliPage() {
           </CardFooter>
         )}
       </Card>
-    </main>
+    </PublicPage>
   )
 }

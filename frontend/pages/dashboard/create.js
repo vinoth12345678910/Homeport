@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { useRouter } from 'next/router'
-import { Plus, Trash2, Rocket } from 'lucide-react'
+import { Rocket } from 'lucide-react'
 import AppShell from '@/components/shell/AppShell'
 import { PageHeader, ErrorAlert } from '@/components/shell/parts'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import EnvEditor from '@/components/env/EnvEditor'
 import api from '@/lib/api'
+import { toEnvObject } from '@/lib/envFile'
 import { useGuard, useAuth } from '@/lib/AuthContext'
 
 const crumbs = [{ label: 'Apps', href: '/dashboard/apps' }]
@@ -31,7 +33,6 @@ export default function CreatePage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (k) => (e) => setF(x => ({ ...x, [k]: e.target.value }))
-  const setEnvAt = (i, k, v) => setEnv(list => list.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
 
   const create = async (e) => {
     e.preventDefault()
@@ -40,8 +41,7 @@ export default function CreatePage() {
     if (!f.repo.trim()) return setError('Add the GitHub repository URL.')
     setBusy(true)
     try {
-      const vars = {}
-      env.filter(x => x.key.trim()).forEach(x => { vars[x.key.trim()] = x.value })
+      const vars = toEnvObject(env)
       const name = f.name.trim()
       await api.importGithubRepo({
         repo_name: name,
@@ -91,18 +91,7 @@ export default function CreatePage() {
             <CardTitle>Environment variables</CardTitle>
             <CardDescription>Stored encrypted. You can change them later on the app&apos;s Environment tab. Names starting with VITE_, NEXT_PUBLIC_ or REACT_APP_ are also given to the build and end up in your public pages, so never put a secret in one.</CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-2">
-            {env.map((x, i) => (
-              <div key={i} className="flex gap-2">
-                <Input className="w-2/5 font-mono" placeholder="KEY" value={x.key} onChange={e => setEnvAt(i, 'key', e.target.value)} aria-label="Variable name" />
-                <Input className="flex-1 font-mono" placeholder="value" value={x.value} onChange={e => setEnvAt(i, 'value', e.target.value)} aria-label="Variable value" />
-                <Button type="button" variant="ghost" size="icon" onClick={() => setEnv(l => l.filter((_, j) => j !== i))} aria-label="Remove variable"><Trash2 /></Button>
-              </div>
-            ))}
-          </CardContent>
-          <CardFooter>
-            <Button type="button" variant="outline" size="sm" onClick={() => setEnv(l => [...l, { key: '', value: '' }])}><Plus /> Add variable</Button>
-          </CardFooter>
+          <CardContent><EnvEditor rows={env} onChange={setEnv} /></CardContent>
         </Card>
 
         <div className="flex justify-end gap-2">

@@ -53,11 +53,11 @@ assert(exists('favicon.svg'), 'out/favicon.svg exists')
 
 var home = read('index.html')
 assert(home.includes('"page":"/"'), 'Home page: __NEXT_DATA__ page is "/"')
-assert(home.includes('"assetPrefix":"/sentinel"'), 'Home page: assetPrefix is /sentinel')
+assert(home.includes('"assetPrefix":"/homeport"'), 'Home page: assetPrefix is /homeport')
 assert(home.includes('"nextExport":true'), 'Home page: nextExport is true')
 assert(home.includes('<div id="__next"></div>'), 'Home page: renders nothing before it redirects')
-assert(home.includes('/sentinel/tailwind.css'), 'Home page: loads /sentinel/tailwind.css')
-assert(home.includes('/sentinel/favicon.svg'), 'Home page: links the favicon')
+assert(home.includes('/homeport/tailwind.css'), 'Home page: loads /homeport/tailwind.css')
+assert(home.includes('/homeport/favicon.svg'), 'Home page: links the favicon')
 assert(/<html[^>]*class="dark"/.test(home), 'Dark theme is the default')
 assert(home.indexOf('homeport-theme') !== -1 && home.indexOf('homeport-theme') < home.indexOf('<body'), 'The saved theme is applied before the page is painted')
 
@@ -79,12 +79,12 @@ assert(createPage.includes('Manual setup'), 'Create page: has "Manual setup" lab
 
 var login = read('login.html')
 assert(login.includes('Sign in'), 'Login page: contains "Sign in"')
-assert(login.includes('Create account'), 'Login page: contains "Create account"')
+assert(!login.includes('Create account'), 'Login page: does not offer an account before the server says sign-up is open')
 assert(login.includes('Your username'), 'Login page: has username field')
 assert(login.includes('Your password'), 'Login page: has password field')
 
 var loginCss = login.match(/<link[^>]*rel="stylesheet"[^>]*>/g) || []
-assert(loginCss.some(function(l) { return l.includes('/sentinel/tailwind.css') }), 'Login page: loads /sentinel/tailwind.css')
+assert(loginCss.some(function(l) { return l.includes('/homeport/tailwind.css') }), 'Login page: loads /homeport/tailwind.css')
 
 var dash = read('dashboard.html')
 assert(dash.includes('sidebar'), 'Dashboard page: has sidebar')
@@ -92,24 +92,24 @@ assert(dash.includes('data-slot="sidebar-wrapper"'), 'Dashboard page: has sideba
 assert(dash.includes('Dashboard'), 'Dashboard page: contains "Dashboard" heading')
 
 var dashCss = dash.match(/<link[^>]*rel="stylesheet"[^>]*>/g) || []
-var hasDashCss = dashCss.some(function(l) { return l.includes('/sentinel/tailwind.css') || l.includes('/_next/static/css/') })
-assert(hasDashCss, 'Dashboard page: loads stylesheet with /sentinel prefix')
+var hasDashCss = dashCss.some(function(l) { return l.includes('/homeport/tailwind.css') || l.includes('/_next/static/css/') })
+assert(hasDashCss, 'Dashboard page: loads stylesheet with /homeport prefix')
 
 var allPages = home + login + dash + importPage + createPage
 var allSrc = allPages.match(/src="\/[^"]+/g) || []
-var allSrcOk = allSrc.every(function(s) { return s.startsWith('src="/sentinel/') || s.startsWith('src="https://') })
-assert(allSrcOk, 'All src attributes start with /sentinel/ (or are external)')
+var allSrcOk = allSrc.every(function(s) { return s.startsWith('src="/homeport/') || s.startsWith('src="https://') })
+assert(allSrcOk, 'All src attributes start with /homeport/ (or are external)')
 
 var allHref = allPages.match(/href="\/[^"]+/g) || []
-var externalOk = [/^href="\/sentinel(\/|"|$)/, /^href="\/\/localhost/, /^href="https?:\/\//]
+var externalOk = [/^href="\/homeport(\/|"|$)/, /^href="\/\/localhost/, /^href="https?:\/\//]
 var allHrefOk = allHref.every(function(h) {
   return externalOk.some(function(re) { return re.test(h) })
 })
-assert(allHrefOk, 'All href attributes (non-external) start with /sentinel/')
+assert(allHrefOk, 'All href attributes (non-external) start with /homeport/')
 
 assert(exists('_next/static'), 'Static assets directory exists')
 assert(!/fonts\.(googleapis|gstatic)\.com/.test(allPages), 'No page asks Google for fonts')
-assert(!/>[^<]*Sentinel[^<]*</.test(allPages.replace(/<script[\s\S]*?<\/script>/g, '')), 'No visible text says Sentinel')
+assert(!/>[^<]*Sentinel[^<]*</.test(allPages.replace(/<script[\s\S]*?<\/script>/g, '')), 'No visible text says Homeport')
 
 function walkDir(dir) {
   var results = []

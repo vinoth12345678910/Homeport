@@ -67,7 +67,7 @@ export default function AdminDomainPage() {
               : data?.base_domain ? <StatusBadge status="pending">nginx on this server</StatusBadge> : null}
           </CardTitle>
           <CardDescription>
-            {data?.example ? `Apps get addresses like ${data.example}. The dashboard uses only sentinel.${data.base_domain}; the main domain itself is free for one of your apps (its Settings, Domains).` : 'Until a domain is set, apps are reached on their port, or with a temporary public URL from the app page.'}
+            {data?.example ? `Apps get addresses like ${data.example}. The dashboard uses only homeport.${data.base_domain}; the main domain itself is free for one of your apps (its Settings, Domains).` : 'Until a domain is set, apps are reached on their port, or with a temporary public URL from the app page.'}
           </CardDescription>
         </CardHeader>
         {cf.connected && (

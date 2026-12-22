@@ -21,8 +21,8 @@ const MIME_TYPES = {
 
 const server = http.createServer((req, res) => {
   let url = req.url
-  if (url.startsWith('/sentinel')) {
-    url = url.slice('/sentinel'.length) || '/'
+  if (url.startsWith('/homeport')) {
+    url = url.slice('/homeport'.length) || '/'
   }
   let filePath = path.join(OUT, url)
   if (filePath.endsWith('/')) {
@@ -59,8 +59,8 @@ async function main() {
   const canvas = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
 
   try {
-    await page.goto(`http://localhost:${PORT}/sentinel/`)
-    await page.waitForURL('**/sentinel/login')
+    await page.goto(`http://localhost:${PORT}/homeport/`)
+    await page.waitForURL('**/homeport/login')
     check(true, 'Signed out, / goes to the sign-in page')
     check(await canvas() === 'rgb(12, 20, 32)', 'The dark theme is the default')
 
@@ -76,8 +76,8 @@ async function main() {
     check(await canvas() === 'rgb(244, 246, 248)', 'The light theme is remembered after a reload')
     await shot('login-light')
 
-    await page.goto(`http://localhost:${PORT}/sentinel/dashboard`)
-    await page.waitForURL('**/sentinel/login')
+    await page.goto(`http://localhost:${PORT}/homeport/dashboard`)
+    await page.waitForURL('**/homeport/login')
     check(true, 'Signed out, the dashboard goes to the sign-in page')
   } catch (err) {
     check(false, err.message)

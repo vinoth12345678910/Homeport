@@ -182,13 +182,13 @@ export default function SettingsPage() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><TerminalSquare className="size-4" /> Use the command line</CardTitle>
-            <CardDescription>The <code>sentinel-cloud</code> CLI does the same things as this dashboard from your terminal. Sign in once with your username and password.</CardDescription>
+            <CardDescription>The <code>homeport</code> command does the same things as this dashboard from your terminal. It signs in through this browser.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2 md:grid-cols-2">
-            <Command cmd={`npx sentinel-cloud login ${typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_URL || window.location.origin) : ''}`} />
-            <Command cmd="sentinel apps" />
-            <Command cmd="sentinel deploy <app> --branch main" />
-            <Command cmd="sentinel logs <app> -f" />
+            <Command cmd={`npx homeport-cloud login ${typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_URL || window.location.origin) : ''}`} />
+            <Command cmd="homeport apps" />
+            <Command cmd="homeport deploy <app> --branch main" />
+            <Command cmd="homeport logs <app> -f" />
           </CardContent>
         </Card>
       </div>

@@ -154,8 +154,8 @@ export default function AlertSettings({ repoName }) {
             <strong>[Homeport] {repoName} crashed (out of memory, exit 137)</strong>
             <span className="text-muted-foreground">Changed files: index.js · Rolled back to the previous working version automatically</span>
             <span className="text-muted-foreground">Likely cause: used more than its 512 MB memory limit</span>
-            <span>Autopsy: <code className="font-mono text-xs">/sentinel/dashboard/apps/{repoName}/autopsy?id=…</code></span>
-            <span>One-click rollback (24h): <code className="font-mono text-xs">/sentinel/rollback/&lt;signed-token&gt;</code></span>
+            <span>Autopsy: <code className="font-mono text-xs">/homeport/dashboard/apps/{repoName}/autopsy?id=…</code></span>
+            <span>One-click rollback (24h): <code className="font-mono text-xs">/homeport/rollback/&lt;signed-token&gt;</code></span>
           </div>
         </CardContent>
       </Card>
