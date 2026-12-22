@@ -89,6 +89,7 @@ run node test/unit/hardening_round3.test.js
 run bash test/unit/monitor_restart.test.sh
 run node test/unit/upgrade_from_sentinel.test.js
 run node test/unit/personal_api_key.test.js
+run node test/unit/rate_limit.test.js
 
 echo
 if [ "${#FAILED[@]}" -eq 0 ]; then echo "ALL SUITES PASSED"; exit 0; fi

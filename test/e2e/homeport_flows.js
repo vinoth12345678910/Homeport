@@ -99,6 +99,14 @@ step('live logs arrive without a token in any address', async () => {
   assert.ok(asked.some((u) => u.includes('/logs/stream')) && !asked.some((u) => /token=/.test(u)));
 });
 
+step('a deployment page follows the deploy to its end without a reload', async () => {
+  const now = new Date().toISOString();
+  inServer(`require('./src/services/deploymentService').create({ deployment_id: 'deploy-shop-live', repo_name: 'shop', state: 'STARTED', branch: 'main', commit_hash: 'HEAD', pusher: 'olivia', created_at: '${now}', updated_at: '${now}' })`);
+  await page.goto(`${URL_}/homeport/dashboard/apps/shop/deployments/deploy-shop-live`); await page.getByText('still running').waitFor();
+  await fetch(`${URL_}/deployments/deploy-shop-live/state`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-api-key': JSON.parse(fs.readFileSync(path.join(TMP, 'data', 'secrets.json'))).HOMEPORT_API_KEY }, body: JSON.stringify({ state: 'SUCCESS', commit_hash: 'a'.repeat(40) }) });
+  await page.getByText('success').first().waitFor(); assert.strictEqual(await page.getByText('still running').count(), 0);
+});
+
 step('inviting asks for the password: Cancel changes nothing, a wrong one is refused, the right one goes on, then no more questions', async () => {
   const count = () => Number(inServer("console.log(db.prepare('select count(*) c from invites').get().c)").split('\n').pop());
   const invite = async () => { await page.goto(`${URL_}/homeport/admin/members`); await page.getByRole('button', { name: 'Invite', exact: true }).first().click(); await page.getByRole('dialog').getByRole('button', { name: /create|invite/i }).last().click(); };

@@ -15,9 +15,12 @@ const webhookRateLimiter = rateLimit({
   handler: logRateLimit,
 });
 
+// Signed in: per person, because behind Docker or a proxy a whole team can share one address, and one dashboard tab that watches
+// a deploy asks about 80 times a minute. Everybody else: per address, and strict.
 const apiRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: Number(process.env.API_RATE_LIMIT_MAX) || 60,
+  max: (req) => Number(process.env.API_RATE_LIMIT_MAX) || (req.user ? 300 : 60),
+  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
   standardHeaders: true,
   legacyHeaders: false,
   handler: logRateLimit,

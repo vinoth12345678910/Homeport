@@ -62,8 +62,7 @@ export default function AutopsyTimeline({ autopsy, onChange }) {
           ['Cause', <Badge key="c" variant="danger">{REASON[autopsy.reason] || autopsy.reason || 'unknown'}</Badge>],
           ['Exit code', autopsy.exit_code != null ? `${autopsy.exit_code}${autopsy.oom_killed ? ' (out of memory)' : ''}` : autopsy.oom_killed ? 'out of memory' : '—'],
           ['CPU / memory before', `${Math.round(metrics.cpu_percent || 0)}% / ${Math.round(metrics.mem_percent || 0)}%`],
-          ['Recovery', <Badge key="r" variant={rbVariant}>{autopsy.rollback_status || 'none'}</Badge>],
-          ...(autopsy.rollback_reason ? [['Why no rollback', autopsy.rollback_reason]] : []),
+          ['Recovery', <Badge key="r" variant={rbVariant}>{!autopsy.rollback_status || autopsy.rollback_status === 'none' ? 'no rollback' : autopsy.rollback_status}</Badge>],
         ].map(([label, value]) => (
           <Card key={label} className="gap-1.5 py-4">
             <CardHeader className="px-4">
@@ -92,7 +91,7 @@ export default function AutopsyTimeline({ autopsy, onChange }) {
               <Step icon={GitCompareArrows} tone="text-accent-foreground" title="What changed">
                 {commit.bad ? (
                   <>
-                    <span><code className="font-mono">{String(commit.good || 'previous').slice(0, 7)}</code> → <code className="font-mono">{String(commit.bad).slice(0, 7)}</code>{files.length ? `, ${files.length} file(s) changed` : ''}</span>
+                    <span><code className="font-mono">{commit.good ? String(commit.good).slice(0, 7) : 'first version'}</code> → <code className="font-mono">{String(commit.bad).slice(0, 7)}</code>{files.length ? `, ${files.length} file(s) changed` : ''}</span>
                     {files.slice(0, 12).map(f => <code key={f} className="font-mono text-xs text-muted-foreground">{f}</code>)}
                     {files.length > 12 && <span className="text-xs text-muted-foreground">and {files.length - 12} more</span>}
                     {commit.diff_stat && <pre className="mt-1 overflow-auto rounded-sm border bg-card p-2.5 text-xs">{commit.diff_stat}</pre>}
@@ -100,7 +99,7 @@ export default function AutopsyTimeline({ autopsy, onChange }) {
                 ) : <span className="text-muted-foreground">No commit information was recorded.</span>}
               </Step>
               <Step icon={Undo2} tone={rbVariant === 'success' ? 'text-success' : 'text-muted-foreground'} title="Recovery">
-                <span><Badge variant={rbVariant}>{rbText}</Badge>{autopsy.rolled_back_to ? <span className="ml-2 text-muted-foreground">to <code className="font-mono text-xs">{autopsy.rolled_back_to}</code></span> : null}</span>
+                <span>{autopsy.rollback_reason || <Badge variant={rbVariant}>{rbText}</Badge>}{autopsy.rolled_back_to ? <span className="ml-2 text-muted-foreground">to <code className="font-mono text-xs">{autopsy.rolled_back_to}</code></span> : null}</span>
               </Step>
               <Step icon={BellRing} tone="text-muted-foreground" title="Alert" last>
                 <span className="text-muted-foreground">{autopsy.alert_sent ? 'Your team was alerted, with a link to this autopsy and a 24h rollback link.' : 'No alert was sent. Add Slack or Discord in the app\'s Settings → Alerts to get crash alerts.'}</span>

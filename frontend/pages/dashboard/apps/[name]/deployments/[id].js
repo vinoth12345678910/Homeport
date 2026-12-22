@@ -10,6 +10,8 @@ import api from '@/lib/api'
 import { useGuard } from '@/lib/AuthContext'
 import { formatDate } from '@/lib/utils'
 
+const RUNNING = ['PENDING', 'STARTED', 'CLONED', 'BUILT', 'DEPLOYED', 'VERIFYING', 'HEALTHY', 'ROLLBACK_STARTED', 'ROLLING_BACK']
+
 function Fact({ label, children }) {
   return (
     <div className="min-w-0">
@@ -37,12 +39,17 @@ export default function DeploymentDetailPage() {
   useEffect(() => {
     if (!id || !name || !api.token) return undefined
     return api.stream(`/deployments/${encodeURIComponent(id)}/logs/stream`, {
-      onData: ({ line, state }) => {
-        if (line) setLogs(prev => [...prev, line])
-        if (state) setDep(prev => (prev ? { ...prev, state } : prev))
-      },
+      onData: ({ line }) => { if (line) setLogs(prev => [...prev, line]) },
     })
   }, [id, name])
+
+  // The log stream only carries lines, so ask for the state until the deploy is over
+  const running = RUNNING.includes(dep?.state || dep?.status)
+  useEffect(() => {
+    if (!id || !running) return undefined
+    const timer = setInterval(() => api.getDeployment(id).then(d => { if (d) setDep(d) }).catch(() => {}), 3000)
+    return () => clearInterval(timer)
+  }, [id, running])
 
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [logs])
 
@@ -51,7 +58,6 @@ export default function DeploymentDetailPage() {
   if (!dep) return <AppShell title="Not found" crumbs={crumbs}><Card><Empty title="Deployment not found" /></Card></AppShell>
 
   const sha = dep.commit_hash || dep.commit || ''
-  const running = ['PENDING', 'STARTED', 'CLONED', 'BUILT', 'DEPLOYED', 'VERIFYING', 'HEALTHY', 'ROLLBACK_STARTED', 'ROLLING_BACK'].includes(dep.state || dep.status)
   const took = dep.created_at && dep.updated_at ? Math.max(0, Math.round((new Date(dep.updated_at) - new Date(dep.created_at)) / 1000)) : null
 
   return (

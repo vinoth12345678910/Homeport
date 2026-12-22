@@ -90,8 +90,14 @@ recent_count() {
     echo "${n:-0}"
 }
 
+# Only one monitor per app: this one stops when another was registered, or when the app was deleted.
+still_mine() {
+    [ -d "$MONITOR_DIR" ] && [ "$(cat "$REPO_DIR/.monitor.pid" 2>/dev/null || echo $$)" = "$$" ]
+}
+
 while true
 do
+    still_mine || { log_info "Monitor for $REPO_NAME stops: the app is gone or has a new monitor"; exit 0; }
     if [ -f "$REPO_DIR/quarantined.txt" ] || [ ! -f "$ACTIVE_CONTAINER_FILE" ]; then
         sleep "$POLL_SECONDS"
         continue

@@ -268,6 +268,7 @@ t('handleCrash with recovered=true (Docker already restarted the app) records th
   assert.strictEqual(latest.reason, 'oom');
   assert.strictEqual(latest.rolled_back_to, null);
   assert.strictEqual(latest.rollback_status, 'none');
+  assert.match(latest.rollback_reason, /restarted at once/);
 });
 
 t('handleCrash marks alert_sent true when alertService.sendCrashAlert succeeds', () => {

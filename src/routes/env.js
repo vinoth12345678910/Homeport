@@ -155,13 +155,19 @@ router.get('/apps/:repoName/env/export', authMiddleware, apiRateLimiter, (req, r
   }
 });
 
+/** What runs under this process number. The Docker image has no `ps`, Linux has /proc, a Mac has only `ps`. */
+function commandOf(pid) {
+  try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' '); } catch { /* not Linux */ }
+  return require('child_process').execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 3000 });
+}
+
 /** Stop the app's health monitor (scripts/start-monitors.sh starts one per app and writes its process id). */
 function stopMonitor(repoName) {
   try {
     const pid = Number(fs.readFileSync(path.join(config.REPOS_BASE_PATH, repoName, '.monitor.pid'), 'utf8').trim());
     if (!Number.isInteger(pid) || pid < 2) return;
     // The number may have been reused by another program since: check that it still is this app's monitor
-    const cmd = require('child_process').execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 3000 });
+    const cmd = commandOf(pid);
     if (cmd.includes('monitor.sh') && cmd.split(/\s+/).includes(repoName)) process.kill(pid, 'SIGTERM');
   } catch { /* no monitor, or already gone */ }
 }

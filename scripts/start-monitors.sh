@@ -40,6 +40,7 @@ while true; do
         HEALTH_URL="http://${HEALTH_HOST:-localhost}:$HOST_PORT$HEALTH_PATH"
 
         mkdir -p "$app_dir/logs"
+        rm -f "$MONITOR_PID_FILE"   # a monitor stops when it reads another one's number here
         nohup "$SCRIPT_DIR/monitor.sh" "$APP_NAME" "$HEALTH_URL" >> "$app_dir/logs/monitor.log" 2>&1 &
         PID=$!
         echo "$SCRIPT_VERSION" > "$app_dir/.monitor.version"
