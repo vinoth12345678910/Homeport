@@ -74,6 +74,42 @@ has rollback && { echo "FAIL I: rollback must not run when the live version was 
 has verify && { echo "FAIL I: verify must not run after rejection"; FAIL=1; } || echo "ok   I: verify skipped after rejection"
 has nginx-config && { echo "FAIL I: nginx must not be touched after rejection"; FAIL=1; } || echo "ok   I: nginx untouched after rejection"
 
+# S. Sentinel itself is replaced on the server, outside Docker: only its production branch may do that
+setup_scripts; export STUB_LOG="$TMP/calls.log"; : > "$STUB_LOG"; mkdir -p "$TMP/repos/Sentinel"
+(cd "$TMP/scripts" && env PATH="$TMP/bin:$PATH" REPOS_DIR="$TMP/repos" BACKEND_URL=http://127.0.0.1:9 SENTINEL_API_KEY=k \
+   bash ./pipeline.sh Sentinel dep-s https://github.com/x/sentinel abc 8080 3000 /health "" feature/evil >/dev/null 2>&1)
+check "S: a preview branch of Sentinel is refused" "$?" "1"
+check "S: and nothing of it ran" "$(cat "$STUB_LOG")" ""
+
+# F2. The chosen folder does not exist: stop before anything is built
+mkdir -p "$TMP/repos/app/source/web"
+run_pipeline APP_ROOT_DIR=nothere
+check "F2: a missing folder exits 1" "$RC" "1"
+has build && { echo "FAIL F2: build must not run"; FAIL=1; } || echo "ok   F2: nothing is built"
+run_pipeline APP_ROOT_DIR=web
+check "F2: an existing folder deploys" "$RC" "0"
+
+# K2. The server says whether this is production or a preview; the branch name does not decide it
+run_pipeline DEPLOY_KIND=preview PRODUCTION_BRANCH=main ROUTING_MODE=nginx
+grep -q "^nginx-config app 8080 main--app.example.test$" "$STUB_LOG" && echo "ok   K2: DEPLOY_KIND=preview wins over the branch name" || { echo "FAIL K2: $(grep nginx-config "$STUB_LOG")"; FAIL=1; }
+run_pipeline DEPLOY_KIND=preview PREVIEW_DOMAIN= ROUTING_MODE=nginx
+grep -q "^nginx-config" "$STUB_LOG" && { echo "FAIL K2: a preview whose name is taken must not write nginx"; FAIL=1; } || echo "ok   K2: a preview whose name is taken writes no nginx block"
+
+# D2. A container with the app's name that Sentinel did not make is left alone
+setup_scripts; cp "$ROOT/scripts/deploy.sh" "$TMP/scripts/deploy.sh"; mkdir -p "$TMP/foreign" "$TMP/repos/db/builds"; echo "db:dep-1" > "$TMP/repos/db/builds/current_build.txt"
+printf '#!/bin/bash\necho "$*" >> "%s"\n[ "$1" = container ] && echo "%s"\nexit 0\n' "$TMP/foreign.log" "|postgres:16" > "$TMP/foreign/docker"; chmod +x "$TMP/foreign/docker"
+(cd "$TMP/scripts" && env PATH="$TMP/foreign:$PATH" REPOS_DIR="$TMP/repos" bash ./deploy.sh db dep-1 8080 3000 /health "" >/dev/null 2>&1)
+check "D2: the deploy is refused" "$?" "1"
+grep -qE "^(rm|run)" "$TMP/foreign.log" && { echo "FAIL D2: the other container was touched"; FAIL=1; } || echo "ok   D2: the other container is untouched"
+
+# D3. A failed preview does not remove somebody else's container that has its name
+printf '#!/bin/bash\necho "$*" >> "%s"\n[ "$1" = container ] && echo "|mysql:8"\nexit 0\n' "$TMP/foreign2.log" > "$TMP/bin/docker"
+run_pipeline DEPLOY_KIND=preview STUB_RC_deploy=1
+grep -q "^rm" "$TMP/foreign2.log" && { echo "FAIL D3: the other container was removed"; FAIL=1; } || echo "ok   D3: the other container stays after a failed preview"
+printf '#!/bin/bash\nexit 0\n' > "$TMP/bin/docker"
+
+# J. Canary started (deploy exit 21): the new version runs NEXT TO the stable one. The pipeline ends successfully and must
+#    not verify, roll back, or touch nginx/SSL (that would reset the traffic split and the stable version's domain).
 run_pipeline STUB_RC_deploy=21
 check "J: canary start exits 0 (the deployment is in progress, not failed)" "$RC" "0"
 has rollback && { echo "FAIL J: rollback must not run when a canary started"; FAIL=1; } || echo "ok   J: no rollback when a canary started"
@@ -89,6 +125,18 @@ check "K: tunnel mode runs no nginx and no certificate step" "$CALLS" "clone_pul
 run_pipeline BASE_DOMAIN=
 check "K: no base domain succeeds" "$RC" "0"
 check "K: no base domain runs no nginx and no certificate step" "$CALLS" "clone_pull preflight build deploy verify "
+
+# L. The address comes from Sentinel (APP_DOMAIN): an owner may have changed the app's name (docs/bugs/TM/SPEC.md, O6, O10)
+nginx_args() { sed -n 's/^nginx-config //p' "$STUB_LOG"; }
+run_pipeline APP_DOMAIN=shop.example.test
+check "L: nginx gets the chosen address, as the app's main config" "$(nginx_args)" "app 8080 shop.example.test main"
+run_pipeline ROUTING_MODE=tunnel INTERNAL_NGINX=1 APP_DOMAIN=shop.example.test
+check "L: Docker install too" "$(nginx_args)" "app 8080 shop.example.test main"
+run_pipeline APP_DOMAIN=
+check "L: an empty address (name taken) still deploys" "$RC" "0"
+check "L: and touches no nginx" "$CALLS" "clone_pull preflight build deploy verify "
+
+#    a hostile folder name never becomes a path
 run_pipeline SOURCE_SUBDIR=../../etc
 check "K: a path-like SOURCE_SUBDIR is refused before any stage" "$CALLS" ""
 

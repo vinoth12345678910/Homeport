@@ -26,24 +26,25 @@ const ROLE_HELP = {
   viewer: 'Read-only on the apps they are given. Never sees variable values.',
 }
 
-function InviteDialog({ open, onOpenChange, apps, onCreated }) {
+function InviteDialog({ open, onOpenChange, apps, teams, onCreated }) {
   const [role, setRole] = useState('developer')
   const [chosen, setChosen] = useState([])
+  const [team, setTeam] = useState('none')
   const [note, setNote] = useState('')
   const [hours, setHours] = useState('72')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [link, setLink] = useState('')
 
-  useEffect(() => { if (open) { setRole('developer'); setChosen([]); setNote(''); setHours('72'); setError(''); setLink('') } }, [open])
+  useEffect(() => { if (open) { setRole('developer'); setChosen([]); setTeam('none'); setNote(''); setHours('72'); setError(''); setLink('') } }, [open])
 
   const toggle = (name) => setChosen(c => c.includes(name) ? c.filter(x => x !== name) : [...c, name])
 
   const create = async () => {
     setBusy(true); setError('')
     try {
-      const r = await api.createInvite({ role, apps: role === 'owner' ? [] : chosen, note: note.trim(), expires_in_hours: Number(hours) })
-      setLink(`${window.location.origin}${process.env.NEXT_PUBLIC_BASE_PATH || ''}${r.path}`)
+      const r = await api.createInvite({ role, apps: role === 'owner' ? [] : chosen, ...(role !== 'owner' && team !== 'none' ? { team_id: Number(team) } : {}), note: note.trim(), expires_in_hours: Number(hours) })
+      setLink(r.url || `${window.location.origin}${process.env.NEXT_PUBLIC_BASE_PATH || ''}${r.path}`)
       onCreated()
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
@@ -86,9 +87,22 @@ function InviteDialog({ open, onOpenChange, apps, onCreated }) {
                 </Select>
                 <p className="text-xs text-muted-foreground">{ROLE_HELP[role]}</p>
               </div>
+              {role !== 'owner' && teams.length > 0 && (
+                <div className="grid gap-2">
+                  <Label>Team</Label>
+                  <Select value={team} onValueChange={setTeam}>
+                    <SelectTrigger className="w-full" aria-label="Team"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No team</SelectItem>
+                      {teams.map(t => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">They join it when they sign up and reach its apps.</p>
+                </div>
+              )}
               {role !== 'owner' && (
                 <div className="grid gap-2">
-                  <Label>Apps they can reach</Label>
+                  <Label>{team === 'none' ? 'Apps they can reach' : 'Extra apps, besides the team\'s'}</Label>
                   {apps.length === 0 ? (
                     <p className="text-xs text-muted-foreground">No apps yet. You can give access later.</p>
                   ) : (
@@ -138,16 +152,19 @@ export default function AdminMembersPage() {
   const [members, setMembers] = useState(null)
   const [invites, setInvites] = useState([])
   const [apps, setApps] = useState([])
+  const [teams, setTeams] = useState([])
   const [error, setError] = useState('')
   const [dialog, setDialog] = useState(false)
   const [removing, setRemoving] = useState(null)
+  const [resetting, setResetting] = useState(null)
   const [orgName, setOrgName] = useState('')
 
   const allowed = can('members.manage')
 
   const load = useCallback(() => {
-    Promise.all([api.listMembers(), api.listInvites(), api.listApps().catch(() => [])])
-      .then(([m, i, a]) => {
+    Promise.all([api.listMembers(), api.listInvites(), api.listApps().catch(() => []), api.listTeams().catch(() => [])])
+      .then(([m, i, a, t]) => {
+        setTeams(Array.isArray(t) ? t : [])
         setMembers(Array.isArray(m) ? m : [])
         setInvites(Array.isArray(i) ? i : [])
         setApps(Array.isArray(a) ? a.map(x => x.repo_name || x.name).filter(Boolean) : [])
@@ -168,6 +185,11 @@ export default function AdminMembersPage() {
     setRemoving(null)
     try { await api.removeMember(m.id); toast.success(`${m.username} was removed`); load() } catch (e) { toast.error(e.message) }
   }
+  const resetPhone = async () => {
+    const m = resetting
+    setResetting(null)
+    try { await api.resetMemberTwoFactor(m.id); toast.success(`Phone codes are off for ${m.username}`); load() } catch (e) { toast.error(e.message) }
+  }
   const revoke = async (i) => {
     try { await api.revokeInvite(i.id); toast.success('Invite revoked'); load() } catch (e) { toast.error(e.message) }
   }
@@ -186,7 +208,7 @@ export default function AdminMembersPage() {
     <AdminLayout title="Members">
       <PageHeader
         title="Members"
-        description="Who is in your organization and what they can do. Role changes apply at once. To choose which apps someone can reach, use the app's Access tab."
+        description="Who is in your organization and what they can do. Role changes apply at once. To choose which apps someone can reach, put them in a team or use the app's Access tab."
         actions={<Button onClick={() => setDialog(true)}><Plus /> Invite</Button>}
       />
       <ErrorAlert>{error}</ErrorAlert>
@@ -204,16 +226,18 @@ export default function AdminMembersPage() {
           </TableHeader>
           <TableBody>
             {members.map(m => {
-              const reach = new Set([...(m.apps?.owned || []), ...(m.apps?.granted || [])])
+              const reach = new Set([...(m.apps?.owned || []), ...(m.apps?.granted || []), ...(m.apps?.via_team || [])])
               const isMe = user && (m.id === user.id || m.username === user.username)
               const lastOwner = m.role === 'owner' && owners <= 1
               return (
                 <TableRow key={m.id}>
                   <TableCell className="pl-6">
-                    <div className="flex items-center gap-2 font-medium">{m.username}{isMe && <Badge variant="outline">you</Badge>}</div>
+                    <div className="flex items-center gap-2 font-medium">{m.username}{isMe && <Badge variant="outline">you</Badge>}{m.two_factor && <Badge variant="secondary">phone codes</Badge>}</div>
                     <div className="text-xs text-muted-foreground">{m.email}</div>
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{m.role === 'owner' ? 'All' : reach.size}</TableCell>
+                  <TableCell className="text-muted-foreground">{m.role === 'owner' ? 'All' : reach.size}
+                    {m.role !== 'owner' && m.apps?.via_team?.length > 0 && <div className="text-xs">{m.apps.via_team.length} via team</div>}
+                  </TableCell>
                   <TableCell className="text-muted-foreground">{m.created_at ? formatDate(m.created_at) : '—'}</TableCell>
                   <TableCell>
                     <Select value={m.role} onValueChange={v => changeRole(m, v)} disabled={lastOwner}>
@@ -228,6 +252,7 @@ export default function AdminMembersPage() {
                     </Select>
                   </TableCell>
                   <TableCell className="pr-6 text-right">
+                    {m.two_factor && !isMe && <Button variant="ghost" size="sm" onClick={() => setResetting(m)}>Lost phone</Button>}
                     <Button variant="ghost" size="sm" onClick={() => setRemoving(m)} disabled={isMe || lastOwner}>Remove</Button>
                   </TableCell>
                 </TableRow>
@@ -257,6 +282,7 @@ export default function AdminMembersPage() {
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {i.status === 'used' ? `Used by ${i.used_by}` : `Expires ${formatDate(i.expires_at)}`}
+                      {i.team ? ` · team ${i.team}` : ''}
                       {i.apps && i.apps.length ? ` · ${i.apps.join(', ')}` : ''}
                       {i.created_by ? ` · by ${i.created_by}` : ''}
                     </div>
@@ -274,7 +300,7 @@ export default function AdminMembersPage() {
           <CardTitle>How you work</CardTitle>
           <CardDescription>
             Solo: every deploy goes straight through. Team: developers deploy previews from their own branches or forks, and an owner approves production.
-            Inviting someone switches to Team by itself.
+            Inviting someone switches to Team by itself. Variables you saved in Solo then go to production only; open an app&apos;s Environment to give one to previews.
           </CardDescription>
         </CardHeader>
         <CardFooter className="gap-2">
@@ -299,7 +325,20 @@ export default function AdminMembersPage() {
         </CardFooter>
       </Card>
 
-      <InviteDialog open={dialog} onOpenChange={setDialog} apps={apps} onCreated={load} />
+      <InviteDialog open={dialog} onOpenChange={setDialog} apps={apps} teams={teams} onCreated={load} />
+
+      <AlertDialog open={!!resetting} onOpenChange={o => { if (!o) setResetting(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Turn off phone codes for {resetting?.username}?</AlertDialogTitle>
+            <AlertDialogDescription>Do this only if you are sure it is really them asking. Their password alone will open the account until they set up a new phone in Settings.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={resetPhone}>Turn off</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!removing} onOpenChange={o => { if (!o) setRemoving(null) }}>
         <AlertDialogContent>

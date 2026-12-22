@@ -142,7 +142,7 @@ function launch(repo, state) {
     child.stderr.on('data', onData);
     child.on('error', (err) => finish({ ok: false, error: err.code === 'ENOENT' ? 'cloudflared is not installed' : err.message }));
     child.on('exit', (code) => {
-      finish({ ok: false, error: `cloudflared exited (${code}) before connecting${tail ? `: ${tail.trim().split('\n').pop().slice(0, 200)}` : ''}` });
+      finish({ ok: false, stopped: entry.stopping, error: `cloudflared exited (${code}) before connecting${tail ? `: ${tail.trim().split('\n').pop().slice(0, 200)}` : ''}` });
       onExit(repo, entry, code);
     });
     setTimeout(() => { if (!seenUrl) finish({ ok: false, error: isNamed ? 'cloudflared did not connect within 30 seconds (check your token)' : 'cloudflared did not give an address within 30 seconds' }); }, START_TIMEOUT_MS).unref();
@@ -172,9 +172,10 @@ function onExit(repo, entry, code) {
 async function bringUp(repo, state, user) {
   const r = await launch(repo, state);
   const cur = readState(repo);
-  if (!procs.has(repo) || (cur && cur.enabled === false)) {
+  if (r.stopped) return cur || { ...state, enabled: false, status: 'stopped' }; // stopped or replaced while it was starting
+  if (cur && cur.enabled === false) {
     kill(repo);
-    return cur || { ...state, enabled: false, status: 'stopped' };
+    return cur;
   }
   const now = new Date();
   if (!r.ok) {
@@ -210,6 +211,19 @@ function normalizePublicUrl(raw) {
   return parsed.origin + (parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/+$/, ''));
 }
 
+/** The tunnel token out of what was pasted (the token, or the whole `cloudflared ... <token>` command). It is base64 JSON with the
+ *  account, the tunnel and its secret; an API token, which people paste by mistake, is not. */
+function readTunnelToken(raw) {
+  const token = (String(raw).trim().match(/eyJ[A-Za-z0-9+/=_-]+/) || [])[0];
+  if (token && token.length <= 2048) {
+    try {
+      const t = JSON.parse(Buffer.from(token, 'base64').toString('utf8'));
+      if (t && typeof t.a === 'string' && typeof t.t === 'string' && typeof t.s === 'string') return token;
+    } catch { /* not a tunnel token */ }
+  }
+  throw new TunnelError('INVALID', 'That is not a tunnel token. In Cloudflare open Zero Trust, Networks, Tunnels, your tunnel, and copy the token from its install command (it starts with eyJ). An API token does not work here.');
+}
+
 async function start(repo, { hours, mode = 'quick', token, public_url, user } = {}) {
   checkRepo(repo);
   if (mode !== 'quick' && mode !== 'named') {
@@ -226,10 +240,7 @@ async function start(repo, { hours, mode = 'quick', token, public_url, user } = 
   if (mode === 'named') {
     let tokenEncrypted = existing.token_encrypted || null;
     if (token !== undefined && token !== null && String(token).trim() !== '') {
-      const cleanToken = String(token).trim();
-      if (/\s/.test(cleanToken) || cleanToken.length < 20 || cleanToken.length > 2048) {
-        throw new TunnelError('INVALID', 'Invalid Cloudflare tunnel token format');
-      }
+      const cleanToken = readTunnelToken(token);
       tokenEncrypted = encrypt(cleanToken);
     }
     if (!tokenEncrypted) {

@@ -22,7 +22,7 @@ function insertChained(db, entry) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(entry.user_id, entry.username, entry.action, entry.resource_type, entry.resource_id, entry.details,
       entry.ip_address, entry.created_at, entry.prev_hash, entry.hash);
-  })();
+  }).immediate(); // take the write lock before reading the last hash, or another process (scripts/reset-2fa.js) makes this fail
 }
 
 function requestIp(opts) {

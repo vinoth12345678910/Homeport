@@ -1,5 +1,6 @@
 #!/bin/bash
 set -uo pipefail
+unset APP_BIND_HOST   # the canary is published on the default bind address, 127.0.0.1 (#5)
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 FAIL=0
@@ -92,7 +93,7 @@ contains "A: the announcement names the container" '"canary_container": "app-can
 contains "A: the announcement carries the image" '"image": "app:dep-1"' "$TMP/curl.log"
 contains "A: the announcement carries the stable port" '"stable_port": 8080' "$TMP/curl.log"
 contains "A: the deployment state becomes CANARY" '"CANARY"' "$TMP/curl.log"
-PORT=$(grep -o -- '-p [0-9]*:3000.*--name app-canary' "$TMP/docker.log" | head -1 | sed 's/-p \([0-9]*\):.*/\1/')
+PORT=$(grep -o -- '-p 127\.0\.0\.1:[0-9]*:3000.*--name app-canary' "$TMP/docker.log" | head -1 | sed 's/-p 127\.0\.0\.1:\([0-9]*\):.*/\1/')   # published on loopback (#5)
 case "$PORT" in 2[0-9][0-9][0-9][0-9]) ok "A: the canary uses a spare port ($PORT)";; *) bad "A: canary port not in the spare range ($PORT)";; esac
 
 setup_app canary marker; EXTRA_ENV="STUB_BEGIN_HTTP=500"

@@ -23,13 +23,26 @@ const apiRateLimiter = rateLimit({
   handler: logRateLimit,
 });
 
+const loginMax = Number(process.env.LOGIN_RATE_LIMIT_MAX) || (Number(process.env.API_RATE_LIMIT_MAX) > 100 ? Number(process.env.API_RATE_LIMIT_MAX) : 20);
 const loginRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: Number(process.env.LOGIN_RATE_LIMIT_MAX) || (Number(process.env.API_RATE_LIMIT_MAX) > 100 ? Number(process.env.API_RATE_LIMIT_MAX) : 20),
+  max: loginMax,
   keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${String((req.body && req.body.username) || '').toLowerCase()}`,
   standardHeaders: true,
   legacyHeaders: false,
   handler: logRateLimit,
 });
 
-module.exports = { webhookRateLimiter, apiRateLimiter, loginRateLimiter };
+// Routes that check the password of somebody who is already signed in: counted per account and address (loginRateLimiter goes
+// by the username in the body, which the caller picks). Not per account alone: a stolen session could then use up the tries of the
+// person who wants to change the password. Goes after authMiddleware.
+const accountRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: loginMax,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:user:${req.user.id}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: logRateLimit,
+});
+
+module.exports = { webhookRateLimiter, apiRateLimiter, loginRateLimiter, accountRateLimiter };

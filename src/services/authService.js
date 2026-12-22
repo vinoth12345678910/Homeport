@@ -8,8 +8,11 @@ const ACCESS_EXPIRY = '15m';
 const REFRESH_EXPIRY_DAYS = 7;
 
 function generateAccessToken(user) {
+  // Never dated before the person's last password change: tokens from before it (also in the same second) are refused
+  const row = getDb().prepare('SELECT sessions_from FROM users WHERE id = ?').get(user.id);
+  const iat = Math.max(Math.floor(Date.now() / 1000), (row && row.sessions_from) || 0);
   return jwt.sign(
-    { id: user.id, username: user.username, role: user.role },
+    { id: user.id, username: user.username, role: user.role, iat },
     ACCESS_SECRET,
     { expiresIn: ACCESS_EXPIRY }
   );
@@ -63,6 +66,12 @@ function revokeAllUserTokens(userId) {
   db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').run(userId);
 }
 
+/** Sign this person out everywhere, at once. */
+function endAllSessions(userId) {
+  getDb().prepare('UPDATE users SET sessions_from = ? WHERE id = ?').run(Math.floor(Date.now() / 1000) + 1, userId);
+  revokeAllUserTokens(userId);
+}
+
 function generateApiKey() {
   return crypto.randomBytes(32).toString('hex');
 }
@@ -75,5 +84,6 @@ module.exports = {
   verifyRefreshToken,
   revokeRefreshToken,
   revokeAllUserTokens,
+  endAllSessions,
   generateApiKey,
 };

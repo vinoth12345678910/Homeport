@@ -34,11 +34,28 @@ if [ -n "${FREE_KB:-}" ] && [ "$FREE_KB" -lt $((BUILD_MIN_FREE_MB * 1024)) ]; th
     fail_build "Not enough free disk space to build ($((FREE_KB / 1024)) MB free, need ${BUILD_MIN_FREE_MB} MB)"
 fi
 
-cd "$SOURCE_DIR" || fail_build "Cannot cd to source dir"
+APP_DIR=$(app_source_dir "$REPO_NAME") || fail_build "The folder \"${APP_ROOT_DIR:-}\" was not found in this repository"
+cd "$APP_DIR" || fail_build "Cannot cd to source dir"
+
+# Frontend tools put these variables into the pages they build, so they are needed now and are public by design. Only names with
+# a frontend prefix are passed: everything else (passwords, keys) stays out of the build and reaches the running app only.
+# Passed by name: docker reads the value from the environment, so it never shows up in the process list.
+BUILD_ARGS=()
+if [ -n "${BUILD_ENV_FILE:-}" ] && [ -r "$BUILD_ENV_FILE" ]; then
+    while IFS= read -r line; do
+        [[ "$line" =~ ^((VITE|NEXT_PUBLIC|REACT_APP|NUXT_PUBLIC|GATSBY|EXPO_PUBLIC|PUBLIC)_[A-Za-z0-9_]+)=(.*)$ ]] || continue
+        name="${BASH_REMATCH[1]}"
+        export "$name=${BASH_REMATCH[3]}"
+        BUILD_ARGS+=(--build-arg "$name")
+        grep -qE "^[[:space:]]*ARG[[:space:]]+([A-Za-z0-9_=]+[[:space:]]+)*$name([[:space:]=]|$)" Dockerfile 2>/dev/null \
+            || log_warn "$name is set, but the Dockerfile does not use it. Add this line before the build step: ARG $name"
+    done < "$BUILD_ENV_FILE"
+fi
 
 BUILD_CMD=(docker build)
 if [ -n "${BUILD_MEMORY:-}" ]; then BUILD_CMD+=(--memory "$BUILD_MEMORY"); fi
 if [ -n "${BUILD_CPU_QUOTA:-}" ]; then BUILD_CMD+=(--cpu-quota "$BUILD_CPU_QUOTA"); fi
+[ "${#BUILD_ARGS[@]}" -eq 0 ] || BUILD_CMD+=("${BUILD_ARGS[@]}")
 BUILD_CMD+=(--label sentinel.managed=true -t "$IMAGE_TAG" .)
 if command -v timeout >/dev/null 2>&1; then
     BUILD_CMD=(timeout "$BUILD_TIMEOUT" "${BUILD_CMD[@]}")

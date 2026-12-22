@@ -5,8 +5,10 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 FAIL=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  expected: $3"; echo "  actual:   $2"; FAIL=1; fi; }
 
+# --- 1. the hardened option list (published on the default bind address, 127.0.0.1)
+unset APP_BIND_HOST
 cd "$ROOT/scripts" && . ./common.sh
-EXPECTED='-d --restart unless-stopped -p 8080:3000 --name myapp --memory=512m --cpus=1.0 --security-opt=no-new-privileges:true --cap-drop=ALL --cap-add=NET_BIND_SERVICE --user=1000:1000 --tmpfs /var/cache/nginx:uid=1000,gid=1000,size=32M --tmpfs /var/run:uid=1000,gid=1000,size=16M --tmpfs /tmp:uid=1000,gid=1000,size=64M'
+EXPECTED='-d --restart unless-stopped -p 127.0.0.1:8080:3000 --name myapp --memory=512m --cpus=1.0 --security-opt=no-new-privileges:true --cap-drop=ALL --cap-add=NET_BIND_SERVICE --user=1000:1000 --tmpfs /var/cache/nginx:uid=1000,gid=1000,size=32M --tmpfs /var/run:uid=1000,gid=1000,size=16M --tmpfs /tmp:uid=1000,gid=1000,size=64M'
 build_run_opts myapp 8080 3000 ""
 check "options without env file" "${RUN_OPTS[*]}" "$EXPECTED"
 

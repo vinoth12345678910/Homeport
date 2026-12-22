@@ -1,8 +1,42 @@
-const { execSync } = require('child_process');
+const childProcess = require('child_process');
+const { execSync } = childProcess;
 const os = require('os');
 const config = require('../config');
 
 const METRICS_PREFIX = 'sentinel_';
+
+// macOS keeps memory full of cache it can reclaim at once, so os.freemem() (only the completely unused pages) makes
+// the memory gauge look critical. Count free + inactive + speculative + purgeable pages as available instead,
+// close to Activity Monitor. Returns bytes, or null when the vm_stat output is not what we expect.
+const AVAILABLE_PAGES = ['Pages free', 'Pages inactive', 'Pages speculative', 'Pages purgeable'];
+function parseVmStat(output) {
+  const text = String(output);
+  const pageSize = /page size of (\d+) bytes/.exec(text);
+  if (!pageSize || Number(pageSize[1]) === 0) return null;
+  let pages = 0;
+  for (const label of AVAILABLE_PAGES) {
+    const m = new RegExp(`^${label}:\\s+(\\d+)\\.?\\s*$`, 'm').exec(text);
+    if (!m) return null;
+    pages += Number(m[1]);
+  }
+  return pages * Number(pageSize[1]);
+}
+
+let warnedVmStat = false;
+/** Free memory in bytes: on macOS what the system can reclaim at once, elsewhere os.freemem(). */
+function freeMemory() {
+  if (process.platform !== 'darwin') return os.freemem();
+  let available = null;
+  try {
+    available = parseVmStat(childProcess.execFileSync('vm_stat', [], { encoding: 'utf8', timeout: 1000 }));
+  } catch { /* vm_stat missing or timed out: fall back below */ }
+  if (available !== null && available <= os.totalmem()) return available;
+  if (!warnedVmStat) {
+    warnedVmStat = true;
+    console.warn('WARNING: could not read vm_stat; memory usage on this Mac falls back to os.freemem() and may look higher than it is');
+  }
+  return os.freemem();
+}
 
 function getSystemMetrics() {
   const cpus = os.cpus();
@@ -16,7 +50,7 @@ function getSystemMetrics() {
     cpu_total: totalCpu,
     cpu_idle: idleCpu,
     memory_total: os.totalmem(),
-    memory_free: os.freemem(),
+    memory_free: freeMemory(),
     uptime: os.uptime(),
     loadavg: os.loadavg(),
   };
@@ -100,7 +134,7 @@ function generatePrometheusMetrics() {
   gauge('system_cpu_total', 'Total CPU time', sys.cpu_total);
   gauge('system_cpu_idle', 'Idle CPU time', sys.cpu_idle);
   gauge('system_memory_bytes', 'Total memory in bytes', sys.memory_total, { type: 'total' });
-  gauge('system_memory_bytes', 'Free memory in bytes', sys.memory_free, { type: 'free' });
+  gauge('system_memory_bytes', 'Free memory in bytes (on macOS: includes reclaimable memory)', sys.memory_free, { type: 'free' });
   gauge('system_uptime_seconds', 'System uptime in seconds', sys.uptime);
   gauge('system_load_1m', 'Load average 1m', sys.loadavg[0]);
   gauge('system_load_5m', 'Load average 5m', sys.loadavg[1]);
@@ -133,4 +167,5 @@ module.exports = {
   getAppMetrics,
   getDiskMetrics,
   generatePrometheusMetrics,
+  parseVmStat,
 };

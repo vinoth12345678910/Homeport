@@ -4,6 +4,7 @@ const requireRole = require('../middleware/requireRole');
 const { getDb } = require('../db');
 const accessService = require('../services/accessService');
 const auditLogService = require('../services/auditLogService');
+const twoFactor = require('../services/twoFactorService');
 const { apiRateLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
@@ -43,6 +44,7 @@ router.patch('/users/:id', authMiddleware, requireRole('admin'), apiRateLimiter,
     }
     const updated = db.prepare('SELECT id, username, email, role, created_at, updated_at FROM users WHERE id = ?').get(id);
     updated.role = accessService.normalizeRole(updated.role);
+    if (role !== undefined && role !== 'owner') require('../services/teamService').dropLostForksOf(id);
     if (role !== undefined) auditLogService.log(req.user, 'user.update_role', 'user', updated.id, { role });
     res.json(updated);
   } catch (err) {
@@ -55,7 +57,7 @@ router.get('/users/me', authMiddleware, apiRateLimiter, (req, res) => {
   const db = getDb();
   const user = db.prepare('SELECT id, username, email, role, github_id, github_username, created_at, updated_at FROM users WHERE id = ?').get(req.user.id);
   if (!user) return res.status(404).json({ message: 'User not found' });
-  res.json(user);
+  res.json({ ...user, two_factor: twoFactor.status(user.id) });
 });
 
 module.exports = router;

@@ -77,7 +77,7 @@ t('CLI --help prints usage and exits 0', async () => {
 });
 
 t('CLI signup, status, apps, env set/list/del, autopsies, and deploy --no-wait work end-to-end', async () => {
-  const su = await runCli(['signup', base, '--username', 'founder', '--email', 'f@example.test', '--password', 'password123']);
+  const su = await runCli(['signup', base, '--username', 'founder', '--email', 'f@example.test', '--password', 'river-table-49']);
   assert.strictEqual(su.status, 0, su.stderr);
   assert.ok(su.stdout.includes('Signed up as founder'));
 
@@ -136,10 +136,10 @@ t('CLI signup --invite sends the invite the API expects', async () => {
   assert.strictEqual(inv.status, 201, 'invite creation');
   const { token } = await inv.json();
   const dir2 = path.join(TMP, 'cfg2');
-  const su = await runCli(['signup', base, '--username', 'invitee', '--email', 'i@example.test', '--password', 'password123', '--invite', token], { SENTINEL_CONFIG_DIR: dir2 });
+  const su = await runCli(['signup', base, '--username', 'invitee', '--email', 'i@example.test', '--password', 'river-table-49', '--invite', token], { SENTINEL_CONFIG_DIR: dir2 });
   assert.strictEqual(su.status, 0, su.stderr);
   assert.ok(su.stdout.includes('viewer'), su.stdout);
-  const none = await runCli(['signup', base, '--username', 'noinvite', '--email', 'n@example.test', '--password', 'password123'], { SENTINEL_CONFIG_DIR: path.join(TMP, 'cfg3') });
+  const none = await runCli(['signup', base, '--username', 'noinvite', '--email', 'n@example.test', '--password', 'river-table-49'], { SENTINEL_CONFIG_DIR: path.join(TMP, 'cfg3') });
   assert.notStrictEqual(none.status, 0, 'signup without an invite must still be refused');
 });
 

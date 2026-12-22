@@ -155,22 +155,41 @@ router.get('/apps/:repoName/env/export', authMiddleware, apiRateLimiter, (req, r
   }
 });
 
-router.delete('/apps/:repoName', authMiddleware, apiRateLimiter, (req, res) => {
+/** Stop the app's health monitor (scripts/start-monitors.sh starts one per app and writes its process id). */
+function stopMonitor(repoName) {
+  try {
+    const pid = Number(fs.readFileSync(path.join(config.REPOS_BASE_PATH, repoName, '.monitor.pid'), 'utf8').trim());
+    if (!Number.isInteger(pid) || pid < 2) return;
+    // The number may have been reused by another program since: check that it still is this app's monitor
+    const cmd = require('child_process').execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 3000 });
+    if (cmd.includes('monitor.sh') && cmd.split(/\s+/).includes(repoName)) process.kill(pid, 'SIGTERM');
+  } catch { /* no monitor, or already gone */ }
+}
+
+router.delete('/apps/:repoName', authMiddleware, apiRateLimiter, async (req, res) => {
   try {
     const { repoName } = req.params;
     if (!validateRepoName(repoName)) return res.status(400).json({ message: 'Invalid repo name' });
     if (!requireAppOwnership(repoName, req.user.id)) return res.status(404).json({ message: 'App not found' });
 
+    // Read its domains before the config goes, and stop its public tunnel while its folder still exists
+    const appConfig = appConfigService.getAppConfig(repoName);
+    await require('../services/tunnelService').stop(repoName, { user: req.user, reason: 'App deleted' })
+      .catch((err) => console.warn(`[tunnel] ${repoName}: could not stop the deleted app's tunnel: ${err.message}`));
+
+    // Log first: logging after the folder is removed would create it again
     logger.log(repoName, 'INFO', '-', 'App deleted');
 
     const db = getDb();
-    for (const table of ['app_env_vars', 'deployments', 'app_sources', 'app_access', 'autopsies', 'custom_domains']) {
+    for (const table of ['app_env_vars', 'deployments', 'app_sources', 'app_access', 'team_apps', 'autopsies', 'custom_domains']) {
       try {
         if (db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === 'repo_name')) db.prepare('DEL' + `ETE FROM ${table} WHERE repo_name = ?`).run(repoName);
       } catch {}
     }
+    require('../services/inviteService').forgetApp(repoName);
     appConfigService.deleteAppConfigFile(repoName);
 
+    stopMonitor(repoName);
     const repoDir = path.join(config.REPOS_BASE_PATH, repoName);
     if (fs.existsSync(repoDir)) {
       fs.rmSync(repoDir, { recursive: true, force: true });
@@ -178,22 +197,20 @@ router.delete('/apps/:repoName', authMiddleware, apiRateLimiter, (req, res) => {
 
     const child = require('child_process');
     try {
-      child.execSync(`docker rm -f ${repoName} 2>/dev/null || true`);
-      child.execSync(`docker ps -a --format '{{.Names}}' | grep -E '^${repoName}-pv-' | xargs -r docker rm -f 2>/dev/null || true`);
+      // Only a container Sentinel made: another program on this server may use the same name
+      if (await require('../services/containerGuard').owner(repoName) === 'ours') child.execSync(`docker rm -f ${repoName} 2>/dev/null || true`);
+      // its preview containers too
+      child.execSync(`docker ps -a --filter label=sentinel.managed=true --format '{{.Names}}' | grep -E '^${repoName}-pv-' | xargs -r docker rm -f 2>/dev/null || true`);
       child.execSync(`docker rmi $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i "^${repoName}:") 2>/dev/null || true`);
     } catch {}
 
-    try {
-      const nginxConfig = `/etc/nginx/sites-available/sentinel-${repoName}.conf`;
-      const nginxEnabled = `/etc/nginx/sites-enabled/sentinel-${repoName}.conf`;
-      if (fs.existsSync(nginxConfig)) fs.unlinkSync(nginxConfig);
-      if (fs.existsSync(nginxEnabled)) fs.unlinkSync(nginxEnabled);
-      child.execSync('nginx -s reload 2>/dev/null || true');
-    } catch {}
+    // After the config is gone: the Cloudflare routes are rebuilt from the apps that remain
+    if (appConfig) await require('../services/domainService').removeAppRouting(appConfig);
 
-    res.json({ message: 'App deleted', repo_name: repoName });
+    // The request timeout may have answered already while routing waited on Cloudflare
+    if (!res.headersSent) res.json({ message: 'App deleted', repo_name: repoName });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    if (!res.headersSent) res.status(500).json({ message: err.message });
   }
 });
 

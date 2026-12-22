@@ -65,8 +65,17 @@ class ApiClient {
   patch(path, body) { return this.request('PATCH', path, body) }
   delete(path) { return this.request('DELETE', path) }
 
-  login(username, password) { return this.post('/auth/login', { username, password }) }
+  // With phone codes on, the answer to the password alone is { two_factor_required }: send it again with the code.
+  login(username, password, code) { return this.post('/auth/login', { username, password, ...(code ? { code } : {}) }) }
+  // `invite` is the token from an invite link (everyone except the very first user needs one)
   register(username, email, password, invite) { return this.post('/auth/register', invite ? { username, email, password, invite } : { username, email, password }) }
+  // Ends every other session of this person; this browser goes on with the new token.
+  async changePassword(current, wanted) { const r = await this.post('/auth/password', { current_password: current, new_password: wanted }); if (r?.accessToken) this.setToken(r.accessToken); return r }
+  setupTwoFactor(password) { return this.post('/auth/2fa/setup', { password }) }
+  // Ends every other session too, so it answers with a new token like changePassword.
+  async enableTwoFactor(code) { const r = await this.post('/auth/2fa/enable', { code }); if (r?.accessToken) this.setToken(r.accessToken); return r }
+  disableTwoFactor(password, code) { return this.post('/auth/2fa/disable', { password, code }) }
+  resetMemberTwoFactor(id) { return this.delete(`/members/${encodeURIComponent(id)}/2fa`) }
   getSignupStatus() { return this.get('/auth/signup-status') }
 
   getCanary(name) { return this.get(`/apps/${encodeURIComponent(name)}/canary`) }
@@ -107,6 +116,9 @@ class ApiClient {
 
   getProtection(name) { return this.get(`/apps/${encodeURIComponent(name)}/protection`) }
   setProtection(name, data) { return this.put(`/apps/${encodeURIComponent(name)}/protection`, data) }
+  // Which branches get a preview: { branches: [rule...] | null }, null = every branch.
+  getPreviewBranches(name) { return this.get(`/apps/${encodeURIComponent(name)}/preview-branches`) }
+  setPreviewBranches(name, branches) { return this.put(`/apps/${encodeURIComponent(name)}/preview-branches`, { branches }) }
   listRequests(name) { return this.get(`/apps/${encodeURIComponent(name)}/requests`) }
   approveRequest(name, id) { return this.post(`/apps/${encodeURIComponent(name)}/deployments/${encodeURIComponent(id)}/approve`) }
   rejectRequest(name, id, reason) { return this.post(`/apps/${encodeURIComponent(name)}/deployments/${encodeURIComponent(id)}/reject`, reason ? { reason } : {}) }
@@ -135,7 +147,7 @@ class ApiClient {
   patchApp(name, data) { return this.patch(`/apps/${encodeURIComponent(name)}`, data) }
   rollbackToDeployment(name, depId) { return this.post(`/apps/${encodeURIComponent(name)}/deployments/${encodeURIComponent(depId)}/rollback`) }
   deleteApp(name) { return this.delete(`/apps/${encodeURIComponent(name)}`) }
-  updateAppDomain(name, domain) { return this.patch(`/apps/${encodeURIComponent(name)}/domain`, { domain }) }
+  setSubdomain(name, subdomain) { return this.patch(`/apps/${encodeURIComponent(name)}/domain`, { subdomain }) }
   listCustomDomains(name) { return this.get(`/apps/${encodeURIComponent(name)}/custom-domains`) }
   addCustomDomain(name, domain) { return this.post(`/apps/${encodeURIComponent(name)}/custom-domains/${encodeURIComponent(domain)}`) }
   removeCustomDomain(name, domain) { return this.delete(`/apps/${encodeURIComponent(name)}/custom-domains/${encodeURIComponent(domain)}`) }
@@ -156,6 +168,9 @@ class ApiClient {
   listTeams() { return this.get('/teams') }
   getTeam(id) { return this.get(`/teams/${encodeURIComponent(id)}`) }
   createTeam(data) { return this.post('/teams', data) }
+  deleteTeam(id) { return this.delete(`/teams/${encodeURIComponent(id)}`) }
+  addTeamApp(teamId, repoName) { return this.post(`/teams/${encodeURIComponent(teamId)}/apps`, { repo_name: repoName }) }
+  removeTeamApp(teamId, repoName) { return this.delete(`/teams/${encodeURIComponent(teamId)}/apps/${encodeURIComponent(repoName)}`) }
   addTeamMember(teamId, data) { return this.post(`/teams/${encodeURIComponent(teamId)}/members`, data) }
   removeTeamMember(teamId, userId) { return this.delete(`/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`) }
   addTeamProject(teamId, data) { return this.post(`/teams/${encodeURIComponent(teamId)}/projects`, data) }
@@ -204,8 +219,6 @@ class ApiClient {
   getQuarantine(name) { return this.get(`/apps/${encodeURIComponent(name)}/quarantine`) }
   quarantineApp(name, reason) { return this.post(`/apps/${encodeURIComponent(name)}/quarantine`, reason ? { reason } : {}) }
   releaseQuarantine(name) { return this.post(`/apps/${encodeURIComponent(name)}/quarantine/release`) }
-  startChaosDrill(name) { return this.post(`/apps/${encodeURIComponent(name)}/chaos`, { confirm: true }) }
-  getChaosDrill(name, id) { return this.get(`/apps/${encodeURIComponent(name)}/chaos/${encodeURIComponent(id)}`) }
   verifyAuditLog(head) { return this.get('/audit-log/verify', { head }) }
 
   downloadQuarantineEvidence(name) {

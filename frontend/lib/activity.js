@@ -1,6 +1,8 @@
 
 const NAMED = {
   'auth.login': 'Signed in', 'auth.register': 'Created an account', 'auth.logout': 'Signed out',
+  'auth.2fa_enable': 'Turned on phone codes', 'auth.2fa_disable': 'Turned off phone codes', 'member.2fa_reset': 'Turned off phone codes for someone',
+  'auth.2fa_asked': 'Gave the right password, was asked for a phone code', 'auth.2fa_failed': 'Gave the right password but a wrong phone code',
   'access.denied': 'Was refused access', 'trail.export': 'Exported the activity log',
   'invite.create': 'Created an invite link', 'invite.revoke': 'Revoked an invite link',
   'member.role_change': 'Changed a member\'s role', 'member.remove': 'Removed a member', 'user.update_role': 'Changed a member\'s role',

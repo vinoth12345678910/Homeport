@@ -21,6 +21,10 @@ const { validateRepoName } = require('../middleware/validateInput');
 const { createDeployment } = require('../models/deployment');
 const { writeEnvFiles } = require('./env');
 
+const containerGuard = require('../services/containerGuard');
+const sessionCookie = require('../services/sessionCookie');
+const accessService = require('../services/accessService');
+
 const router = express.Router();
 const STATE_COOKIE = 'gh_oauth_state';
 const GH_STATUS = { CONFIG: 409, AUTH: 400, API: 502 };
@@ -31,7 +35,7 @@ router.get('/auth/github', (req, res) => {
     return res.status(501).json({ message: 'The GitHub redirect flow is not set up (it needs GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET and a public callback). Use the device code: Settings, Connect GitHub.' });
   }
   const state = crypto.randomBytes(16).toString('hex');
-  res.cookie(STATE_COOKIE, state, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: 10 * 60 * 1000, path: '/auth/github' });
+  sessionCookie.setState(req, res, STATE_COOKIE, state, '/auth/github');
   res.redirect(githubService.getAuthorizationUrl(state));
 });
 
@@ -42,13 +46,13 @@ function sameState(a, b) {
 
 router.get('/auth/github/callback', async (req, res) => {
   const { code, state } = req.query;
-  const expected = req.cookies && req.cookies[STATE_COOKIE];
-  res.clearCookie(STATE_COOKIE, { path: '/auth/github' });
+  const expected = sessionCookie.readState(req, STATE_COOKIE);
+  sessionCookie.clearState(req, res, STATE_COOKIE, '/auth/github');
   if (!sameState(state, expected)) return res.redirect('/dashboard/settings?github_error=state_mismatch');
   if (!code) return res.redirect('/dashboard/settings?github_error=missing_code');
 
   try {
-    const refreshToken = req.cookies && req.cookies.refreshToken;
+    const refreshToken = sessionCookie.read(req);
     if (!refreshToken) return res.redirect('/dashboard/settings?github_error=not_authenticated');
     const decoded = authService.verifyRefreshToken(refreshToken);
     if (!decoded || !decoded.id) return res.redirect('/dashboard/settings?github_error=session_expired');
@@ -93,7 +97,7 @@ router.post('/github/device/start', authMiddleware, apiRateLimiter, async (req, 
     const flow = await githubService.startDeviceFlow();
     const session = crypto.randomBytes(16).toString('hex');
     deviceSessions.set(session, {
-      userId: req.user.id, deviceCode: flow.device_code, expiresAt: Date.now() + flow.expires_in * 1000,
+      userId: req.user.id, at: Math.floor(Date.now() / 1000), deviceCode: flow.device_code, expiresAt: Date.now() + flow.expires_in * 1000,
       interval: flow.interval, nextPollAt: Date.now() + flow.interval * 1000,
     });
     res.json({ session, user_code: flow.user_code, verification_uri: flow.verification_uri, expires_in: flow.expires_in, interval: flow.interval });
@@ -107,8 +111,11 @@ router.post('/github/device/poll', authMiddleware, apiRateLimiter, async (req, r
   const id = String(req.body && req.body.session);
   const s = deviceSessions.get(id);
   if (!s || s.userId !== req.user.id) return res.json({ status: 'expired' });
-  if (s.expiresAt <= Date.now()) { deviceSessions.delete(id); return res.json({ status: 'expired' }); }
-  if (Date.now() < s.nextPollAt) return res.json({ status: 'pending', interval: s.interval });
+  if (s.expiresAt <= Date.now() || s.at < req.user.sessions_from) { // too old, or from before a password change
+    deviceSessions.delete(id);
+    return res.json({ status: 'expired' });
+  }
+  if (Date.now() < s.nextPollAt) return res.json({ status: 'pending', interval: s.interval }); // GitHub's interval is respected
   try {
     const r = await githubService.pollDeviceFlow(s.deviceCode);
     if (r.status === 'connected') {
@@ -134,11 +141,17 @@ router.get('/github/repos', authMiddleware, apiRateLimiter, async (req, res) => 
     const token = githubService.getUserToken(req.user.id);
     if (!token) return res.status(412).json({ code: 'GITHUB_NOT_CONNECTED', message: 'GitHub not connected. Connect it in Settings.' });
     const repos = await githubService.listUserRepos(token);
+    const appsOf = new Map();
+    for (const a of appConfigService.getAllAppConfigs()) {
+      const name = String(teamService.fullNameFromUrl(a.repo_url) || '').toLowerCase();
+      if (accessService.hasAppAccess(req.user, a.repo_name)) appsOf.set(name, [...(appsOf.get(name) || []), a.repo_name]);
+    }
     const registered = new Set(appConfigService.getAllAppConfigs().map((a) => a.repo_name.toLowerCase()));
     res.json(repos.filter((r) => !r.archived).map((r) => ({
       name: r.name, full_name: r.full_name, url: r.clone_url, language: r.language, description: r.description,
       private: r.private, fork: !!r.fork, default_branch: r.default_branch || 'main',
-      registered: registered.has(r.name.toLowerCase()),
+      registered: registered.has(r.name.toLowerCase()) || appsOf.has(r.full_name.toLowerCase()),
+      apps: appsOf.get(r.full_name.toLowerCase()) || [], // the apps built from it that you can reach
     })));
   } catch (err) {
     if (err instanceof githubService.GithubError && err.code === 'AUTH') return res.status(409).json({ message: 'GitHub rejected the saved sign-in. Disconnect and connect GitHub again.' });
@@ -186,7 +199,7 @@ function readEnv(raw) {
 
 router.post('/apps/import', authMiddleware, apiRateLimiter, async (req, res) => {
   try {
-    const { repo_name, repo_url, branch, build_command, start_command, container_port, health_path, env, project_id } = req.body || {};
+    const { repo_name, repo_url, branch, build_command, start_command, container_port, health_path, env, project_id, root_dir } = req.body || {};
     if (!repo_name || !repo_url) return res.status(400).json({ message: 'repo_name and repo_url are required' });
     if (!validateRepoName(repo_name)) return res.status(400).json({ message: 'Invalid repository name' });
     const fullName = teamService.fullNameFromUrl(repo_url);
@@ -197,15 +210,34 @@ router.post('/apps/import', authMiddleware, apiRateLimiter, async (req, res) => 
     if (branch !== undefined && (typeof branch !== 'string' || !/^[A-Za-z0-9._/-]{1,100}$/.test(branch) || branch.includes('..') || branch.startsWith('-'))) {
       return res.status(400).json({ message: 'Invalid branch name' });
     }
+    let rootDir;
+    try { rootDir = teamService.cleanRootDir(root_dir); } catch (e) { return res.status(400).json({ message: e.message }); }
     const port = container_port === undefined ? undefined : Number(container_port);
     if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) return res.status(400).json({ message: 'container_port must be between 1 and 65535' });
     if (health_path !== undefined && (typeof health_path !== 'string' || !health_path.startsWith('/'))) return res.status(400).json({ message: 'health_path must start with /' });
     let vars;
     try { vars = readEnv(env); } catch (e) { return res.status(400).json({ message: e.message }); }
 
-    if (appConfigService.getAppConfig(repo_name)) return res.status(409).json({ message: 'App already registered' });
+    const nameProblem = containerGuard.nameProblem(repo_name);
+    if (nameProblem) return res.status(400).json({ message: nameProblem });
+    // Deploys of an app called "sentinel" update Sentinel itself: they run on the server, not in a container
+    if (containerGuard.isSentinelName(repo_name) && !accessService.can(req.user, 'settings.manage')) {
+      return res.status(403).json({ message: 'Only an owner can create an app called "sentinel": its deploys replace Sentinel itself' });
+    }
+    // Compared without case: images and addresses are lower case, so "Shop" and "shop" would share both
+    const taken = appConfigService.getAllAppConfigs().find((a) => a.repo_name.toLowerCase() === repo_name.toLowerCase());
+    if (!taken && await containerGuard.owner(repo_name) === 'foreign') {
+      return res.status(409).json({ message: `This server already runs a container called "${repo_name}" that Sentinel did not make. Pick another app name.` });
+    }
+    if (taken) return res.status(409).json({ message: 'App already registered' });
     const claimed = teamService.findSource(fullName);
-    if (claimed) return res.status(409).json({ message: `${fullName} is already connected to the app "${claimed.repo_name}"` });
+    if (claimed && !accessService.hasAppAccess(req.user, claimed.repo_name) && accessService.appExists(claimed.repo_name)) {
+      return res.status(403).json({ message: `${fullName} already belongs to an app you do not have access to. Ask an owner to add you to it.` });
+    }
+    const sameFolder = teamService.appFromFolder(fullName, rootDir);
+    if (sameFolder || (claimed && claimed.kind === 'fork')) {
+      return res.status(409).json({ message: `${fullName}${rootDir ? `, folder ${rootDir},` : ''} is already connected to the app "${sameFolder || claimed.repo_name}". To add another app from this repository, choose another folder.` });
+    }
 
     const token = githubService.getUserToken(req.user.id);
     let defaultBranch = branch || 'main';
@@ -215,8 +247,13 @@ router.post('/apps/import', authMiddleware, apiRateLimiter, async (req, res) => 
 
     const db = getDb();
     const ownerId = req.user.id === 0 ? null : req.user.id;
+    // Checked again right before creating: somebody else may have taken the name while we asked Docker and GitHub
+    if (appConfigService.getAllAppConfigs().some((a) => a.repo_name.toLowerCase() === repo_name.toLowerCase()) || teamService.appFromFolder(fullName, rootDir)) {
+      return res.status(409).json({ message: 'App already registered' });
+    }
     appConfigService.createAppConfig(repo_name, repo_url, ownerId);
     const overrides = {};
+    if (rootDir) overrides.root_dir = rootDir;
     if (port !== undefined) overrides.container_port = port;
     if (health_path !== undefined) overrides.health_path = health_path;
     if (Object.keys(overrides).length) appConfigService.updateAppConfig(repo_name, overrides);

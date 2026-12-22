@@ -129,7 +129,10 @@ async function deliver(channels, text) {
   let failed = 0;
   await Promise.all(channels.map(async (ch) => {
     try {
-      await post(ch.url, ch.kind === 'slack' ? { text } : { content: text.slice(0, 1900) });
+      // The text can carry names from a repository: "<!channel>" or "@everyone" in one must not ping people
+      await post(ch.url, ch.kind === 'slack'
+        ? { text: text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
+        : { content: text.slice(0, 1900), allowed_mentions: { parse: [] } });
       sent++;
     } catch {
       failed++;

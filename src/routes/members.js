@@ -1,3 +1,17 @@
+// Organization, members, invites and who can reach which app (docs/ROADMAP_ROUND2.md, MVP item 1).
+// Which role may call each route is decided in services/policy.js (members.manage = owner).
+//
+//   GET    /orgs/me                    who am I, my role, my permissions, the apps I can reach (any signed-in user)
+//   PATCH  /orgs/me                    rename the organization
+//   GET    /members                    everyone, with role and the apps they can reach
+//   PATCH  /members/:id                change a role (never leaves the organization without an owner)
+//   DELETE /members/:id                remove a member (their apps move to you)
+//   GET    /invites                    invite links and their status
+//   POST   /invites                    create an invite link { role, apps?, team_id?, note?, expires_in_hours? }
+//   DELETE /invites/:id                revoke an unused invite
+//   GET    /invites/:token             PUBLIC: what the sign-up page shows for a link
+//   GET    /apps/:repoName/access      who can reach one app
+//   PUT    /apps/:repoName/access      set exactly who can reach one app { user_ids: [...] }
 
 const express = require('express');
 const authMiddleware = require('../middleware/authMiddleware');
@@ -40,12 +54,15 @@ function appsOf(userId) {
   const db = getDb();
   const owned = db.prepare('SELECT repo_name FROM app_configs WHERE user_id = ?').all(userId).map((r) => r.repo_name);
   const granted = db.prepare('SELECT repo_name FROM app_access WHERE user_id = ?').all(userId).map((r) => r.repo_name);
-  return { owned, granted };
+  const viaTeam = db.prepare(`
+    SELECT DISTINCT ta.repo_name FROM team_apps ta JOIN team_members tm ON tm.team_id = ta.team_id WHERE tm.user_id = ? ORDER BY ta.repo_name
+  `).all(userId).map((r) => r.repo_name);
+  return { owned, granted, via_team: viaTeam };
 }
 
 router.get('/members', authMiddleware, apiRateLimiter, (req, res) => {
-  const rows = getDb().prepare('SELECT id, username, email, role, created_at FROM users ORDER BY id').all();
-  res.json(rows.map((u) => ({ ...u, role: accessService.normalizeRole(u.role), apps: appsOf(u.id) })));
+  const rows = getDb().prepare('SELECT id, username, email, role, created_at, totp_enabled_at IS NOT NULL AS two_factor FROM users ORDER BY id').all();
+  res.json(rows.map((u) => ({ ...u, two_factor: !!u.two_factor, role: accessService.normalizeRole(u.role), apps: appsOf(u.id) })));
 });
 
 router.patch('/members/:id', authMiddleware, apiRateLimiter, (req, res) => {
@@ -61,6 +78,7 @@ router.patch('/members/:id', authMiddleware, apiRateLimiter, (req, res) => {
     return res.status(409).json({ message: 'There must always be at least one owner' });
   }
   db.prepare("UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?").run(wanted, target.id);
+  if (current === 'owner' && wanted !== 'owner') teamService.dropLostForksOf(target.id);
   auditLogService.log(req.user, 'member.role_change', 'user', target.id, { username: target.username, from: current, to: wanted });
   res.json({ id: target.id, username: target.username, role: wanted });
 });
@@ -99,15 +117,22 @@ router.get('/invites', authMiddleware, apiRateLimiter, (req, res) => {
   res.json(inviteService.listInvites());
 });
 
+/** The full link on this server's public address, so it works on any machine. null when there is none (the page then uses its own). */
+function inviteUrl(token) {
+  const base = require('../services/domainService').publicUrl();
+  return base ? `${base}/sentinel/invite/${token}` : null;
+}
+
 router.post('/invites', authMiddleware, apiRateLimiter, (req, res) => {
   const b = req.body || {};
   try {
     const invite = inviteService.createInvite({
-      role: b.role, apps: b.apps || [], note: b.note, ttlHours: b.expires_in_hours === undefined ? undefined : b.expires_in_hours,
+      role: b.role, apps: b.apps || [], teamId: b.team_id, note: b.note, ttlHours: b.expires_in_hours === undefined ? undefined : b.expires_in_hours,
       createdBy: req.user.id === 0 ? null : req.user.id,
     });
-    auditLogService.log(req.user, 'invite.create', 'invite', invite.id, { role: invite.role, apps: invite.apps.length });
-    res.status(201).json({ id: invite.id, role: invite.role, apps: invite.apps, expires_at: invite.expires_at, token: invite.token, path: `/invite/${invite.token}` });
+    auditLogService.log(req.user, 'invite.create', 'invite', invite.id, { role: invite.role, apps: invite.apps.length, team_id: invite.team_id });
+    // The token is shown only now. The sign-up page lives at /invite/<token>.
+    res.status(201).json({ id: invite.id, role: invite.role, apps: invite.apps, team_id: invite.team_id, expires_at: invite.expires_at, token: invite.token, path: `/invite/${invite.token}`, url: inviteUrl(invite.token) });
   } catch (err) {
     if (err instanceof inviteService.InviteError) return res.status(400).json({ message: err.message });
     res.status(500).json({ message: 'Could not create the invite' });
@@ -139,7 +164,15 @@ router.get('/apps/:repoName/access', authMiddleware, apiRateLimiter, (req, res) 
     id: u.id, username: u.username, role: accessService.normalizeRole(u.role),
     branches: u.branches ? JSON.parse(u.branches) : null,
   }));
-  res.json({ repo_name: repoName, creator: creator && creator.id ? creator : null, granted });
+  const viaTeam = new Map();
+  for (const r of db.prepare(`
+    SELECT tm.user_id, t.name FROM team_apps ta JOIN teams t ON t.id = ta.team_id JOIN team_members tm ON tm.team_id = t.id
+    WHERE ta.repo_name = ? ORDER BY tm.user_id, t.name
+  `).all(repoName)) viaTeam.set(r.user_id, [...(viaTeam.get(r.user_id) || []), r.name]);
+  res.json({
+    repo_name: repoName, creator: creator && creator.id ? creator : null, granted,
+    via_team: [...viaTeam].map(([id, teams]) => ({ id, teams })),
+  });
 });
 
 router.put('/apps/:repoName/access', authMiddleware, apiRateLimiter, (req, res) => {
@@ -175,12 +208,7 @@ router.put('/apps/:repoName/access', authMiddleware, apiRateLimiter, (req, res) 
         : (existingRules[uid] || null);
       add.run(repoName, uid, req.user.id === 0 ? null : req.user.id, json);
     }
-    const forkOwners = db.prepare("SELECT id, user_id FROM app_sources WHERE repo_name = ? AND kind = 'fork' AND user_id IS NOT NULL").all(repoName);
-    for (const f of forkOwners) {
-      if (!accessService.hasAppAccessById(f.user_id, repoName)) {
-        db.prepare('DELETE FROM app_sources WHERE id = ?').run(f.id);
-      }
-    }
+    teamService.dropLostForks(repoName);
   })();
   auditLogService.log(req.user, 'app.access_set', 'app', repoName, { user_ids: wanted, branches: rules });
   res.json({ repo_name: repoName, user_ids: wanted, branches: rules });

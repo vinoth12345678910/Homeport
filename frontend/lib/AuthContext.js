@@ -35,8 +35,10 @@ export function AuthProvider({ children }) {
     }
   }, [loadAccess])
 
-  const login = async (username, password) => {
-    const data = await api.login(username, password)
+  // true = signed in, 'code' = the password is right and a phone code is needed too, false = refused
+  const login = async (username, password, code) => {
+    const data = await api.login(username, password, code)
+    if (data?.two_factor_required) return 'code'
     if (data?.accessToken) {
       api.setToken(data.accessToken)
       setUser(data.user || { username, name: username })

@@ -11,7 +11,7 @@ const docs = {
     methods: ['Bearer JWT (Authorization header)', 'Cookie (refresh token)', 'API Key (x-api-key header)'],
     endpoints: {
       register: { method: 'POST', path: '/auth/register', body: { username: 'string', email: 'string', password: 'string' } },
-      login: { method: 'POST', path: '/auth/login', body: { username: 'string', password: 'string' } },
+      login: { method: 'POST', path: '/auth/login', body: { username: 'string', password: 'string', code: 'string (when phone codes are on)' } },
       refresh: { method: 'POST', path: '/auth/refresh' },
       logout: { method: 'POST', path: '/auth/logout' },
     },
@@ -23,11 +23,11 @@ const docs = {
     apps: {
       list_apps: { method: 'GET', path: '/apps', auth: true },
       get_app: { method: 'GET', path: '/apps/:repoName', auth: true },
-      update_config: { method: 'POST', path: '/apps/:repoName/config', auth: true, body: { health_path: 'string', container_port: 'number', host_port: 'number', project_id: 'number' } },
+      update_config: { method: 'POST', path: '/apps/:repoName/config', auth: true, body: { health_path: 'string', container_port: 'number', host_port: 'number (owner only in a team)', root_dir: 'string (folder of the repository; empty = all of it)', project_id: 'number' } },
       update_app: { method: 'PATCH', path: '/apps/:repoName', auth: true, body: { project_id: 'number|null' } },
       rollback: { method: 'POST', path: '/apps/:repoName/rollback', auth: true },
       delete: { method: 'DELETE', path: '/apps/:repoName', auth: true },
-      import: { method: 'POST', path: '/apps/import', auth: true, body: { repo_name: 'string', repo_url: 'string', project_id: 'number (optional)' } },
+      import: { method: 'POST', path: '/apps/import', auth: true, body: { repo_name: 'string', repo_url: 'string', root_dir: 'string (optional folder)', project_id: 'number (optional)' } },
     },
     env_vars: {
       list: { method: 'GET', path: '/apps/:repoName/env', auth: true },
@@ -36,6 +36,7 @@ const docs = {
       export: { method: 'GET', path: '/apps/:repoName/env/export', auth: true },
     },
     domains: {
+      rename: { method: 'PATCH', path: '/apps/:repoName/domain', auth: true, body: { subdomain: 'string|null (null = the repo name)' } },
       list: { method: 'GET', path: '/apps/:repoName/domains', auth: true },
       add: { method: 'POST', path: '/apps/:repoName/domains', auth: true, body: { domain: 'string' } },
       remove: { method: 'DELETE', path: '/apps/:repoName/domains/:id', auth: true },
@@ -56,6 +57,8 @@ const docs = {
       add_member: { method: 'POST', path: '/teams/:id/members', auth: true, roles: ['admin'], body: { user_id: 'number', role: 'string (optional)' } },
       remove_member: { method: 'DELETE', path: '/teams/:id/members/:userId', auth: true, roles: ['admin'] },
       add_project: { method: 'POST', path: '/teams/:id/projects', auth: true, roles: ['admin'] },
+      add_app: { method: 'POST', path: '/teams/:id/apps', auth: true, roles: ['admin'], body: { repo_name: 'string' } },
+      remove_app: { method: 'DELETE', path: '/teams/:id/apps/:repoName', auth: true, roles: ['admin'] },
       remove_project: { method: 'DELETE', path: '/teams/:id/projects/:projectId', auth: true, roles: ['admin'] },
     },
     users: {

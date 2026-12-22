@@ -9,11 +9,13 @@ const { apiRateLimiter } = require('../middleware/rateLimiter');
 const { validateRepoName } = require('../middleware/validateInput');
 const { writeEnvFiles } = require('./env');
 const config = require('../config');
-const { allocatePort, reusablePreviewPort } = require('../services/portAllocator');
-const { slugify } = require('../services/previewNaming');
+const { allocatePort, reusablePreviewPort, reservedPorts } = require('../services/portAllocator');
+const { slugify, previewContainerName } = require('../services/previewNaming');
 const teamService = require('../services/teamService');
 const approvalService = require('../services/approvalService');
 const domainService = require('../services/domainService');
+const safeRollout = require('../services/safeRollout');
+const auditLogService = require('../services/auditLogService');
 
 const router = express.Router();
 
@@ -72,7 +74,8 @@ router.get('/apps/:repoName', authMiddleware, apiRateLimiter, (req, res) => {
 
 router.post('/apps/:repoName/config', authMiddleware, apiRateLimiter, (req, res) => {
   const { repoName } = req.params;
-  const { health_path, container_port, host_port, project_id } = req.body;
+  const { health_path, container_port, host_port, project_id, root_dir } = req.body || {};
+  let folder;
 
   if (!validateRepoName(repoName)) {
     return res.status(400).json({ message: 'Invalid repository name' });
@@ -98,6 +101,10 @@ router.post('/apps/:repoName/config', authMiddleware, apiRateLimiter, (req, res)
     }
   }
 
+  if (root_dir !== undefined) {
+    try { folder = teamService.cleanRootDir(root_dir); } catch (err) { return res.status(400).json({ message: err.message }); }
+  }
+
   if (project_id !== undefined) {
     const proj = require('../db').getDb().prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(project_id, req.user.id);
     if (!proj) return res.status(400).json({ message: 'Project not found' });
@@ -108,10 +115,29 @@ router.post('/apps/:repoName/config', authMiddleware, apiRateLimiter, (req, res)
     return res.status(404).json({ message: 'App not found' });
   }
 
+  // What production is built from and how it is reached: an owner approves deploys, so they must not change behind their back
+  const before = appConfigService.getAppConfig(repoName);
+  if (((folder !== undefined && folder !== before.root_dir) || (container_port !== undefined && Number(container_port) !== before.container_port)) && !domainService.canClaimZoneNames(req.user)) {
+    return res.status(403).json({ message: "Only an owner can change an app's folder or container port" });
+  }
+
+  // The port decides what an app's address shows, so in a team it is production: a developer must not be able to put their
+  // preview (or anything else on this server) behind a live domain. Nobody may point it at a port that is taken.
+  if (host_port !== undefined && Number(host_port) !== appConfigService.getAppConfig(repoName).host_port) {
+    if (!domainService.canClaimZoneNames(req.user)) return res.status(403).json({ message: "Only an owner can change an app's port" });
+    if (reservedPorts(repoName).has(Number(host_port))) return res.status(409).json({ message: 'That port is already used by Sentinel, another app or a preview' });
+  }
+
+  if (folder !== undefined) {
+    const other = teamService.appFromFolder(teamService.upstreamOf(repoName), folder, repoName);
+    if (other) return res.status(409).json({ message: `The app "${other}" is already built from that folder` });
+  }
+
   const updates = {};
+  if (folder !== undefined) updates.root_dir = folder;
   if (health_path !== undefined) updates.health_path = health_path;
   if (container_port !== undefined) updates.container_port = container_port;
-  if (host_port !== undefined) updates.host_port = host_port;
+  if (host_port !== undefined) updates.host_port = Number(host_port);
 
   try {
     const updated = appConfigService.updateAppConfig(repoName, updates);
@@ -154,14 +180,29 @@ router.patch('/apps/:repoName', authMiddleware, apiRateLimiter, (req, res) => {
   res.json(updated);
 });
 
-router.patch('/apps/:repoName/domain', authMiddleware, apiRateLimiter, (req, res) => {
+router.patch('/apps/:repoName/domain', authMiddleware, apiRateLimiter, async (req, res) => {
   const { repoName } = req.params;
-  const { domain } = req.body;
+  const { domain, subdomain } = req.body;
 
   if (!validateRepoName(repoName)) {
     return res.status(400).json({ message: 'Invalid repository name' });
   }
 
+  // { subdomain: "shop" }, or null for the repo name: the lasting way to change the address (deploys keep it)
+  if (subdomain !== undefined) {
+    if (!requireAppOwnership(repoName, req.user.id)) return res.status(404).json({ message: 'App not found' });
+    if (!domainService.canClaimZoneNames(req.user)) return res.status(403).json({ message: "Only an owner can change an app's address" });
+    try {
+      const updated = domainService.setSubdomain(repoName, subdomain);
+      auditLogService.log(req.user, 'domain.rename', 'app', repoName, { domain: updated.domain });
+      return res.json({ ...updated, dns_error: await domainService.dnsProblem(updated.domain) });
+    } catch (err) {
+      if (err instanceof domainService.DomainError) return res.status({ INVALID: 400, NOT_FOUND: 404 }[err.code] || 409).json({ message: err.message });
+      return res.status(500).json({ message: 'Failed to change the address' });
+    }
+  }
+
+  // A real hostname, or null to clear the automatic address. Never "x" or "a;b" (it ends up in proxy configs).
   if (domain !== null && (typeof domain !== 'string' || !domain)) {
     return res.status(400).json({ message: 'domain must be a hostname like app.example.com, or null to clear it' });
   }
@@ -169,21 +210,32 @@ router.patch('/apps/:repoName/domain', authMiddleware, apiRateLimiter, (req, res
   if (domain !== null && !clean) return res.status(400).json({ message: 'Invalid domain: use a plain hostname like app.example.com' });
 
   if (!requireAppOwnership(repoName, req.user.id)) return res.status(404).json({ message: 'App not found' });
-  if (clean) {
-    const owner = domainService.ownerOf(clean);
-    if (owner && owner !== repoName) return res.status(409).json({ message: 'That domain is already used by another app' });
-    if (domainService.reserved().includes(clean)) return res.status(409).json({ message: 'That name is reserved for Sentinel itself' });
-  }
+  if (!domainService.canClaimZoneNames(req.user)) return res.status(403).json({ message: "Only an owner can change an app's address" });
 
-  const update = { domain: clean };
+  // The pipeline (API key + skip_routing) reports the address it used. Sentinel's own answer wins: the name may have been
+  // changed, or even given to another app, while that deploy was running.
+  const fromPipeline = !!req.user && req.user.id === 0 && req.body.skip_routing === true;
+  const ownAnswer = fromPipeline && !!config.BASE_DOMAIN;
+  const holder = clean && domainService.ownerOf(clean);
+  if (clean && !ownAnswer) {
+    if (holder && holder !== repoName) return res.status(409).json({ message: 'That domain is already used by another app' });
+    if (clean === config.BASE_DOMAIN) return res.status(409).json({ message: 'Add the main domain under Domains instead (POST /apps/:app/domains): that also makes its DNS record' });
+    if (domainService.reserved().includes(clean)) return res.status(409).json({ message: 'That name is reserved for the Sentinel dashboard' });
+  }
+  const address = ownAnswer ? domainService.automaticDomain(repoName) : clean;
+  const update = { domain: address };
   if (req.body.ssl !== undefined) {
     update.ssl = Boolean(req.body.ssl);
   }
 
   try {
     const updated = appConfigService.updateAppConfig(repoName, update);
-    if (!(req.body && req.body.skip_routing === true && req.user && req.user.id === 0)) {
-      domainService.applyRouting(repoName);
+    // The pipeline already wrote nginx and SSL itself, but never the Cloudflare routes.
+    if (fromPipeline && address === clean) domainService.syncTunnelRoutes(repoName);
+    else if (fromPipeline && !domainService.ownerOf(clean)) domainService.removePreviewRouting(repoName, clean); // it wrote the old address's nginx block
+    else {
+      domainService.applyRouting(repoName); // background: Cloudflare routes or nginx, failures are logged
+      if (fromPipeline && holder && holder !== repoName) domainService.applyRouting(holder); // it wrote over that app's nginx block
     }
     res.json(updated);
   } catch (err) {
@@ -202,16 +254,24 @@ router.put('/apps/:repoName/previews/:branch', authMiddleware, apiRateLimiter, (
   if (!branch || !host_port || !deployment_id) {
     return res.status(400).json({ message: 'Missing required fields: host_port, deployment_id' });
   }
-  const cleanPreviewDomain = domain ? require('../services/settingsService').cleanDomain(domain) : null;
+  // The domain is optional: without a base domain a preview has only a port
+  let cleanPreviewDomain = domain ? require('../services/settingsService').cleanDomain(domain) : null;
   if (domain && !cleanPreviewDomain) return res.status(400).json({ message: 'Invalid preview domain' });
   const portNumber = Number(host_port);
   if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) return res.status(400).json({ message: 'host_port must be a port number' });
 
   const appRow = requireAppOwnership(repoName, req.user.id);
   if (!appRow) return res.status(404).json({ message: 'App not found' });
+  if (!domainService.canClaimZoneNames(req.user)) return res.status(403).json({ message: 'Only an owner can register a preview' });
   const app = appConfigService.getAppConfig(repoName);
 
   const previews = app.previews || {};
+  // A name that is in use keeps going where it goes now: the preview is then reachable on its port only
+  const mine = previews[branch] && previews[branch].domain;
+  if (cleanPreviewDomain && cleanPreviewDomain !== mine && domainService.ownerOf(cleanPreviewDomain)) {
+    logger.log(repoName, 'WARN', deployment_id, `${cleanPreviewDomain} is already in use, so this preview has no address (port ${portNumber})`);
+    cleanPreviewDomain = null;
+  }
   previews[branch] = { host_port: portNumber, domain: cleanPreviewDomain, deployment_id, created_at: new Date().toISOString() };
 
   try {
@@ -240,9 +300,8 @@ router.delete('/apps/:repoName/previews/:branch', authMiddleware, apiRateLimiter
   delete previews[branch];
 
   try {
-    const slug = branch.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'preview';
-    const pvName = `${repoName}-pv-${slug}`;
-    require('child_process').execFile('docker', ['rm', '-f', pvName], () => {});
+    const slug = slugify(branch); // the same name the deploy used, or the real container would be missed
+    require('../services/containerGuard').removePreview(repoName, previewContainerName(repoName, branch));
     try {
       require('fs').rmSync(require('path').join(require('../config').REPOS_BASE_PATH, repoName, 'previews', slug), { recursive: true, force: true });
     } catch {}
@@ -268,7 +327,8 @@ router.get('/apps/:repoName/custom-domains', authMiddleware, apiRateLimiter, (re
   res.json(domainService.list(repoName).filter((d) => d.kind === 'custom'));
 });
 
-router.post('/apps/:repoName/custom-domains/:domain', authMiddleware, apiRateLimiter, (req, res) => {
+// POST /apps/:repoName/custom-domains/:domain — add a custom domain
+router.post('/apps/:repoName/custom-domains/:domain', authMiddleware, apiRateLimiter, async (req, res) => {
   const { repoName, domain } = req.params;
 
   if (!validateRepoName(repoName)) {
@@ -278,7 +338,8 @@ router.post('/apps/:repoName/custom-domains/:domain', authMiddleware, apiRateLim
   if (!requireAppOwnership(repoName, req.user.id)) return res.status(404).json({ message: 'App not found' });
 
   try {
-    res.status(201).json(domainService.add(repoName, domain));
+    const entry = domainService.add(repoName, domain, req.user);
+    res.status(201).json(entry.verified ? await domainService.connectDns(repoName, entry.domain) : entry);
   } catch (err) {
     if (err instanceof domainService.DomainError) return res.status({ INVALID: 400, CONFLICT: 409, NOT_FOUND: 404 }[err.code] || 400).json({ message: err.message });
     res.status(500).json({ message: 'Failed to add custom domain' });
@@ -290,7 +351,7 @@ router.post('/apps/:repoName/custom-domains/:domain/verify', authMiddleware, api
   if (!validateRepoName(repoName)) return res.status(400).json({ message: 'Invalid repository name' });
   if (!requireAppOwnership(repoName, req.user.id)) return res.status(404).json({ message: 'App not found' });
   try {
-    res.json(await domainService.verify(repoName, domain));
+    res.json(await domainService.verify(repoName, domain, req.user));
   } catch (err) {
     if (err instanceof domainService.DomainError) return res.status({ INVALID: 400, CONFLICT: 409, NOT_FOUND: 404, UNVERIFIED: 409 }[err.code] || 400).json({ message: err.message });
     res.status(500).json({ message: 'Verification failed' });
@@ -306,10 +367,10 @@ router.delete('/apps/:repoName/custom-domains/:domain', authMiddleware, apiRateL
 
   if (!requireAppOwnership(repoName, req.user.id)) return res.status(404).json({ message: 'App not found' });
   try {
-    domainService.remove(repoName, domain);
+    domainService.remove(repoName, domain, req.user);
     res.json(appConfigService.getAppConfig(repoName));
   } catch (err) {
-    if (err instanceof domainService.DomainError) return res.status(404).json({ message: err.message });
+    if (err instanceof domainService.DomainError) return res.status(err.code === 'FORBIDDEN' ? 403 : 404).json({ message: err.message });
     res.status(500).json({ message: 'Failed to remove custom domain' });
   }
 });
@@ -446,6 +507,9 @@ router.post('/apps/:repoName/deployments/:deploymentId/rollback', authMiddleware
   if (targetDeployment.state !== 'SUCCESS') {
     return res.status(400).json({ message: 'Can only roll back to a successful deployment' });
   }
+  if (!safeRollout.isProductionDeployment(repoName, targetDeployment)) {
+    return res.status(400).json({ message: 'Can only roll back to a production deployment, not a preview' });
+  }
 
   try { await require('../services/canaryService').abort(repoName, { user: req.user, reason: 'Aborted by rollback' }); } catch {}
   try { require('./env').writeEnvFiles(repoName); } catch {}
@@ -483,8 +547,15 @@ router.post('/apps/:repoName/rollback', authMiddleware, apiRateLimiter, async (r
   if (!requireAppOwnership(repoName, req.user.id)) return res.status(404).json({ message: 'App not found' });
   const appCfg = appConfigService.getAppConfig(repoName);
 
-  try { await require('../services/canaryService').abort(repoName, { user: req.user, reason: 'Aborted by rollback' }); } catch {}
-  try { require('./env').writeEnvFiles(repoName); } catch {}
+  // rollback.sh restores previous_image.txt; a preview there (left by an older rollback) must not become production
+  if (safeRollout.previousImageIsPreview(repoName)) {
+    return res.status(409).json({
+      message: 'The previous version is a preview build, so it cannot become production. Pick a production version to roll back to.',
+    });
+  }
+
+  try { await require('../services/canaryService').abort(repoName, { user: req.user, reason: 'Aborted by rollback' }); } catch { /* no active canary */ }
+  try { require('./env').writeEnvFiles(repoName); } catch { /* best effort */ }
 
   const timestamp = Date.now().toString();
   const deployment = createDeployment({

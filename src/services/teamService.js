@@ -14,9 +14,15 @@ function getMode() {
 function setMode(mode) {
   if (!MODES.includes(mode)) throw new Error('mode must be "solo" or "team"');
   const db = getDb();
+  const before = getMode();
   db.transaction(() => {
     db.prepare('UPDATE organizations SET mode = ? WHERE id = ?').run(mode, accessService.orgId());
-    if (mode === 'team') db.prepare('UPDATE app_configs SET require_approval = 1').run();
+    if (mode === 'team') {
+      db.prepare('UPDATE app_configs SET require_approval = 1').run();
+      // Alone, every variable went to production and previews. In a team previews run other people's branches, which could print them:
+      // they become production-only, and an owner decides which ones previews may have.
+      if (before !== 'team') db.prepare("UPDATE app_env_vars SET scope = 'production' WHERE scope = 'all'").run();
+    }
   })();
   return mode;
 }
@@ -27,7 +33,7 @@ function ensureTeam() {
 
 
 function appSettings(repoName) {
-  return getDb().prepare('SELECT repo_name, repo_url, require_approval, production_branch FROM app_configs WHERE repo_name = ?').get(repoName) || null;
+  return getDb().prepare('SELECT repo_name, repo_url, require_approval, production_branch, preview_branches FROM app_configs WHERE repo_name = ?').get(repoName) || null;
 }
 
 function isProduction(repoName, branch) {
@@ -56,6 +62,29 @@ function setProtection(repoName, { require_approval, production_branch }) {
   return appSettings(repoName);
 }
 
+// ---- which branches get a preview ------------------------------------------------------------------------------
+
+/** The branch rules that decide which pushed branches get a preview, or null = every branch. */
+function previewBranchRules(repoName) {
+  const app = appSettings(repoName);
+  return app ? parseBranches(app.preview_branches) : null;
+}
+
+/** Save the rules (same format as a member's branch rules). An empty list or null goes back to every branch. */
+function setPreviewBranches(repoName, list) {
+  const rules = cleanBranchRules(list);
+  const unique = rules ? [...new Set(rules)] : null;
+  getDb().prepare('UPDATE app_configs SET preview_branches = ? WHERE repo_name = ?').run(unique ? JSON.stringify(unique) : null, repoName);
+  return unique;
+}
+
+/** Does a push to this (non-production) branch get a preview? */
+function previewBranchSelected(repoName, branch) {
+  const rules = previewBranchRules(repoName);
+  return !rules || rules.some((r) => ruleMatches(r, branch));
+}
+
+// ---- member branch rules ---------------------------------------------------------------------------------------
 
 function parseBranches(json) {
   if (!json) return null;
@@ -131,14 +160,44 @@ function listSources(repoName) {
   `).all(repoName);
 }
 
+function sourcesOf(fullName) {
+  return getDb().prepare('SELECT * FROM app_sources WHERE full_name = ? ORDER BY id').all(String(fullName || ''));
+}
+
+/** A folder inside a repository: "./apps/web/" -> "apps/web"; empty -> null (the whole repository). Throws on anything else. */
+function cleanRootDir(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const dir = typeof raw === 'string' ? raw.trim().replace(/^\.\//, '').replace(/\/$/, '') : '-';
+  if (dir === '' || dir === '.') return null;
+  if (dir.length > 200 || !dir.split('/').every((part) => /^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(part) && !/^\.+$/.test(part))) {
+    throw new Error('The folder must be a path inside the repository, like frontend or apps/web');
+  }
+  return dir;
+}
+
+function upstreamOf(repoName) {
+  const row = getDb().prepare("SELECT full_name FROM app_sources WHERE repo_name = ? AND kind = 'upstream'").get(repoName);
+  return row ? row.full_name : fullNameFromUrl((appSettings(repoName) || {}).repo_url);
+}
+
+/** The app that is already built from this folder of this repository, or null. */
+function appFromFolder(fullName, rootDir, exceptRepo) {
+  const row = getDb().prepare(`
+    SELECT s.repo_name FROM app_sources s JOIN app_configs a ON a.repo_name = s.repo_name
+    WHERE s.full_name = ? AND s.kind = 'upstream' AND s.repo_name != ? AND COALESCE(a.root_dir, '') = ?
+  `).get(String(fullName || ''), exceptRepo || '', rootDir || '');
+  return row ? row.repo_name : null;
+}
+
+/** Register a repository that may send pushes for an app. */
 function registerSource({ repoName, fullName, kind = 'fork', userId = null }) {
   if (!validFullName(fullName)) throw new Error('full_name must look like owner/repo');
   if (!['upstream', 'fork'].includes(kind)) throw new Error('kind must be upstream or fork');
-  const existing = findSource(fullName);
-  if (existing) {
-    if (existing.repo_name !== repoName) throw new Error('That repository is already connected to another app');
-    return existing;
-  }
+  const existing = sourcesOf(fullName);
+  const mine = existing.find((s) => s.repo_name === repoName);
+  if (mine) return mine;
+  // One repository can be the upstream of several apps (one per folder). A fork belongs to one app only.
+  if (existing.length && (kind === 'fork' || existing.some((s) => s.kind === 'fork'))) throw new Error('That repository is already connected to another app');
   const info = getDb().prepare('INSERT INTO app_sources (repo_name, full_name, kind, user_id) VALUES (?, ?, ?, ?)')
     .run(repoName, fullName, kind, userId);
   return getDb().prepare('SELECT * FROM app_sources WHERE id = ?').get(info.lastInsertRowid);
@@ -148,10 +207,34 @@ function removeSource(repoName, id) {
   return getDb().prepare("DELETE FROM app_sources WHERE id = ? AND repo_name = ? AND kind = 'fork'").run(id, repoName).changes === 1;
 }
 
+/** Disconnect the forks of people who can no longer reach the app. Call after anything that takes access away. */
+function dropLostForks(repoName) {
+  const db = getDb();
+  const forks = db.prepare("SELECT id, user_id FROM app_sources WHERE repo_name = ? AND kind = 'fork' AND user_id IS NOT NULL").all(repoName);
+  for (const f of forks) {
+    if (!accessService.hasAppAccessById(f.user_id, repoName)) db.prepare('DELETE FROM app_sources WHERE id = ?').run(f.id);
+  }
+}
+
+/** The same for one person, on every app (their role changed). */
+function dropLostForksOf(userId) {
+  for (const r of getDb().prepare("SELECT DISTINCT repo_name FROM app_sources WHERE user_id = ? AND kind = 'fork'").all(userId)) dropLostForks(r.repo_name);
+}
+
+/**
+ * Who sent this push? Returns one of
+ *   { status: 'known',        repo_name, kind }   a registered source (upstream or a member's fork); repo_names lists every
+ *                                                 app built from it (one repository can hold several)
+ *   { status: 'new' }                             no app with this name yet: the caller creates it (upstream)
+ *   { status: 'unregistered' }                    an app with this name exists but this repository is not one of its
+ *                                                 sources: refused, so a stranger's repo with the same name cannot
+ *                                                 reach (or take over) that app
+ */
 function resolveSource({ repoName, fullName }) {
   if (fullName) {
-    const s = findSource(fullName);
-    if (s) return { status: 'known', repo_name: s.repo_name, kind: s.kind, user_id: s.user_id || null };
+    const all = sourcesOf(fullName);
+    const s = all[0];
+    if (s) return { repo_names: all.map((x) => x.repo_name), status: 'known', repo_name: s.repo_name, kind: s.kind, user_id: s.user_id || null };
   }
   const app = appSettings(repoName);
   if (!app) return { status: 'new' };
@@ -178,7 +261,8 @@ function envKind({ production, fork }) {
 module.exports = {
   MODES, getMode, setMode, ensureTeam,
   isProduction, requiresApproval, setProtection, appSettings,
+  previewBranchRules, setPreviewBranches, previewBranchSelected,
   cleanBranchRules, branchRulesFor, branchAllowed, ruleMatches, deployDecision,
-  fullNameFromUrl, validFullName, findSource, listSources, registerSource, removeSource, resolveSource,
+  fullNameFromUrl, validFullName, findSource, cleanRootDir, upstreamOf, appFromFolder, listSources, registerSource, removeSource, dropLostForks, dropLostForksOf, resolveSource,
   forkPreviewKey, envKind,
 };

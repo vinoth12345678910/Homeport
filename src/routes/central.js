@@ -45,13 +45,13 @@ router.delete('/central', authMiddleware, apiRateLimiter, async (req, res) => {
   } catch (err) { fail(res, err); }
 });
 
-const COOKIE = { httpOnly: true, sameSite: 'lax', maxAge: 10 * 60 * 1000, path: '/central' };
+const { setState, readState, clearState } = require('../services/sessionCookie');
 
 router.post('/central/connect', authMiddleware, apiRateLimiter, (req, res) => {
   try {
     if (!req.user.id) return res.status(400).json({ message: 'Sign in with a local account first' });
     const { state, url } = central.beginConnect(req.user.id);
-    res.cookie('central_state', state, { ...COOKIE, secure: req.secure });
+    setState(req, res, 'central_state', state, '/central');
     res.json({ url });
   } catch (err) { fail(res, err); }
 });
@@ -65,27 +65,25 @@ router.delete('/central/connect', authMiddleware, apiRateLimiter, (req, res) => 
 router.get('/central/start', apiRateLimiter, (req, res) => {
   try {
     const { state, url } = central.beginLogin();
-    res.cookie('central_state', state, { ...COOKIE, secure: req.secure });
+    setState(req, res, 'central_state', state, '/central');
     res.redirect(url);
   } catch (err) { res.redirect(`/login?central=${encodeURIComponent(err.message)}`); }
 });
 
 router.get('/central/callback', apiRateLimiter, (req, res) => {
   try {
-    const r = central.finishCallback({ token: req.query.token, linkToken: req.query.link_token, state: String(req.query.state || ''), cookieState: req.cookies && req.cookies.central_state });
-    res.clearCookie('central_state', { path: '/central' });
+    const r = central.finishCallback({ token: req.query.token, linkToken: req.query.link_token, state: String(req.query.state || ''), cookieState: readState(req, 'central_state') });
+    clearState(req, res, 'central_state', '/central');
     if (r.intent === 'link') {
       auditLogService.log({ id: r.userId }, 'central.connect', 'user', r.userId, {});
       return res.redirect('/admin/central?connected=1');
     }
     const user = { id: r.user.id, username: r.user.username, role: r.user.role };
-    res.cookie('refreshToken', authService.generateRefreshToken(user), {
-      httpOnly: true, secure: req.secure, sameSite: 'strict', maxAge: 7 * 24 * 60 * 60 * 1000, path: '/auth',
-    });
+    require('../services/sessionCookie').set(req, res, authService.generateRefreshToken(user));
     auditLogService.log(user, 'auth.login', 'user', user.id, { via: 'central' });
     res.redirect('/dashboard');
   } catch (err) {
-    res.clearCookie('central_state', { path: '/central' });
+    clearState(req, res, 'central_state', '/central');
     res.redirect(`/login?central=${encodeURIComponent(err instanceof central.CentralError ? err.message : 'Sign-in failed')}`);
   }
 });

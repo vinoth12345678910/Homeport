@@ -18,6 +18,8 @@ if [ -f "$REPOS_DIR/$REPO_NAME/quarantined.txt" ]; then
     update_state "FAILED" "App is quarantined; release it before rolling back"
     exit 1
 fi
+# Before the broken container is removed: a bad bind address must not leave the app with no container at all.
+app_bind_host >/dev/null || { update_state "FAILED" "APP_BIND_HOST must be an IP address like 127.0.0.1"; exit 1; }
 
 update_state "ROLLBACK_STARTED"
 
@@ -54,6 +56,11 @@ if [ ! -f "$ACTIVE_CONTAINER_FILE" ]; then
     exit 1
 fi
 BROKEN_CONTAINER=$(cat "$ACTIVE_CONTAINER_FILE")
+if ! container_is_ours "$BROKEN_CONTAINER" "$REPO_NAME"; then
+    log_error "The container $BROKEN_CONTAINER is not Sentinel's: it is left alone"
+    update_state "FAILED" "This server runs another container called $BROKEN_CONTAINER"
+    exit 1
+fi
 
 log_info "Rolling back from $BROKEN_CONTAINER to image $GOOD_IMG"
 

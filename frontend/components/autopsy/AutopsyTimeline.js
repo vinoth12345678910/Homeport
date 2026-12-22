@@ -62,6 +62,7 @@ export default function AutopsyTimeline({ autopsy, onChange }) {
           ['Exit code', autopsy.exit_code != null ? `${autopsy.exit_code}${autopsy.oom_killed ? ' (out of memory)' : ''}` : autopsy.oom_killed ? 'out of memory' : '—'],
           ['CPU / memory before', `${Math.round(metrics.cpu_percent || 0)}% / ${Math.round(metrics.mem_percent || 0)}%`],
           ['Recovery', <Badge key="r" variant={rbVariant}>{autopsy.rollback_status || 'none'}</Badge>],
+          ...(autopsy.rollback_reason ? [['Why no rollback', autopsy.rollback_reason]] : []),
         ].map(([label, value]) => (
           <Card key={label} className="gap-1.5 py-4">
             <CardHeader className="px-4">

@@ -112,8 +112,16 @@ t('before connecting: signing in with an unconnected central account is refused'
 
 t('connect: a signed-in local user connects their central account; nobody else can use it', async () => {
   assert.strictEqual((await sentinel('POST', '/central/connect')).status, 401);
-  const c = await (await sentinel('POST', '/central/connect', { as: owner })).json();
-  const leg = await browserLeg(c.url, { account: olivia });
+  // Started before a password change (which ends every session), finished after it: refused
+  const early = await sentinel('POST', '/central/connect', { as: owner });
+  getDb().prepare('UPDATE users SET sessions_from = ? WHERE id = ?').run(Math.floor(Date.now() / 1000) + 1, owner.id);
+  const late = await browserLeg((await early.json()).url, { account: olivia, stateCookie: cookieOf(early, 'central_state') });
+  assert(!/connected=1/.test(late.cb.headers.get('location')), late.cb.headers.get('location'));
+  getDb().prepare('UPDATE users SET sessions_from = 0 WHERE id = ?').run(owner.id);
+
+  const started = await sentinel('POST', '/central/connect', { as: owner });
+  const c = await started.json();
+  const leg = await browserLeg(c.url, { account: olivia, stateCookie: cookieOf(started, 'central_state') });
   assert(/\/admin\/central\?connected=1/.test(leg.cb.headers.get('location')));
   const st = await (await sentinel('GET', '/central/status', { as: owner })).json();
   assert(st.my_account && st.my_account.email === 'olivia@example.test');

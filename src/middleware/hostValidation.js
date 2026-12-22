@@ -1,3 +1,7 @@
+// Refuses requests whose Host header is not one of ours (DNS-rebinding and host-header attacks).
+//
+// Allowed: localhost and 127.0.0.1 (any port), the base domain (unless an app uses it) and the dashboard host ("sentinel.<base domain>")
+// once a domain is set up, and anything in ALLOWED_HOSTS (comma-separated, for example an IP or an extra name).
 
 const settingsService = require('../services/settingsService');
 
@@ -8,7 +12,12 @@ function allowedNames() {
   for (const h of (process.env.ALLOWED_HOSTS || '').split(',')) if (h.trim()) names.add(h.trim().toLowerCase());
   let base = '';
   try { base = settingsService.baseDomain(); } catch { base = ''; }
-  if (base) { names.add(base); names.add(`sentinel.${base}`); }
+  if (base) {
+    names.add(`sentinel.${base}`);
+    let taken = false;
+    try { taken = require('../services/domainService').isServed(base); } catch { /* the database is not ready */ }
+    if (!taken) names.add(base); // once an app is served at the base domain, that name is the app's
+  }
   return names;
 }
 

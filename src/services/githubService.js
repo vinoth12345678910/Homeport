@@ -170,13 +170,19 @@ function clearUserToken(userId) {
   getDb().prepare('UPDATE users SET github_id = NULL, github_token_encrypted = NULL, github_username = NULL WHERE id = ?').run(userId);
 }
 
+/**
+ * The token to clone an app with: the person it is for (a fork's owner), else the person who created the app, else (for
+ * an owner's app only) an owner who has connected GitHub: a developer must not reach a private repository through an owner's sign-in. Null when nobody has: public repositories need none.
+ */
 function tokenForApp(repoName, preferredUserId) {
   const db = getDb();
   const candidates = [];
-  if (preferredUserId) candidates.push(preferredUserId);
+  const isOwner = (id) => { const u = require('./accessService').loadUser(id); return !!u && u.role === 'owner'; };
   const app = db.prepare('SELECT user_id FROM app_configs WHERE repo_name = ?').get(repoName);
+  const ownersApp = !app || !app.user_id || isOwner(app.user_id);
+  if (preferredUserId && (ownersApp || !isOwner(preferredUserId))) candidates.push(preferredUserId);
   if (app && app.user_id) candidates.push(app.user_id);
-  for (const o of db.prepare("SELECT id FROM users WHERE role IN ('owner','admin') AND github_token_encrypted IS NOT NULL ORDER BY id").all()) candidates.push(o.id);
+  if (ownersApp) for (const o of db.prepare("SELECT id FROM users WHERE role IN ('owner','admin') AND github_token_encrypted IS NOT NULL ORDER BY id").all()) candidates.push(o.id);
   for (const id of candidates) { const t = getUserToken(id); if (t) return t; }
   return null;
 }

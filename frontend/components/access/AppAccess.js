@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { Users } from 'lucide-react'
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { RoleBadge, Empty, ErrorAlert } from '@/components/shell/parts'
@@ -11,6 +12,7 @@ import api from '@/lib/api'
 export default function AppAccess({ repoName }) {
   const [members, setMembers] = useState(null)
   const [creator, setCreator] = useState(null)
+  const [viaTeam, setViaTeam] = useState({}) // member id -> names of the teams that give them this app
   const [selected, setSelected] = useState([])
   const [saved, setSaved] = useState([])
   const [rules, setRules] = useState({})
@@ -23,6 +25,7 @@ export default function AppAccess({ repoName }) {
       .then(([m, a]) => {
         setMembers(Array.isArray(m) ? m : [])
         setCreator(a.creator || null)
+        setViaTeam(Object.fromEntries((a.via_team || []).map(v => [v.id, v.teams])))
         const ids = (a.granted || []).map(u => u.id)
         setSelected(ids); setSaved(ids)
         const text = {}
@@ -55,7 +58,7 @@ export default function AppAccess({ repoName }) {
       <CardHeader className="border-b pb-4">
         <CardTitle>Who can reach this app</CardTitle>
         <CardDescription>
-          Owners always reach every app{creator ? `, and ${creator.username} created this one` : ''}. Tick who else should see it. What they can do there depends on their role.
+          Owners always reach every app{creator ? `, and ${creator.username} created this one` : ''}. Tick who else should see it. What they can do there depends on their role. People marked with a team keep access through it, ticked or not (change that in Teams). Unticking someone also clears their branch limits.
         </CardDescription>
         <CardAction><Button size="sm" onClick={save} disabled={busy || !changed}>{busy ? 'Saving…' : 'Save'}</Button></CardAction>
       </CardHeader>
@@ -69,6 +72,7 @@ export default function AppAccess({ repoName }) {
                   <label className="flex cursor-pointer items-center gap-3 px-6 py-3 hover:bg-muted/60">
                     <Checkbox checked={selected.includes(m.id)} onCheckedChange={() => toggle(m.id)} />
                     <span className="flex-1"><span className="font-medium">{m.username}</span> <span className="text-xs text-muted-foreground">{m.email}</span></span>
+                    {(viaTeam[m.id] || []).map(n => <Badge key={n} variant="outline">via {n}</Badge>)}
                     <RoleBadge role={m.role} />
                   </label>
                   {selected.includes(m.id) && m.role === 'developer' && (

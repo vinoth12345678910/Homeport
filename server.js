@@ -27,7 +27,7 @@ async function seedAdmin() {
     const apiKey = authService.generateApiKey();
     db.prepare(
       'INSERT INTO users (username, email, password_hash, api_key, role) VALUES (?, ?, ?, ?, ?)'
-    ).run(ADMIN_USERNAME, `${ADMIN_USERNAME}@admin.local`, hash, apiKey, 'owner');
+    ).run(ADMIN_USERNAME, `${ADMIN_USERNAME}@admin.local`, hash, authService.hashToken(apiKey), 'owner');
     console.log(`Admin user "${ADMIN_USERNAME}" created with role=owner`);
   } catch (err) {
     console.error('Admin seed failed:', err.message);
@@ -138,6 +138,8 @@ seedAdmin().then(() => {
   setInterval(cleanupStaleDeployments, 300000);
   require('./src/services/canaryService').startWatcher();
   require('./src/services/tunnelService').startAll().catch(() => {});
+  try { require('./src/services/domainService').readdressOnBoot(); } catch (err) { console.warn(`Addresses not updated: ${err.message}`); }
+  // Docker install: give apps deployed before nginx was in the image their server block, then start the tunnel
   require('./src/services/domainService').reconcileNginx().catch(() => []).then(() => require('./src/services/cloudflareService').startOnBoot()).catch(() => {});
   try { require('./src/services/centralService').startHeartbeat(); } catch {}
   require('./src/services/nodeLogService').startCollector();
