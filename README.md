@@ -11,7 +11,7 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-4EC2B4?style=flat-square&labelColor=0C1420"></a>
   <img alt="Node.js 18 or newer" src="https://img.shields.io/badge/node-%E2%89%A5%2018-4EC2B4?style=flat-square&labelColor=0C1420">
   <img alt="Runs in Docker" src="https://img.shields.io/badge/runs%20in-Docker-4EC2B4?style=flat-square&labelColor=0C1420">
-  <img alt="macOS and Linux" src="https://img.shields.io/badge/for-macOS%20%7C%20Linux-F26B66?style=flat-square&labelColor=0C1420">
+  <img alt="macOS, Linux and Windows" src="https://img.shields.io/badge/for-macOS%20%7C%20Linux%20%7C%20Windows-F26B66?style=flat-square&labelColor=0C1420">
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ Homeport gives your server the safety net of a platform:
 
 ## Quick start
 
-You need [Docker](https://docs.docker.com/get-docker/) and Node.js 18 or newer.
+You need macOS, Linux or Windows, with [Docker](https://docs.docker.com/get-docker/) and Node.js 18 or newer.
 
 ```bash
 npm install -g homeport-cloud
