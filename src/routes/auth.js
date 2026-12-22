@@ -8,6 +8,7 @@ const setupCode = require('../services/setupCode');
 const accessService = require('../services/accessService');
 const authMiddleware = require('../middleware/authMiddleware');
 const passwordService = require('../services/passwordService');
+const personalKeyService = require('../services/personalKeyService');
 const sessionCookie = require('../services/sessionCookie');
 const trailService = require('../services/trailService');
 const twoFactor = require('../services/twoFactorService');
@@ -44,8 +45,6 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const apiKey = authService.generateApiKey();
-    const apiKeyHash = authService.hashToken(apiKey);
     let result;
     try {
       result = db.transaction(() => {
@@ -53,8 +52,8 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
           throw new inviteService.InviteError('Sign-up is by invitation. Ask your organization owner for an invite link.');
         }
         const r = db.prepare(
-          'INSERT INTO users (username, email, password_hash, api_key, role) VALUES (?, ?, ?, ?, ?)'
-        ).run(username, email, passwordHash, apiKeyHash, signup.role);
+          'INSERT INTO users (username, email, password_hash, role) VALUES (?, ?, ?, ?)'
+        ).run(username, email, passwordHash, signup.role);
         if (signup.invite) inviteService.consumeInvite(db, signup.invite, r.lastInsertRowid);
         return r;
       })();
@@ -73,7 +72,6 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
 
     res.status(201).json({
       accessToken,
-      apiKey,
       user: { id: user.id, username, email, role: signup.role },
     });
   } catch (err) {
@@ -153,6 +151,7 @@ router.post('/auth/password', authMiddleware, apiRateLimiter, accountRateLimiter
     const hash = await bcrypt.hash(wanted, 12);
     db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?").run(hash, row.id);
     authService.endAllSessions(row.id);
+    const hadKey = personalKeyService.remove(row.id);
     // Whoever knew the old password could have connected their own central account to sign in with later
     const central = require('../services/centralService');
     const hadCentral = !!central.connectedAccount(row.id);
@@ -161,7 +160,7 @@ router.post('/auth/password', authMiddleware, apiRateLimiter, accountRateLimiter
     const { accessToken, refreshToken } = authService.startSession(user);
     sessionCookie.set(req, res, refreshToken);
     auditLogService.log(user, 'auth.password_change', 'user', user.id);
-    res.json({ message: 'Password changed. Every other session was signed out.', central_disconnected: hadCentral, accessToken });
+    res.json({ message: 'Password changed. Every other session was signed out.', central_disconnected: hadCentral, api_key_deleted: hadKey, accessToken });
   } catch (err) {
     console.error('Password change error:', err);
     res.status(500).json({ message: 'Could not change the password' });

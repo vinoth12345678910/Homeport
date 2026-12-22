@@ -197,7 +197,7 @@ t('API: test alert with no channel is a 409, and a stranger gets 404', async () 
   appConfigService.createAppConfig('empty', 'https://github.com/x/empty');
   assert.strictEqual((await call('POST', '/apps/empty/alerts/test')).status, 409);
   const { getDb } = require('../../src/db');
-  getDb().prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('mallory', 'm@x.io', 'x', 'mallory-key-123456', 'member')").run();
+  getDb().prepare("INSERT INTO users (username, email, password_hash, api_key, role) VALUES ('mallory', 'm@x.io', 'x', ?, 'member')").run(require('../../src/services/authService').hashToken('mallory-key-123456'));
   assert.strictEqual((await call('GET', '/apps/myapp/alerts', { key: 'mallory-key-123456' })).status, 404);
   assert.strictEqual((await call('PUT', '/apps/myapp/alerts', { key: 'mallory-key-123456', body: { enabled_events: [] } })).status, 404);
   assert.strictEqual((await call('POST', '/apps/myapp/alerts/test', { key: 'mallory-key-123456' })).status, 404);

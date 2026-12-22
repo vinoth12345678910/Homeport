@@ -4,6 +4,7 @@ const requireRole = require('../middleware/requireRole');
 const { getDb } = require('../db');
 const accessService = require('../services/accessService');
 const auditLogService = require('../services/auditLogService');
+const personalKeyService = require('../services/personalKeyService');
 const twoFactor = require('../services/twoFactorService');
 const { apiRateLimiter } = require('../middleware/rateLimiter');
 
@@ -57,7 +58,7 @@ router.get('/users/me', authMiddleware, apiRateLimiter, (req, res) => {
   const db = getDb();
   const user = db.prepare('SELECT id, username, email, role, github_id, github_username, created_at, updated_at FROM users WHERE id = ?').get(req.user.id);
   if (!user) return res.status(404).json({ message: 'User not found' });
-  res.json({ ...user, two_factor: twoFactor.status(user.id) });
+  res.json({ ...user, two_factor: twoFactor.status(user.id), personal_key: personalKeyService.status(user.id) });
 });
 
 module.exports = router;

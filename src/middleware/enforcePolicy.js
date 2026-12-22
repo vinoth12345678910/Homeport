@@ -69,6 +69,8 @@ function enforcePolicy(req, res, next) {
     return deny(req, res, decision.status, decision.reason, { permission: spec.perm, app: repo, role: req.user.role });
   }
   const level = typeof spec.confirm === 'function' ? spec.confirm(req) : spec.confirm;
+  // A key cannot show that its owner is there, and whoever found one must not be able to take over
+  if (level && req.user.personalKey) return res.status(403).json({ code: 'api_key_refused', message: 'A personal API key cannot do this. Sign in and do it yourself.' });
   if (level && confirmService.missing(req, level)) return confirmService.ask(req, res);
   return next();
 }

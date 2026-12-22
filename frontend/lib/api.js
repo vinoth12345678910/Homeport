@@ -76,6 +76,8 @@ class ApiClient {
   login(username, password, code) { return this.post('/auth/login', { username, password, ...(code ? { code } : {}) }) }
   // `invite` is the token from an invite link (everyone except the very first user needs one)
   register(username, email, password, { invite, setupCode } = {}) { return this.post('/auth/register', { username, email, password, invite, setup_code: setupCode }) }
+  createApiKey() { return this.post('/auth/api-key') }
+  deleteApiKey() { return this.delete('/auth/api-key') }
   confirm(method, value) { return this.post('/auth/confirm', { [method]: value }) }
   describeCliLogin(code) { return this.get(`/auth/cli/${encodeURIComponent(code)}`) }
   answerCliLogin(code, allow) { return this.post(`/auth/cli/${encodeURIComponent(code)}`, { allow }) }

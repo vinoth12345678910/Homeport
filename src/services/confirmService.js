@@ -30,7 +30,7 @@ function useToken(token, session) {
   return found.until > Date.now();
 }
 
-/** API keys have no session and are never asked. */
+/** The server key has no session and is never asked. Personal keys do not get this far (enforcePolicy). */
 function missing(req, level) {
   const { session } = req.user;
   if (!session) return false;

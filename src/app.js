@@ -78,6 +78,7 @@ app.use(enforcePolicy);
 app.use('/', healthRoutes);
 app.use('/', authRoutes);
 app.use('/', require('./routes/cliLogin'));
+app.use('/', require('./routes/personalKey'));
 app.use('/', memberRoutes);
 app.use('/', canaryRoutes);
 app.use('/', githubRoutes);

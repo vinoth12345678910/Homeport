@@ -112,6 +112,26 @@ step('inviting asks for the password: Cancel changes nothing, a wrong one is ref
   await invite(); await page.getByText('Invite link ready').waitFor(); assert.strictEqual(count(), 2);
 });
 
+step('API key: created after confirming, shown once, replaced, and gone with a password change', async () => {
+  const works = async (key) => (await fetch(`${URL_}/apps`, { headers: { 'x-api-key': key } })).status === 200;
+  await page.goto(`${URL_}/homeport/dashboard/settings`); await page.getByText('You have no API key.').waitFor();
+  const box = page.getByRole('dialog', { name: 'Confirm it is you' });
+  const confirmAndRead = async () => {
+    await box.getByLabel('Your password').fill(PASSWORD); await box.getByRole('button', { name: 'Confirm' }).click();
+    const shown = page.getByRole('dialog', { name: 'Your new API key' }); await shown.waitFor(); await page.waitForTimeout(400);
+    const key = await shown.getByLabel('API key').inputValue(); await shot('08-new-api-key');
+    await page.keyboard.press('Escape'); assert.ok(await shown.isVisible(), 'only the button closes it');
+    await shown.getByRole('button', { name: 'I saved it' }).click(); await shown.waitFor({ state: 'hidden' }); return key;
+  };
+  await page.getByRole('button', { name: 'Create a key' }).click(); const first = await confirmAndRead(); assert.ok(await works(first));
+  await page.getByRole('button', { name: 'Replace' }).click(); await page.getByRole('button', { name: 'Replace key' }).click();
+  const second = await confirmAndRead(); assert.deepStrictEqual([await works(first), await works(second)], [false, true]); await shot('09-api-key-card');
+  await page.reload(); await page.getByText('Active').first().waitFor(); assert.ok(!(await page.content()).includes(second));
+  await page.getByLabel('Current password').fill(PASSWORD); await page.getByLabel('New password', { exact: true }).fill('green-table-50'); await page.getByLabel('New password again').fill('green-table-50');
+  await page.getByRole('button', { name: 'Change password' }).click(); await page.getByText('Your API key was deleted').waitFor(); await page.getByText('You have no API key.').waitFor();
+  assert.strictEqual(await works(second), false);
+});
+
 step('an invited developer joins through the link, and does not see Monitoring', async () => {
   const token = inServer("console.log(require('./src/services/inviteService').createInvite({role:'developer',apps:['shop']}).token)").split('\n').pop();
   await context.clearCookies(); await page.goto(`${URL_}/sentinel/invite/${token}`); await page.waitForURL('**/homeport/invite/**');

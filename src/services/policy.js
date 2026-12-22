@@ -51,6 +51,8 @@ const TABLE = [
   ['POST', '/auth/2fa/enable', 'auth'],
   ['POST', '/auth/2fa/disable', 'auth'],
   ['POST', '/auth/confirm', 'auth'],
+  ['POST', '/auth/api-key', CONFIRM_ALWAYS],
+  ['DELETE', '/auth/api-key', 'auth'],
   ['GET', '/orgs/me', 'auth'],
   ['GET', '/overview', 'auth'],
   ['GET', '/apps', 'auth'],

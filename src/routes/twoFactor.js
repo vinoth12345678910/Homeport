@@ -70,7 +70,7 @@ router.post('/auth/2fa/disable', guard, safely(async (req, res) => {
 }));
 
 router.post('/auth/confirm', guard, safely(async (req, res) => {
-  if (!req.user.session) return res.status(400).json({ message: 'API keys do not need to confirm' });
+  if (!req.user.session) return res.status(400).json({ message: 'An API key cannot confirm. Sign in with your own account.' });
   if (twoFactor.isEnabled(req.user.id)) {
     const result = twoFactor.check(req.user.id, bodyOf(req).code, trailService.clientIp(req));
     if (result !== 'ok') return refuseCode(res, req.user, result);

@@ -17,6 +17,7 @@ import api from '@/lib/api'
 import { useGuard, useAuth } from '@/lib/AuthContext'
 import { formatDate } from '@/lib/utils'
 import GithubConnect from '@/components/github/GithubConnect'
+import ApiKeyCard from '@/components/security/ApiKeyCard'
 import TwoFactorCard from '@/components/security/TwoFactorCard'
 
 const GITHUB_ERRORS = {
@@ -44,7 +45,7 @@ function Field({ icon: Icon, label, children }) {
   )
 }
 
-function PasswordCard() {
+function PasswordCard({ onChanged }) {
   const EMPTY = { current: '', wanted: '', again: '' }
   const [f, setF] = useState(EMPTY)
   const [busy, setBusy] = useState(false)
@@ -59,7 +60,11 @@ function PasswordCard() {
     e.preventDefault(); setError('')
     if (f.wanted !== f.again) return setError('The two new passwords are not the same.')
     setBusy(true)
-    try { await api.changePassword(f.current, f.wanted); setF(EMPTY); toast.success('Password changed', { description: 'Every other device was signed out.' }) }
+    try {
+      const done = await api.changePassword(f.current, f.wanted)
+      setF(EMPTY); onChanged()
+      toast.success('Password changed', { description: `Every other device was signed out.${done?.api_key_deleted ? ' Your API key was deleted.' : ''}` })
+    }
     catch (err) { setError(err.message) } finally { setBusy(false) }
   }
   return (
@@ -99,6 +104,7 @@ export default function SettingsPage() {
   const { role } = useAuth()
   const router = useRouter()
   const [me, setMe] = useState(null)
+  const reload = () => api.getMe().then(setMe).catch(() => {})
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const { github, github_error } = router.query
@@ -175,9 +181,11 @@ export default function SettingsPage() {
           </CardFooter>
         </Card>
 
-        <PasswordCard />
+        <PasswordCard onChanged={reload} />
 
-        <TwoFactorCard status={me.two_factor} onChanged={() => api.getMe().then(setMe).catch(() => {})} />
+        <TwoFactorCard status={me.two_factor} onChanged={reload} />
+
+        <ApiKeyCard status={me.personal_key} onChanged={reload} />
 
         <Card className="lg:col-span-2">
           <CardHeader>

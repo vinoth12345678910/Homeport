@@ -26,10 +26,10 @@ function authenticate(req) {
       return { user: { id: 0, username: 'server-key', role: 'owner', org_id: accessService.orgId() } };
     }
     const keyHash = authService.hashToken(apiKey);
-    const row = getDb().prepare('SELECT id FROM users WHERE api_key = ? OR api_key = ?').get(keyHash, apiKey);
+    const row = getDb().prepare('SELECT id FROM users WHERE api_key = ?').get(keyHash);
     if (row) {
       const user = accessService.loadUser(row.id);
-      if (user) return { user };
+      if (user) return { user: { ...user, personalKey: true } };
     }
   }
 

@@ -324,6 +324,14 @@ function runMigrations() {
       db.prepare('INSERT INTO _schema_version (version) VALUES (19)').run();
     })();
   }
+
+  if (version < 20) {
+    const has = db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'api_key_created_at');
+    db.transaction(() => {
+      if (!has) db.exec('ALTER TABLE users ADD COLUMN api_key_created_at TEXT');
+      db.prepare('INSERT INTO _schema_version (version) VALUES (20)').run();
+    })();
+  }
 }
 
 function initSchema() {
