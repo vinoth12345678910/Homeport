@@ -52,7 +52,7 @@ router.patch('/deployments/:deploymentId/state', authMiddleware, apiRateLimiter,
     return res.status(403).json({ message: 'Only pipeline API key can update deployment state' });
   }
 
-  const deployment = deploymentService.updateState(deploymentId, state, failure_reason || null, validHash);
+  const deployment = deploymentService.updateState(deploymentId, state, typeof failure_reason === 'string' && failure_reason ? failure_reason.slice(0, 2000) : null, validHash);
   if (!deployment) {
     return res.status(404).json({ message: 'Deployment not found' });
   }

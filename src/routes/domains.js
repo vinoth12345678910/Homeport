@@ -14,7 +14,7 @@ const domainService = require('../services/domainService');
 const auditLogService = require('../services/auditLogService');
 
 const router = express.Router();
-const STATUS = { INVALID: 400, CONFLICT: 409, NOT_FOUND: 404, UNVERIFIED: 409 };
+const STATUS = { INVALID: 400, CONFLICT: 409, NOT_FOUND: 404, UNVERIFIED: 409, FORBIDDEN: 403 };
 
 function guard(req, res) {
   const { repoName } = req.params;
@@ -32,19 +32,19 @@ router.get('/apps/:repoName/domains', authMiddleware, apiRateLimiter, (req, res)
   try { res.json(domainService.list(repoName)); } catch (err) { fail(res, err); }
 });
 
-router.post('/apps/:repoName/domains', authMiddleware, apiRateLimiter, (req, res) => {
+router.post('/apps/:repoName/domains', authMiddleware, apiRateLimiter, async (req, res) => {
   const repoName = guard(req, res); if (!repoName) return;
   try {
-    const entry = domainService.add(repoName, req.body && req.body.domain);
+    const entry = domainService.add(repoName, req.body && req.body.domain, req.user);
     auditLogService.log(req.user, 'domain.add', 'app', repoName, { domain: entry.domain });
-    res.status(201).json(entry);
+    res.status(201).json(entry.verified ? await domainService.connectDns(repoName, entry.domain) : entry);
   } catch (err) { fail(res, err); }
 });
 
 router.post('/apps/:repoName/domains/:id/verify', authMiddleware, apiRateLimiter, async (req, res) => {
   const repoName = guard(req, res); if (!repoName) return;
   try {
-    const entry = await domainService.verify(repoName, req.params.id);
+    const entry = await domainService.verify(repoName, req.params.id, req.user);
     auditLogService.log(req.user, 'domain.verify', 'app', repoName, { domain: entry.domain });
     res.json(entry);
   } catch (err) { fail(res, err); }
@@ -53,7 +53,7 @@ router.post('/apps/:repoName/domains/:id/verify', authMiddleware, apiRateLimiter
 router.delete('/apps/:repoName/domains/:id', authMiddleware, apiRateLimiter, (req, res) => {
   const repoName = guard(req, res); if (!repoName) return;
   try {
-    domainService.remove(repoName, req.params.id);
+    domainService.remove(repoName, req.params.id, req.user);
     auditLogService.log(req.user, 'domain.remove', 'app', repoName, { domain: req.params.id });
     res.json({ message: 'Domain removed' });
   } catch (err) { fail(res, err); }

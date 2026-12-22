@@ -59,7 +59,7 @@ export function PendingApprovals({ repoName, onChanged, showHistory = false, ver
                       <StatusBadge status={r.state} />
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      Requested by {r.requested_by} {r.requested_at ? timeAgo(r.requested_at) : ''}
+                      {r.repository ? `${r.repository}, ` : ''}requested by {r.requested_by} {r.requested_at ? timeAgo(r.requested_at) : ''}
                       {r.decided_by ? ` · ${r.decision} by ${r.decided_by}` : ''}{r.reason ? ` · “${r.reason}”` : ''}
                     </span>
                   </div>

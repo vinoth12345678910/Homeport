@@ -32,11 +32,10 @@ mkdir -p "$MONITOR_DIR"
 
 # Crashes that Docker already recovered from (restart policy) are gone from `docker inspect` a moment later, so they are read
 # from Docker's event stream instead: "die" with a non-zero exit code, or "oom", of THIS container (same id: a container replaced
-# by a deploy has another id and is ignored). Prints "oom 137" or "exit_code <code>" when something crashed since the last look.
+# by a deploy has another id and is ignored). The id is read AFTER the events: reading them takes a second, and a container replaced
+# meanwhile would otherwise match its own removal (exit 137) and be recorded as a crash. Prints "oom 137" or "exit_code <code>" when something crashed since the last look.
 recovered_crash() {
-    local cid nano last_nano since out until_s
-    cid=$(docker inspect --format '{{.Id}}' "$ACTIVE_CONTAINER" 2>/dev/null || true)
-    [ -n "$cid" ] || return 1
+    local cid status nano last_nano since out until_s
     nano=$(( $(date +%s) * 1000000000 ))
     if [ -f "$LAST_EVENT_FILE" ]; then last_nano=$(cat "$LAST_EVENT_FILE"); else last_nano=$nano; fi
     [[ "$last_nano" =~ ^[0-9]+$ ]] || last_nano=$nano
@@ -46,6 +45,8 @@ recovered_crash() {
           --format '{{.TimeNano}} {{.Action}} {{.Actor.ID}} {{index .Actor.Attributes "exitCode"}}' 2>/dev/null || true)
     # the bookmark is exactly where this look ended: no gap (a crash right after it is seen next time) and no repeat
     echo "$(( until_s * 1000000000 ))" > "$LAST_EVENT_FILE"
+    read -r cid status <<< "$(docker inspect --format '{{.Id}} {{.State.Status}}' "$ACTIVE_CONTAINER" 2>/dev/null || true)"
+    [ -n "$cid" ] && [ "${status:-}" != "removing" ] || return 1
     # one line per crash, so every crash gets its own autopsy. An OOM kill produces an "oom" event AND a "die" with 137: count it once.
     local oom=0 any=1 deaths=""
     while read -r t action id code; do
@@ -129,7 +130,9 @@ do
     if [ -n "$INSPECT" ]; then
         read -r C_RUNNING C_OOM C_EXIT C_STATUS <<< "$INSPECT"
         [[ "${C_EXIT:-}" =~ ^[0-9]+$ ]] || C_EXIT="null"
-        if [ "$C_STATUS" = "restarting" ] || [ "$RECENT_CRASHES" -ge "$LOOP_CRASHES" ]; then
+        if [ "$C_STATUS" = "removing" ] || [ "$C_STATUS" = "created" ]; then
+            : # a deploy or a rollback is replacing it right now: not running, but not crashed (one that stays like this fails its health checks)
+        elif [ "$C_STATUS" = "restarting" ] || [ "$RECENT_CRASHES" -ge "$LOOP_CRASHES" ]; then
             CRASH_REASON="restart_loop"; CRASH_EXIT_CODE="$C_EXIT"
         elif [ "$C_RUNNING" = "false" ] && { [ "$C_OOM" = "true" ] || [ "$C_EXIT" = "137" ]; }; then
             CRASH_REASON="oom"; CRASH_EXIT_CODE="$C_EXIT"; CRASH_OOM="true"

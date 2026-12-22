@@ -28,9 +28,10 @@ function nowSql() { return sqlTime(Date.now()); }
 
 /**
  * Create an invite. Returns { id, token, role, apps, expires_at }. The token is only available here.
- * `apps` are app names the new member can reach from day one (ignored for owners, who reach everything).
+ * `apps` are app names the new member can reach from day one, `teamId` a team they join (both ignored for owners, who
+ * reach everything).
  */
-function createInvite({ role, apps = [], note = '', ttlHours = DEFAULT_TTL_HOURS, createdBy = null }) {
+function createInvite({ role, apps = [], teamId = null, note = '', ttlHours = DEFAULT_TTL_HOURS, createdBy = null }) {
   const normalized = accessService.normalizeRole(role);
   if (!accessService.ROLES.includes(normalized) || !['owner', 'developer', 'viewer'].includes(String(role).toLowerCase())) {
     throw new InviteError('role must be owner, developer or viewer');
@@ -42,15 +43,17 @@ function createInvite({ role, apps = [], note = '', ttlHours = DEFAULT_TTL_HOURS
   for (const a of wanted) {
     if (!validateRepoName(a) || !accessService.appExists(a)) throw new InviteError(`Unknown app: ${String(a).slice(0, 60)}`);
   }
+  if (teamId !== null && (!Number.isInteger(teamId) || !getDb().prepare('SELECT 1 FROM teams WHERE id = ?').get(teamId))) throw new InviteError('Unknown team');
+  const joins = normalized === 'owner' ? null : teamId;
   const cleanNote = String(note || '').replace(/[\r\n]+/g, ' ').slice(0, 120);
 
   const token = crypto.randomBytes(24).toString('base64url');
   const expiresAt = sqlTime(Date.now() + hours * 3600 * 1000);
   const info = getDb().prepare(
-    'INSERT INTO invites (token_hash, role, apps, note, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(hashToken(token), normalized, JSON.stringify(wanted), cleanNote, createdBy, expiresAt);
+    'INSERT INTO invites (token_hash, role, apps, team_id, note, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(hashToken(token), normalized, JSON.stringify(wanted), joins, cleanNote, createdBy, expiresAt);
   require('./teamService').ensureTeam(); // inviting someone makes this a team (production needs an owner's approval)
-  return { id: Number(info.lastInsertRowid), token, role: normalized, apps: wanted, note: cleanNote, expires_at: expiresAt };
+  return { id: Number(info.lastInsertRowid), token, role: normalized, apps: wanted, team_id: joins, note: cleanNote, expires_at: expiresAt };
 }
 
 /** The invite row for a token if it can still be used, otherwise null. */
@@ -65,7 +68,8 @@ function findValidInvite(token) {
 function describeInvite(token) {
   const row = findValidInvite(token);
   if (!row) return null;
-  return { role: row.role, org_name: accessService.getOrg().name, expires_at: row.expires_at, apps: JSON.parse(row.apps || '[]').length };
+  const team = row.team_id ? getDb().prepare('SELECT name FROM teams WHERE id = ?').get(row.team_id) : null;
+  return { role: row.role, org_name: accessService.getOrg().name, expires_at: row.expires_at, apps: JSON.parse(row.apps || '[]').length, team: team ? team.name : null };
 }
 
 function userCount() {
@@ -103,21 +107,33 @@ function consumeInvite(db, invite, userId) {
     for (const app of JSON.parse(invite.apps || '[]')) {
       if (accessService.appExists(app)) grant.run(app, userId, invite.created_by);
     }
+    // A link still works after its team is deleted, just without the team (even when that happens during this sign-up)
+    if (invite.team_id) db.prepare("INSERT OR IGNORE INTO team_members (team_id, user_id, role) SELECT id, ?, 'member' FROM teams WHERE id = ?").run(userId, invite.team_id);
+  }
+}
+
+/** A deleted app leaves the unused invites: a new app with its name is a different app. */
+function forgetApp(repoName) {
+  const db = getDb();
+  for (const row of db.prepare('SELECT id, apps FROM invites WHERE used_at IS NULL').all()) {
+    const apps = JSON.parse(row.apps || '[]');
+    if (apps.includes(repoName)) db.prepare('UPDATE invites SET apps = ? WHERE id = ?').run(JSON.stringify(apps.filter((a) => a !== repoName)), row.id);
   }
 }
 
 function listInvites() {
   const rows = getDb().prepare(`
     SELECT i.id, i.role, i.apps, i.note, i.created_at, i.expires_at, i.used_at, i.revoked_at,
-           c.username AS created_by_name, u.username AS used_by_name
+           c.username AS created_by_name, u.username AS used_by_name, t.name AS team_name
     FROM invites i
     LEFT JOIN users c ON c.id = i.created_by
     LEFT JOIN users u ON u.id = i.used_by
+    LEFT JOIN teams t ON t.id = i.team_id
     ORDER BY i.id DESC LIMIT 200
   `).all();
   const now = nowSql();
   return rows.map((r) => ({
-    id: r.id, role: r.role, apps: JSON.parse(r.apps || '[]'), note: r.note,
+    id: r.id, role: r.role, apps: JSON.parse(r.apps || '[]'), team: r.team_name || null, note: r.note,
     created_at: r.created_at, expires_at: r.expires_at, created_by: r.created_by_name,
     status: r.used_at ? 'used' : r.revoked_at ? 'revoked' : r.expires_at <= now ? 'expired' : 'pending',
     used_by: r.used_by_name || null,
@@ -130,5 +146,5 @@ function revokeInvite(id) {
 
 module.exports = {
   InviteError, createInvite, findValidInvite, describeInvite, signupStatus, signupDecision,
-  consumeInvite, listInvites, revokeInvite,
+  consumeInvite, listInvites, forgetApp, revokeInvite,
 };

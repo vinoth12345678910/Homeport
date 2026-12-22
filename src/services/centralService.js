@@ -144,7 +144,7 @@ function beginConnect(userId) {
   if (!isLinked()) throw new CentralError('NOT_LINKED', 'This server is not linked to a central account');
   sweep(Date.now());
   const state = token.randomId(24);
-  states.set(state, { intent: 'link', userId, exp: Date.now() + STATE_TTL });
+  states.set(state, { intent: 'link', userId, at: Math.floor(Date.now() / 1000), exp: Date.now() + STATE_TTL });
   return { state, url: authorizeUrl(state) };
 }
 
@@ -164,8 +164,10 @@ function finishCallback({ token: loginToken, linkToken, state, cookieState }) {
   const db = getDb();
   const accountId = String(r.payload.sub);
   if (entry.intent === 'link') {
-    const user = db.prepare('SELECT id FROM users WHERE id = ?').get(entry.userId);
+    const user = db.prepare('SELECT id, sessions_from FROM users WHERE id = ?').get(entry.userId);
     if (!user) throw new CentralError('INVALID', 'The local user no longer exists');
+    // Started by a session that a password change has ended since
+    if (entry.at < user.sessions_from) throw new CentralError('STATE', 'Your password was changed after this was started. Start again.');
     const taken = db.prepare('SELECT user_id FROM central_users WHERE central_user_id = ?').get(accountId);
     if (taken && taken.user_id !== user.id) throw new CentralError('INVALID', 'That central account is already connected to another user of this server');
     db.prepare('DELETE FROM central_users WHERE user_id = ?').run(user.id); // one central account per local user
@@ -174,6 +176,7 @@ function finishCallback({ token: loginToken, linkToken, state, cookieState }) {
   }
   const row = db.prepare('SELECT u.id, u.username, u.role FROM central_users c JOIN users u ON u.id = c.user_id WHERE c.central_user_id = ?').get(accountId);
   if (!row) throw new CentralError('INVALID', 'This central account is not connected to a user of this server. Sign in with your local password, then connect it under Account.');
+  if (require('./twoFactorService').isEnabled(row.id)) throw new CentralError('INVALID', 'This account uses phone codes. Sign in with your username, password and code.');
   return { intent: 'login', user: row };
 }
 

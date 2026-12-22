@@ -107,9 +107,59 @@ async function ensureWildcardDns(token, cfg, base) {
     return { ...cfg, dns_record_id: record.id };
   }
   const created = await cf('POST', `/zones/${cfg.zone_id}/dns_records`, {
-    token, body: { type: 'CNAME', name, content: target, proxied: true, ttl: 1, comment: 'Managed by Sentinel' },
+    token, body: { type: 'CNAME', name, content: target, proxied: true, ttl: 1, comment: recordComment() },
   });
   return { ...cfg, dns_record_id: created.id };
+}
+
+/** The note on every DNS record we make. It names this server, so two Sentinels on one Cloudflare account never touch each other's. */
+function recordComment() {
+  let id = settingsService.get('install_id');
+  if (!id) { id = crypto.randomBytes(6).toString('hex'); settingsService.set('install_id', id); }
+  return `Managed by Sentinel (${id})`;
+}
+
+/** Does *.<base> already send this name to the tunnel? (A wildcard covers exactly one level, and not the bare domain.) */
+function coveredByWildcard(host) {
+  const base = settingsService.baseDomain();
+  return host.endsWith(`.${base}`) && !host.slice(0, -(base.length + 1)).includes('.');
+}
+
+/** Send one name of our zone to the tunnel: the main domain itself, or a name two levels deep. Never replaces a record that
+ *  Sentinel did not make. (Cloudflare allows a CNAME on the bare domain; mail and TXT records next to it are fine.) */
+async function pointHere(host) {
+  const token = needToken();
+  const cfg = readCfg();
+  const target = tunnelHostname();
+  const found = await cf('GET', `/zones/${cfg.zone_id}/dns_records`, { token, query: { name: host } });
+  const record = (Array.isArray(found) ? found : []).find((r) => ['A', 'AAAA', 'CNAME'].includes(r.type));
+  if (!record && coveredByWildcard(host)) return; // but a record of its own would win over the wildcard, so that is looked at first
+  const body = { type: 'CNAME', name: host, content: target, proxied: true, ttl: 1, comment: recordComment() };
+  let id = record && record.id;
+  if (!record) {
+    id = (await cf('POST', `/zones/${cfg.zone_id}/dns_records`, { token, body })).id;
+  } else if (record.type !== 'CNAME' || record.content !== target) {
+    const ours = record.type === 'CNAME' && record.comment === recordComment(); // made by this server, for an earlier tunnel
+    if (!ours) throw new CloudflareError('CONFLICT', `${host} already points to ${record.content} (${record.type} record). Delete that record in Cloudflare, DNS, then press Try again. Sentinel does not replace records it did not make.`);
+    await cf('PUT', `/zones/${cfg.zone_id}/dns_records/${record.id}`, { token, body });
+  } else if (record.comment !== recordComment()) {
+    return; // it already points here, but a person made it: leave it out of what we clean up
+  }
+  saveCfg({ ...readCfg(), host_records: { ...(readCfg().host_records || {}), [host]: { id, zone_id: cfg.zone_id } } });
+}
+
+/** Remove the record pointHere made for a name that is no longer used. */
+async function releaseHost(host) {
+  const cfg = readCfg();
+  const made = cfg && (cfg.host_records || {})[host];
+  if (!made) return;
+  const token = needToken();
+  // Somebody may have pointed it at another server since: then it is theirs
+  const found = await cf('GET', `/zones/${made.zone_id}/dns_records`, { token, query: { name: host } });
+  const record = (Array.isArray(found) ? found : []).find((r) => r.id === made.id);
+  if (record && record.type === 'CNAME' && record.content === tunnelHostname()) await cf('DELETE', `/zones/${made.zone_id}/dns_records/${made.id}`, { token });
+  const { [host]: gone, ...rest } = readCfg().host_records || {};
+  saveCfg({ ...readCfg(), host_records: rest });
 }
 
 /** Set everything up. Safe to run again: each step reuses what already exists. */
@@ -134,7 +184,7 @@ async function connect({ token, baseDomain }) {
   // Check for a clashing wildcard record BEFORE creating anything, so a refusal leaves no orphan tunnel behind.
   const existing = await cf('GET', `/zones/${cfg.zone_id}/dns_records`, { token, query: { name: `*.${base}` } });
   const clash = Array.isArray(existing) ? existing[0] : null;
-  const ours = clash && typeof clash.comment === 'string' && clash.comment.includes('Managed by Sentinel');
+  const ours = clash && typeof clash.comment === 'string' && (clash.comment === recordComment() || clash.comment === 'Managed by Sentinel'); // (the note without an id is from before it had one)
   if (ours) cfg.dns_record_id = clash.id; // left behind by an earlier setup of ours: adopt it instead of refusing
   if (clash && !ours && clash.id !== previous.dns_record_id) {
     throw new CloudflareError('CONFLICT', `A DNS record for *.${base} already exists (${clash.type} ${clash.content}). Remove it or pick another base domain; Sentinel will not overwrite it.`);
@@ -145,7 +195,13 @@ async function connect({ token, baseDomain }) {
   cfg = await ensureWildcardDns(token, cfg, base);
   cfg.connected_at = previous.connected_at || new Date().toISOString();
   saveCfg(cfg);
+  const previousBase = settingsService.baseDomain() || settingsService.get('last_base_domain');
   settingsService.set('base_domain', base);
+  settingsService.set('last_base_domain', base);
+  const domainService = require('./domainService');
+  const moved = domainService.readdressApps(previousBase); // apps deployed before there was a domain get their address now
+  if (domainService.internalNginx()) for (const app of moved) await domainService.applyRouting(app.repo_name);
+  await domainService.connectAllDns();
 
   startTunnel();
   await syncRoutes();
@@ -234,6 +290,9 @@ async function disconnect({ cleanup = false } = {}) {
     const token = apiToken();
     if (token) {
       try { if (cfg.dns_record_id) await cf('DELETE', `/zones/${cfg.zone_id}/dns_records/${cfg.dns_record_id}`, { token }); } catch (e) { logger.log('cloudflare', 'WARN', '-', `DNS record not removed: ${e.message}`); }
+      for (const host of Object.keys(cfg.host_records || {})) {
+        try { await releaseHost(host); } catch (e) { logger.log('cloudflare', 'WARN', '-', `DNS record of ${host} not removed: ${e.message}`); }
+      }
       try { if (cfg.tunnel_id) await cf('DELETE', `/accounts/${cfg.account_id}/cfd_tunnel/${cfg.tunnel_id}`, { token, query: { cascade: 'true' } }); } catch (e) { logger.log('cloudflare', 'WARN', '-', `Tunnel not removed: ${e.message}`); }
     }
   }
@@ -246,10 +305,14 @@ async function disconnect({ cleanup = false } = {}) {
 async function startOnBoot() {
   if (!isConnected()) return;
   startTunnel();
+  // Records whose removal failed earlier (Cloudflare was not reachable)
+  for (const host of Object.keys(readCfg().host_records || {})) {
+    if (!require('./domainService').isServed(host)) await releaseHost(host).catch((err) => logger.log('cloudflare', 'WARN', '-', `DNS record of ${host} not removed: ${err.message}`));
+  }
   try { await syncRoutes({ force: true }); } catch (err) { logger.log('cloudflare', 'WARN', '-', `Routes not refreshed at start: ${err.message}`); }
 }
 
 module.exports = {
-  CloudflareError, connect, syncRoutes, status, disconnect, startOnBoot, isConnected, tunnelHostname, buildIngress,
+  CloudflareError, connect, pointHere, releaseHost, syncRoutes, status, disconnect, startOnBoot, isConnected, tunnelHostname, buildIngress,
   _resetForTests: () => { chain = Promise.resolve(); lastHash = null; },
 };

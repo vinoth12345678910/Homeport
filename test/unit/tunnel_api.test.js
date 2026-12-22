@@ -20,6 +20,7 @@ if [ "$(cat ${TMP}/mode 2>/dev/null)" = "noaddress" ]; then echo "ERR failed to 
 sleep 0.2
 if [ "$3" = "run" ]; then
   echo "env_token=\${TUNNEL_TOKEN:-}" >> "${TMP}/named.log"
+  if [ "$(cat ${TMP}/mode 2>/dev/null)" = "badtoken" ]; then echo "ERR Provided Tunnel token is not valid." >&2; exit 255; fi
   echo "INF Registered tunnel connection connIndex=0" >&2
   exec sleep 300
 fi
@@ -141,8 +142,31 @@ t('refused: bad hours (400), no port yet (409), quarantined app (409)', async ()
   fs.unlinkSync(path.join(REPOS, 'shop', 'quarantined.txt'));
 });
 
+const tunnelTok = Buffer.from(JSON.stringify({ a: 'acct', t: '3f2b8c1e-0000-4000-8000-000000000001', s: 'c2VjcmV0' })).toString('base64');
+
+t('T3: when cloudflared refuses to start, its reason is shown and the state is "error", not stuck at "starting"', async () => {
+  fs.writeFileSync(path.join(TMP, 'mode'), 'badtoken');
+  try {
+    const r = await j(await call('POST', '/apps/shop/tunnel', { as: people.olivia, body: { enabled: true, mode: 'named', token: tunnelTok } }));
+    assert(r.status >= 400 && /Tunnel token is not valid/.test(r.body.message), JSON.stringify(r));
+    const s = (await j(await call('GET', '/apps/shop/tunnel', { as: people.olivia }))).body;
+    assert.deepStrictEqual([s.status, /Tunnel token is not valid/.test(s.error)], ['error', true], JSON.stringify(s));
+  } finally { fs.writeFileSync(path.join(TMP, 'mode'), ''); }
+});
+
+t('T3: an API token is not a tunnel token; the whole command from Cloudflare\'s page is accepted', async () => {
+  const start = (token) => call('POST', '/apps/shop/tunnel', { as: people.olivia, body: { enabled: true, mode: 'named', token } }).then(j);
+  for (const wrong of ['v1.0-0123456789abcdef0123456789abcdef-abc', 'aVeryLongApiTokenThatIsNotATunnelToken1234', Buffer.from('{"x":1,"padding":"0123456789"}').toString('base64')]) {
+    const r = await start(wrong);
+    assert(r.status === 400 && /tunnel token/i.test(r.body.message), JSON.stringify(r));
+  }
+  const pasted = await start(`cloudflared service install ${tunnelTok}`);
+  assert.strictEqual(pasted.status, 200, JSON.stringify(pasted.body));
+  await call('POST', '/apps/shop/tunnel', { as: people.olivia, body: { enabled: false, clear_token: true } });
+});
+
 t('named tunnel: encrypts token at rest, passes via TUNNEL_TOKEN env, never returns raw token, reconnects and clears', async () => {
-  const fakeTok = 'eyJhIjoiZmFrZV90dW5uZWxfdG9rZW5fMTIzNDU2Nzg5MCJ9';
+  const fakeTok = tunnelTok;
   const r = await j(await call('POST', '/apps/shop/tunnel', {
     as: people.olivia,
     body: { enabled: true, mode: 'named', token: fakeTok, public_url: 'shop.example.com' },

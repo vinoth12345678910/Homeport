@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Pre-flight Guard CLI, called by scripts/preflight.sh.
-// Usage: node preflight-cli.js <sourceDir> <reportPath> [warn|block]
+// Usage: node preflight-cli.js <sourceDir> <reportPath> [warn|block] [reasonPath]
+// reasonPath: when the deploy is blocked (exit 3), the failure reason is written there for pipeline.sh
 // Exit codes: 0 = continue (clean, or findings in warn mode)
 //             3 = blocking findings and mode is "block"
 //             5 = the guard itself failed (pipeline.sh treats this as fail-open)
@@ -14,15 +15,15 @@
 
 const fs = require('fs');
 const path = require('path');
-const { runPreflight } = require('../src/services/preflightGuard');
+const { runPreflight, describeBlocking } = require('../src/services/preflightGuard');
 const { scanDependencies, mergeIntoReport: mergeDependencies } = require('../src/services/dependencyScanner');
 const { scanEnvDrift, readEnvFileNames, mergeIntoReport: mergeEnvDrift } = require('../src/services/envDriftScanner');
 const { reviewDiff, mergeIntoReport: mergeAiReview } = require('../src/services/aiReview');
 
-const [sourceDir, reportPath, mode = 'warn'] = process.argv.slice(2);
+const [sourceDir, reportPath, mode = 'warn', reasonPath] = process.argv.slice(2);
 
 if (!sourceDir || !reportPath) {
-  console.error('usage: preflight-cli.js <sourceDir> <reportPath> [warn|block]');
+  console.error('usage: preflight-cli.js <sourceDir> <reportPath> [warn|block] [reasonPath]');
   process.exit(5);
 }
 
@@ -67,7 +68,16 @@ async function main() {
     console.log(`[GUARD] ai review: ${r.status}${r.reason ? ` (${r.reason})` : ''}${r.status === 'ok' ? `: ${(r.findings || []).length} findings, ${r.files_reviewed} files, ${r.model}${r.cached ? ', cached' : ''}` : ''} (advisory)`);
   }
 
-  return !report.passed && mode === 'block' ? 3 : 0;
+  const blocked = !report.passed && mode === 'block';
+  if (blocked && reasonPath) {
+    // Still blocked if this fails: pipeline.sh then uses its neutral fallback reason.
+    try {
+      fs.writeFileSync(reasonPath, describeBlocking(report));
+    } catch (err) {
+      console.log(`[GUARD] could not write the failure reason: ${err.message}`);
+    }
+  }
+  return blocked ? 3 : 0;
 }
 
 main().then(

@@ -5,9 +5,17 @@ const authService = require('../services/authService');
 const auditLogService = require('../services/auditLogService');
 const inviteService = require('../services/inviteService');
 const accessService = require('../services/accessService');
-const { apiRateLimiter, loginRateLimiter } = require('../middleware/rateLimiter');
+const authMiddleware = require('../middleware/authMiddleware');
+const passwordService = require('../services/passwordService');
+const sessionCookie = require('../services/sessionCookie');
+const trailService = require('../services/trailService');
+const twoFactor = require('../services/twoFactorService');
+const { refuseCode } = require('./twoFactor');
+const { apiRateLimiter, loginRateLimiter, accountRateLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
+// Compared against when the username is unknown, so that answer takes as long as a wrong password.
+const NO_USER_HASH = bcrypt.hashSync(authService.generateApiKey(), 12);
 
 // Tells the login page whether "Create account" can work: only for the very first user, or with OPEN_SIGNUP=1.
 // Everyone else signs up through an invite link.
@@ -22,9 +30,8 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
     if (typeof username !== 'string' || typeof email !== 'string' || typeof password !== 'string' || !username.trim() || !email.trim() || !password) {
       return res.status(400).json({ message: 'username, email, and password are required' });
     }
-    if (password.length < 8 || password.length > 256) {
-      return res.status(400).json({ message: 'Password must be between 8 and 256 characters' });
-    }
+    const weak = passwordService.passwordProblem(password, [username, email]);
+    if (weak) return res.status(400).json({ message: weak });
 
     const db = getDb();
     // Sign-up rule: the first user is the Owner; everyone else needs a valid invite link (or OPEN_SIGNUP=1).
@@ -65,13 +72,7 @@ router.post('/auth/register', apiRateLimiter, async (req, res) => {
     const accessToken = authService.generateAccessToken(user);
     const refreshToken = authService.generateRefreshToken(user);
 
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: req.secure, // true when the browser reached us over HTTPS (the tunnel/nginx say so: trust proxy)
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: '/auth',
-    });
+    sessionCookie.set(req, res, refreshToken);
 
     auditLogService.log(user, 'auth.register', 'user', user.id, { username });
 
@@ -96,26 +97,34 @@ router.post('/auth/login', apiRateLimiter, loginRateLimiter, async (req, res) =>
 
     const db = getDb();
     const row = db.prepare('SELECT * FROM users WHERE username = ? OR email = ?').get(username, username);
-    if (!row) {
+    const who = row ? row.id : `name:${username.toLowerCase().slice(0, 200)}`;
+    if (passwordService.tooManyFailures(who, trailService.clientIp(req))) {
+      return res.status(429).json({ message: 'Too many failed sign-ins for this account. Wait 15 minutes, or sign in from a place you used before.' });
+    }
+
+    const valid = await bcrypt.compare(password, row ? row.password_hash : NO_USER_HASH) && !!row;
+    if (!valid) {
+      passwordService.recordFailure(who);
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
-    const valid = await bcrypt.compare(password, row.password_hash);
-    if (!valid) {
-      return res.status(401).json({ message: 'Invalid credentials' });
-    }
+    // The password may have been changed while this was being checked: then the old one opens nothing any more
+    const now = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(row.id);
+    if (!now || now.password_hash !== row.password_hash) return res.status(401).json({ message: 'Invalid credentials' });
 
     const user = { id: row.id, username: row.username, role: row.role };
+    if (twoFactor.isEnabled(row.id)) {
+      if (typeof body.code !== 'string' || !body.code.trim()) {
+        auditLogService.log(user, 'auth.2fa_asked', 'user', user.id);
+        return res.json({ two_factor_required: true, message: 'Enter the 6-digit code from your authenticator app' });
+      }
+      const result = twoFactor.check(row.id, body.code, trailService.clientIp(req));
+      if (result !== 'ok') return refuseCode(res, user, result);
+    }
     const accessToken = authService.generateAccessToken(user);
     const refreshToken = authService.generateRefreshToken(user);
 
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: req.secure, // true when the browser reached us over HTTPS (the tunnel/nginx say so: trust proxy)
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: '/auth',
-    });
+    sessionCookie.set(req, res, refreshToken);
 
     auditLogService.log(user, 'auth.login', 'user', user.id, { username });
 
@@ -129,9 +138,42 @@ router.post('/auth/login', apiRateLimiter, loginRateLimiter, async (req, res) =>
   }
 });
 
-router.post('/auth/refresh', apiRateLimiter, (req, res) => {
+// Change your own password. Every other session ends at once; this browser gets a new one.
+router.post('/auth/password', authMiddleware, apiRateLimiter, accountRateLimiter, async (req, res) => {
   try {
-    const token = req.cookies && req.cookies.refreshToken;
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const { current_password: current, new_password: wanted } = body;
+    if (typeof current !== 'string' || typeof wanted !== 'string') return res.status(400).json({ message: 'current_password and new_password are required' });
+    const db = getDb();
+    const row = db.prepare('SELECT id, username, email, role, password_hash FROM users WHERE id = ?').get(req.user.id);
+    if (!row) return res.status(400).json({ message: 'The API key has no password' });
+    const checked = await passwordService.checkOwnPassword(row, current, trailService.clientIp(req));
+    if (checked === 'limited') return res.status(429).json({ message: 'Too many wrong passwords. Wait 15 minutes and try again.' });
+    if (checked !== 'ok') return res.status(400).json({ message: 'Your current password is not right' });
+    const weak = passwordService.passwordProblem(wanted, [row.username, row.email]);
+    if (weak) return res.status(400).json({ message: weak });
+    if (wanted === current) return res.status(400).json({ message: 'Pick a password you do not use now' });
+
+    const hash = await bcrypt.hash(wanted, 12);
+    db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?").run(hash, row.id);
+    authService.endAllSessions(row.id);
+    // Whoever knew the old password could have connected their own central account to sign in with later
+    const central = require('../services/centralService');
+    const hadCentral = !!central.connectedAccount(row.id);
+    if (hadCentral) central.disconnectAccount(row.id);
+    const user = { id: row.id, username: row.username, role: row.role };
+    sessionCookie.set(req, res, authService.generateRefreshToken(user));
+    auditLogService.log(user, 'auth.password_change', 'user', user.id);
+    res.json({ message: 'Password changed. Every other session was signed out.', central_disconnected: hadCentral, accessToken: authService.generateAccessToken(user) });
+  } catch (err) {
+    console.error('Password change error:', err);
+    res.status(500).json({ message: 'Could not change the password' });
+  }
+});
+
+router.post('/auth/refresh', sessionCookie.sameSiteOnly, apiRateLimiter, (req, res) => {
+  try {
+    const token = sessionCookie.read(req);
     if (!token) {
       return res.status(401).json({ message: 'No refresh token' });
     }
@@ -152,13 +194,7 @@ router.post('/auth/refresh', apiRateLimiter, (req, res) => {
     const accessToken = authService.generateAccessToken(user);
     const refreshToken = authService.generateRefreshToken(user);
 
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: req.secure, // true when the browser reached us over HTTPS (the tunnel/nginx say so: trust proxy)
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: '/auth',
-    });
+    sessionCookie.set(req, res, refreshToken);
 
     res.json({ accessToken });
   } catch (err) {
@@ -167,14 +203,14 @@ router.post('/auth/refresh', apiRateLimiter, (req, res) => {
   }
 });
 
-router.post('/auth/logout', apiRateLimiter, (req, res) => {
+router.post('/auth/logout', sessionCookie.sameSiteOnly, apiRateLimiter, (req, res) => {
   try {
-    const token = req.cookies && req.cookies.refreshToken;
+    const token = sessionCookie.read(req);
     if (token) {
       authService.revokeRefreshToken(token);
     }
 
-    res.clearCookie('refreshToken', { path: '/auth' });
+    sessionCookie.clear(req, res);
     res.json({ message: 'Logged out' });
   } catch (err) {
     console.error('Logout error:', err);

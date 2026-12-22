@@ -253,6 +253,77 @@ function runMigrations() {
     `);
     db.prepare('INSERT INTO _schema_version (version) VALUES (13)').run();
   }
+
+  if (version < 14) {
+    // Which branches get a preview when pushed: a JSON list of branch rules, NULL = every branch (the old behaviour).
+    const has = db.prepare("SELECT COUNT(*) as c FROM pragma_table_info('app_configs') WHERE name = 'preview_branches'").get().c > 0;
+    if (!has) db.exec('ALTER TABLE app_configs ADD COLUMN preview_branches TEXT');
+    db.prepare('INSERT INTO _schema_version (version) VALUES (14)').run();
+  }
+
+  if (version < 15) {
+    // An app's chosen subdomain (NULL = the repo name), and teams that give their people access to apps.
+    const addColumn = (table, col, ddl) => {
+      const exists = db.prepare(`SELECT COUNT(*) as c FROM pragma_table_info('${table}') WHERE name = ?`).get(col).c > 0;
+      if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+    };
+    addColumn('app_configs', 'subdomain', 'subdomain TEXT');
+    addColumn('invites', 'team_id', 'team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL');
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS team_apps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        team_id INTEGER NOT NULL,
+        repo_name TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(team_id, repo_name),
+        FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_team_apps_repo ON team_apps(repo_name);
+    `);
+    db.prepare('INSERT INTO _schema_version (version) VALUES (15)').run();
+  }
+
+  if (version < 16) {
+    // users.sessions_from: sign-ins from before this moment (a password change) are over. app_configs.root_dir: the folder of the
+    // repository an app is built from, so one repository can hold several apps (app_sources: unique per app, not per server).
+    // autopsies.rollback_reason: why a crash was not rolled back.
+    const add = (table, col, type) => {
+      const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+      if (cols.length && !cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+    };
+    db.transaction(() => {
+      add('users', 'sessions_from', 'INTEGER NOT NULL DEFAULT 0');
+      add('app_configs', 'root_dir', 'TEXT');
+      add('autopsies', 'rollback_reason', 'TEXT');
+      db.exec(`
+        CREATE TABLE app_sources_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          repo_name TEXT NOT NULL,
+          full_name TEXT NOT NULL COLLATE NOCASE,
+          kind TEXT NOT NULL DEFAULT 'upstream',
+          user_id INTEGER,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(full_name, repo_name)
+        );
+        INSERT INTO app_sources_new (id, repo_name, full_name, kind, user_id, created_at) SELECT id, repo_name, full_name, kind, user_id, created_at FROM app_sources;
+        DROP TABLE app_sources;
+        ALTER TABLE app_sources_new RENAME TO app_sources;
+        CREATE INDEX IF NOT EXISTS idx_app_sources_repo ON app_sources(repo_name);
+      `);
+      db.prepare('INSERT INTO _schema_version (version) VALUES (16)').run();
+    })();
+  }
+
+  if (version < 17) {
+    // Phone-code sign-in (services/twoFactorService.js): the phone's key, since when it is on, the last code used, backup code hashes.
+    const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+    db.transaction(() => {
+      for (const [col, type] of [['totp_secret_encrypted', 'TEXT'], ['totp_enabled_at', 'TEXT'], ['totp_last_step', 'INTEGER NOT NULL DEFAULT 0'], ['totp_backup_codes', 'TEXT']]) {
+        if (!cols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
+      }
+      db.prepare('INSERT INTO _schema_version (version) VALUES (17)').run();
+    })();
+  }
 }
 
 function initSchema() {

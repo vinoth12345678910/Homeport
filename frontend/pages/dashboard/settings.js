@@ -2,12 +2,14 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import { toast } from 'sonner'
-import { CircleCheck, Copy, TerminalSquare, Mail, CalendarDays, AtSign } from 'lucide-react'
+import { CircleCheck, Copy, TerminalSquare, Mail, CalendarDays, AtSign, KeyRound } from 'lucide-react'
 import AppShell from '@/components/shell/AppShell'
 import { PageHeader, PageLoading, ErrorAlert, RoleBadge, Github } from '@/components/shell/parts'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -16,6 +18,7 @@ import api from '@/lib/api'
 import { useGuard, useAuth } from '@/lib/AuthContext'
 import { formatDate } from '@/lib/utils'
 import GithubConnect from '@/components/github/GithubConnect'
+import TwoFactorCard from '@/components/security/TwoFactorCard'
 
 const GITHUB_ERRORS = {
   not_authenticated: 'You must be signed in to connect GitHub.',
@@ -39,6 +42,45 @@ function Field({ icon: Icon, label, children }) {
       <span className="w-32 shrink-0 text-sm text-muted-foreground">{label}</span>
       <span className="min-w-0 truncate text-sm">{children}</span>
     </div>
+  )
+}
+
+function PasswordCard() {
+  const EMPTY = { current: '', wanted: '', again: '' }
+  const [f, setF] = useState(EMPTY)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const row = (id, label, autoComplete) => (
+    <div className="grid gap-1.5">
+      <Label htmlFor={`pw-${id}`}>{label}</Label>
+      <Input id={`pw-${id}`} type="password" autoComplete={autoComplete} value={f[id]} onChange={e => setF(x => ({ ...x, [id]: e.target.value }))} />
+    </div>
+  )
+  const save = async (e) => {
+    e.preventDefault(); setError('')
+    if (f.wanted !== f.again) return setError('The two new passwords are not the same.')
+    setBusy(true)
+    try { await api.changePassword(f.current, f.wanted); setF(EMPTY); toast.success('Password changed', { description: 'Every other device was signed out.' }) }
+    catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  return (
+    <Card className="lg:col-span-2">
+      <form onSubmit={save} className="grid gap-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><KeyRound className="size-4" /> Password</CardTitle>
+          <CardDescription>Changing it signs out every other device at once. Do this if you think someone knows it.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <ErrorAlert className="mb-0">{error}</ErrorAlert>
+          <div className="grid gap-4 md:grid-cols-3">
+            {row('current', 'Current password', 'current-password')}
+            {row('wanted', 'New password', 'new-password')}
+            {row('again', 'New password again', 'new-password')}
+          </div>
+        </CardContent>
+        <CardFooter className="border-t"><Button type="submit" variant="outline" disabled={busy || !f.current || !f.wanted || !f.again}>{busy ? 'Changing…' : 'Change password'}</Button></CardFooter>
+      </form>
+    </Card>
   )
 }
 
@@ -133,6 +175,10 @@ export default function SettingsPage() {
               : <GithubConnect onConnected={() => api.getMe().then(setMe)} />}
           </CardFooter>
         </Card>
+
+        <PasswordCard />
+
+        <TwoFactorCard status={me.two_factor} onChanged={() => api.getMe().then(setMe).catch(() => {})} />
 
         <Card className="lg:col-span-2">
           <CardHeader>

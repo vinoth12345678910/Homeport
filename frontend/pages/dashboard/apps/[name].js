@@ -29,10 +29,11 @@ import PreflightReport from '@/components/preflight/PreflightReport'
 import LogsTab from '@/components/autopsy/LogsTab'
 import AlertSettings from '@/components/alerts/AlertSettings'
 import QuarantineButton from '@/components/security/QuarantineButton'
-import ChaosDrillButton from '@/components/chaos/ChaosDrillButton'
 import AppAccess from '@/components/access/AppAccess'
 import CanaryPanel from '@/components/deploy/CanaryPanel'
 import PublicUrl from '@/components/tunnel/PublicUrl'
+import DeployBranch from '@/components/deploy/DeployBranch'
+import PreviewBranches from '@/components/deploy/PreviewBranches'
 import { PendingApprovals, ProductionPanel, ForksPanel } from '@/components/team/TeamPanels'
 import AppDomains from '@/components/domains/AppDomains'
 import { cn } from '@/lib/cn'
@@ -73,9 +74,15 @@ function Confirm({ confirm, onClose }) {
   )
 }
 
-function DeploymentsTable({ app, deployments, limit, canDeploy, onRollback, onCopyLink }) {
+// The address of a preview ("<branch>--<app>.<domain>"), or null while it has no domain.
+const previewUrl = (appConfig, preview) => (preview && preview.domain ? `${appConfig.ssl ? 'https' : 'http'}://${preview.domain}` : null)
+
+function DeploymentsTable({ app, appConfig, deployments, limit, canDeploy, onRollback, onCopyLink, onRemovePreview }) {
   const router = useRouter()
   const rows = limit ? deployments.slice(0, limit) : deployments
+  // The deployment that is "live" is only the active version: say so when its container is actually down.
+  const health = appConfig.container_state && appConfig.container_state.health
+  const containerDown = health === 'down' || health === 'crashing' ? health : null
   if (rows.length === 0) return <Empty icon={Rocket} title="No deployments yet">Push to the branch, or press Deploy.</Empty>
   return (
     <Table>
@@ -94,15 +101,24 @@ function DeploymentsTable({ app, deployments, limit, canDeploy, onRollback, onCo
           const id = depId(d); const st = depState(d); const s = seconds(d)
           const canRollBack = canDeploy && st === 'SUCCESS' && !d.active
           const imageGone = d.image_available === false
+          const preview = d.branch && appConfig.previews ? appConfig.previews[d.branch] : null
+          const isPreviewHead = !!preview && preview.deployment_id === id
+          const openUrl = isPreviewHead ? previewUrl(appConfig, preview) : null
           return (
             <TableRow key={id} className="cursor-pointer" onClick={() => router.push(depHref(app, d))}>
               <TableCell className="pl-6">
-                <div className="flex items-center gap-2"><StatusBadge status={st} />{d.active && <Badge variant="info">live</Badge>}</div>
+                <div className="flex items-center gap-2"><StatusBadge status={st} />{d.active && (containerDown ? <Badge variant="destructive">{containerDown}</Badge> : <Badge variant="info">live</Badge>)}</div>
                 {d.failure_reason && <div className="mt-1 max-w-[16rem] truncate text-xs text-destructive" title={d.failure_reason}>{d.failure_reason}</div>}
               </TableCell>
               <TableCell>
                 <div className="flex items-center gap-1.5 font-mono text-xs"><GitCommitHorizontal className="size-3.5 text-muted-foreground" />{shortSha(d) || '—'}</div>
                 <div className="text-xs text-muted-foreground">{d.branch || 'main'}{d.target_deployment_id ? ' · rollback' : ''}</div>
+                {openUrl && (
+                  <a href={openUrl} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
+                    className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                    <Globe className="size-3" /> {preview.domain}
+                  </a>
+                )}
               </TableCell>
               <TableCell className="hidden text-muted-foreground sm:table-cell">{d.pusher || '—'}</TableCell>
               <TableCell className="whitespace-nowrap text-muted-foreground" title={d.created_at ? formatDate(d.created_at) : ''}>{d.created_at ? timeAgo(d.created_at) : '—'}</TableCell>
@@ -114,6 +130,8 @@ function DeploymentsTable({ app, deployments, limit, canDeploy, onRollback, onCo
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-56">
                     <DropdownMenuItem asChild><Link href={depHref(app, d)}><FileText /> Build log</Link></DropdownMenuItem>
+                    {openUrl && <DropdownMenuItem asChild><a href={openUrl} target="_blank" rel="noopener noreferrer"><Globe /> Open preview</a></DropdownMenuItem>}
+                    {isPreviewHead && onRemovePreview && <DropdownMenuItem className="text-destructive" onSelect={() => onRemovePreview(d.branch)}><Trash2 /> Remove preview</DropdownMenuItem>}
                     {canRollBack && (
                       <>
                         <DropdownMenuSeparator />
@@ -323,14 +341,21 @@ export default function AppDetailPage() {
     refreshAccess()
   }, [app, access, name, refreshAccess])
 
-  // While a deploy is running, refresh every few seconds so the page follows it.
+  // Keep the page current: every few seconds while a deploy runs, every 15 s otherwise (a push from GitHub starts a
+  // deploy or a preview with nobody on this page), and once more when a deploy ends so a new preview link shows.
+  const refreshApp = useCallback(() => api.getApp(name).then(a => { if (a) setApp(a) }).catch(() => {}), [name])
   const latest = deployments[0]
   const deploying = !!latest && IN_PROGRESS.includes(depState(latest))
   useEffect(() => {
-    if (!deploying) return undefined
-    const id = setInterval(loadDeployments, 4000)
+    if (!name) return undefined
+    const id = setInterval(() => { if (!document.hidden) { loadDeployments(); refreshApp() } }, deploying ? 4000 : 15000)
     return () => clearInterval(id)
-  }, [deploying, loadDeployments])
+  }, [name, deploying, loadDeployments, refreshApp])
+  const wasDeploying = useRef(false)
+  useEffect(() => {
+    if (wasDeploying.current && !deploying) refreshApp()
+    wasDeploying.current = deploying
+  }, [deploying, refreshApp])
 
   if (!name || app === undefined) return <AppShell title={name || 'App'} crumbs={crumbs}><PageLoading /></AppShell>
   if (!app) {
@@ -348,6 +373,7 @@ export default function AppDetailPage() {
   const containerHealth = app.container_state?.health || (app.status === 'crashing' || app.status === 'down' ? app.status : null)
   const status = deploying ? 'deploying' : (containerHealth === 'crashing' || containerHealth === 'down') ? containerHealth : live ? (failed ? 'degraded' : 'running') : failed ? 'failed' : 'not deployed'
   const allDomains = [...(app.domain ? [{ domain: app.domain, verified: true, primary: true }] : []), ...domains.map(d => (typeof d === 'string' ? { domain: d } : d))]
+  const knownBranches = [...new Set([...deployments.map(d => d.branch), ...Object.keys(app.previews || {})].filter(Boolean))]
   const recentCrashes = (crashes || []).filter(c => !c.drill && c.detected_at && Date.now() - new Date(c.detected_at) < 7 * 86400000)
 
   const deploy = async () => {
@@ -365,6 +391,14 @@ export default function AppDetailPage() {
     label: 'Roll back',
     run: async () => { try { await api.rollbackToDeployment(name, depId(d)); toast.success('Rollback started'); setTimeout(loadDeployments, 3000) } catch (e) { toast.error(e.message) } },
   })
+  const removePreview = (branch) => setConfirm({
+    title: `Remove the preview of ${branch}?`,
+    body: 'Its container and address are removed. The branch on GitHub stays: pushing to it again creates the preview again.',
+    label: 'Remove preview',
+    run: async () => {
+      try { await api.disablePreview(name, branch); toast.success('Preview removed'); await refreshApp(); loadDeployments() } catch (e) { toast.error(e.message) }
+    },
+  })
   const copyLink = async (d) => {
     try {
       const { path, expires_at } = await api.createRollbackToken(name, depId(d))
@@ -379,12 +413,13 @@ export default function AppDetailPage() {
     can('app.env.read', name) && ['env', 'Environment', 'Secrets and config'],
     ['rollout', 'Deploy strategy', 'Standard, canary or blue-green'],
     ['domains', 'Domains', 'Addresses and your own domain'],
+    ['previews', 'Previews', 'Which branches get one'],
     ['public', 'Public URL', 'Share it on the internet'],
     ['alerts', 'Alerts', 'Who hears about crashes'],
     ['production', 'Production', 'Who ships to production'],
     can('app.manage', name) && ['forks', 'Forks', 'Your fork, your branch'],
     can('members.manage') && ['access', 'Access', 'Who can see or change it'],
-    can('app.admin', name) && ['danger', 'Danger zone', 'Quarantine and recovery drills'],
+    can('app.admin', name) && ['danger', 'Danger zone', 'Quarantine and recovery'],
   ].filter(Boolean)
   const currentSection = sections.some(([id]) => id === section) ? section : sections[0][0]
   const tabs = [['overview', 'Overview'], ['deployments', 'Deployments'], ['logs', 'Logs'], ['preflight', 'Pre-flight'], ['settings', 'Settings']]
@@ -397,7 +432,12 @@ export default function AppDetailPage() {
         description={app.repo_url
           ? <a href={app.repo_url} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1.5 hover:text-foreground hover:underline"><Github className="size-3.5 shrink-0" /><span className="truncate">{app.repo_url.replace(/^https?:\/\/(www\.)?github\.com\//, '')}</span></a>
           : app.description}
-        actions={canDeploy ? <Button onClick={deploy} disabled={deploying}>{deploying ? <><LoaderCircle className="animate-spin" /> Deploying…</> : <><Rocket /> Deploy</>}</Button> : null}
+        actions={canDeploy ? (
+          <div className="flex flex-wrap gap-2">
+            <DeployBranch repoName={name} productionBranch={app.branch || 'main'} onStarted={loadDeployments} knownBranches={knownBranches} />
+            <Button onClick={deploy} disabled={deploying}>{deploying ? <><LoaderCircle className="animate-spin" /> Deploying…</> : <><Rocket /> Deploy</>}</Button>
+          </div>
+        ) : null}
       />
 
       <Tabs value={current} onValueChange={v => go(v)}>
@@ -452,7 +492,7 @@ export default function AppDetailPage() {
                 <CardDescription>Click one to see its build log.</CardDescription>
                 {deployments.length > 0 && <CardAction><Button variant="ghost" size="sm" onClick={() => go('deployments')}>All {deployments.length} <ArrowRight /></Button></CardAction>}
               </CardHeader>
-              <DeploymentsTable app={name} deployments={deployments} limit={5} canDeploy={canDeploy} onRollback={rollback} onCopyLink={copyLink} />
+              <DeploymentsTable app={name} appConfig={app} deployments={deployments} limit={5} canDeploy={canDeploy} onRollback={rollback} onCopyLink={copyLink} onRemovePreview={can('app.manage', name) ? removePreview : null} />
             </Card>
             <Card className="lg:col-span-2">
               <CardHeader>
@@ -479,6 +519,25 @@ export default function AppDetailPage() {
                       </span>
                     )}
                   </Detail>
+                  {Object.keys(app.previews || {}).length > 0 && (
+                    <Detail label="Previews">
+                      <span className="grid gap-1.5">
+                        {Object.entries(app.previews).map(([branch, p]) => (
+                          <span key={branch} className="flex flex-wrap items-center gap-2">
+                            {previewUrl(app, p) ? (
+                              <a href={previewUrl(app, p)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:underline">
+                                <Globe className="size-3.5 text-muted-foreground" /> {p.domain}
+                              </a>
+                            ) : <span className="text-muted-foreground">Port {p.host_port}</span>}
+                            <Badge variant="outline">{branch}</Badge>
+                            {can('app.manage', name) && (
+                              <Button variant="ghost" size="icon" className="size-6" aria-label={`Remove the preview of ${branch}`} onClick={() => removePreview(branch)}><Trash2 className="size-3.5" /></Button>
+                            )}
+                          </span>
+                        ))}
+                      </span>
+                    </Detail>
+                  )}
                   <Detail label="Created">{app.registered_at ? formatDate(app.registered_at) : '—'}</Detail>
                 </dl>
                 {!canDeploy && <p className="mt-3 text-xs text-muted-foreground">You can look at this app but not change it.</p>}
@@ -495,7 +554,7 @@ export default function AppDetailPage() {
               <CardTitle>All deployments</CardTitle>
               <CardDescription>Newest first. Use the <MoreHorizontal className="inline size-3.5" /> menu to roll back to an earlier version.</CardDescription>
             </CardHeader>
-            <DeploymentsTable app={name} deployments={deployments} canDeploy={canDeploy} onRollback={rollback} onCopyLink={copyLink} />
+            <DeploymentsTable app={name} appConfig={app} deployments={deployments} canDeploy={canDeploy} onRollback={rollback} onCopyLink={copyLink} onRemovePreview={can('app.manage', name) ? removePreview : null} />
           </Card>
         </TabsContent>
 
@@ -529,18 +588,14 @@ export default function AppDetailPage() {
                 <EnvSection repoName={name} canWrite={can('app.env.write', name)} initialKey={typeof router.query.key === 'string' ? router.query.key : ''} onConfirm={setConfirm} />
               )}
               {currentSection === 'rollout' && <CanaryPanel repoName={name} part="strategy" />}
-              {currentSection === 'domains' && <AppDomains repoName={name} />}
+              {currentSection === 'domains' && <AppDomains repoName={name} onChanged={refreshApp} />}
+              {currentSection === 'previews' && <PreviewBranches repoName={name} knownBranches={knownBranches} productionBranch={app.branch || 'main'} />}
               {currentSection === 'public' && <PublicUrl repoName={name} />}
               {currentSection === 'alerts' && <AlertSettings repoName={name} />}
               {currentSection === 'production' && <ProductionPanel repoName={name} />}
               {currentSection === 'forks' && <ForksPanel repoName={name} />}
               {currentSection === 'access' && <AppAccess repoName={name} />}
-              {currentSection === 'danger' && (
-                <>
-                  <QuarantineButton repoName={name} />
-                  <ChaosDrillButton repoName={name} />
-                </>
-              )}
+              {currentSection === 'danger' && <QuarantineButton repoName={name} />}
             </div>
           </div>
         </TabsContent>

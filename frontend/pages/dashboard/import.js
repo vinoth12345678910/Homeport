@@ -18,11 +18,13 @@ import { useGuard, useAuth } from '@/lib/AuthContext'
 
 const crumbs = [{ label: 'Apps', href: '/dashboard/apps' }]
 const FIELDS = [
+  { id: 'name', label: 'App name', placeholder: 'my-app' },
+  { id: 'root_dir', label: 'Folder (if the app is not at the top of the repository)', placeholder: 'frontend' },
   { id: 'branch', label: 'Branch', placeholder: 'main' },
   { id: 'port', label: 'Container port', placeholder: '3000' },
   { id: 'health_path', label: 'Health check path', placeholder: '/health' },
 ]
-const DEFAULTS = { branch: 'main', port: '3000', health_path: '/health' }
+const DEFAULTS = { name: '', root_dir: '', branch: 'main', port: '3000', health_path: '/health' }
 const isFinalState = (s) => Boolean(s) && (['SUCCESS', 'ROLLED_BACK', 'REJECTED', 'AWAITING_APPROVAL', 'CANCELLED'].includes(s) || s.startsWith('FAILED'))
 
 export default function ImportPage() {
@@ -63,11 +65,13 @@ export default function ImportPage() {
   const deploy = async (e) => {
     e.preventDefault()
     const r = repo
+    const name = config.name.trim() || r.name
     setRepo(null); setError('')
-    setDeploying({ repo: r, id: null, status: 'importing', log: ['Importing app…'] })
+    setDeploying({ repo: r, name, id: null, status: 'importing', log: ['Importing app…'] })
     try {
       const res = await api.importGithubRepo({
-        repo_name: r.name,
+        repo_name: name,
+        root_dir: config.root_dir.trim() || undefined,
         repo_url: r.url,
         branch: config.branch.trim() || 'main',
         container_port: parseInt(config.port, 10) || 3000,
@@ -78,12 +82,13 @@ export default function ImportPage() {
       const hook = res?.webhook
       if (hook && !hook.registered && hook.message) toast.message('Pushes will not deploy by themselves yet', { description: hook.message, duration: 12000 })
       if (res?.pending_approval) toast.message('Waiting for an owner', { description: 'The first production deploy needs an owner\'s approval.' })
-      setDeploying(x => ({ ...x, id, status: id ? 'deploying' : 'SUCCESS', log: [...x.log, `Imported ${r.name}.`, id ? 'Building and deploying…' : 'Deployment started.'] }))
+      setDeploying(x => ({ ...x, id, status: id ? 'deploying' : 'SUCCESS', log: [...x.log, `Imported ${name}.`, id ? 'Building and deploying…' : 'Deployment started.'] }))
     } catch (err) { setError(err.message || 'Could not deploy'); setDeploying(null) }
   }
 
   if (!repos) return <AppShell title="Import" crumbs={crumbs}><PageLoading /></AppShell>
 
+  const configure = (r, name) => { setConfig({ ...DEFAULTS, name, branch: r.default_branch || 'main' }); setRepo(r) }
   const q = search.toLowerCase()
   const filtered = q ? repos.filter(r => r.full_name.toLowerCase().includes(q) || (r.language || '').toLowerCase().includes(q)) : repos
   const appHref = (name) => `/dashboard/apps/${encodeURIComponent(name || '')}`
@@ -103,7 +108,7 @@ export default function ImportPage() {
           <CardContent className="grid gap-4">
             <LogBox lines={deploying.log} />
             {isFinalState(deploying.status) && (
-              <div><Button onClick={() => router.push(appHref(deploying.repo.name))}>Open app <ArrowRight /></Button></div>
+              <div><Button onClick={() => router.push(appHref(deploying.name))}>Open app <ArrowRight /></Button></div>
             )}
           </CardContent>
         </Card>
@@ -137,8 +142,13 @@ export default function ImportPage() {
                       {r.description && <div className="truncate text-xs text-muted-foreground">{r.description}</div>}
                     </div>
                     {r.registered
-                      ? <Button variant="outline" size="sm" asChild><Link href={appHref(r.name)}>Open</Link></Button>
-                      : <Button size="sm" onClick={() => { setConfig({ ...DEFAULTS, branch: r.default_branch || 'main' }); setRepo(r) }}><Rocket /> Deploy</Button>}
+                      ? (
+                        <div className="flex gap-2">
+                          <Button variant="ghost" size="sm" onClick={() => configure(r, '')}>Add another folder</Button>
+                          <Button variant="outline" size="sm" asChild><Link href={appHref(r.apps?.[0] || r.name)}>Open</Link></Button>
+                        </div>
+                      )
+                      : <Button size="sm" onClick={() => configure(r, r.name)}><Rocket /> Deploy</Button>}
                   </li>
                 ))}
               </ul>
@@ -152,7 +162,7 @@ export default function ImportPage() {
           <form onSubmit={deploy} className="grid gap-4">
             <DialogHeader>
               <DialogTitle>Deploy {repo?.full_name}</DialogTitle>
-              <DialogDescription>Leave the commands empty to use the repository&apos;s Dockerfile.</DialogDescription>
+              <DialogDescription>Sentinel builds the Dockerfile in the repository, or in the folder you name.</DialogDescription>
             </DialogHeader>
             {FIELDS.map(x => (
               <div key={x.id} className="grid gap-2">

@@ -28,7 +28,7 @@ export default function CreatePage() {
   useGuard()
   const { refreshAccess } = useAuth()
   const router = useRouter()
-  const [f, setF] = useState({ name: '', repo: '', branch: '', port: '3000', health: '/health' })
+  const [f, setF] = useState({ name: '', repo: '', branch: '', folder: '', port: '3000', health: '/health' })
   const [env, setEnv] = useState([{ key: '', value: '' }])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -48,6 +48,7 @@ export default function CreatePage() {
       await api.importGithubRepo({
         repo_name: name,
         repo_url: f.repo.trim().replace(/\/$/, ''),
+        root_dir: f.folder.trim() || undefined,
         branch: f.branch.trim() || undefined, // empty: the repository's default branch
         container_port: parseInt(f.port, 10) || 3000,
         health_path: f.health.trim() || '/health',
@@ -73,13 +74,14 @@ export default function CreatePage() {
             <Field id="name" label="App name" placeholder="my-app" value={f.name} onChange={set('name')} />
             <Field id="branch" label="Branch" placeholder="main" value={f.branch} onChange={set('branch')} />
             <div className="sm:col-span-2"><Field id="repo" label="GitHub repository URL" placeholder="https://github.com/you/repo" value={f.repo} onChange={set('repo')} /></div>
+            <div className="sm:col-span-2"><Field id="folder" label="Folder (optional)" placeholder="frontend" value={f.folder} onChange={set('folder')} hint="Only if the app's Dockerfile is in a folder. One repository can hold several apps, one per folder." /></div>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
             <CardTitle>Build and run</CardTitle>
-            <CardDescription>Leave the commands empty to use the Dockerfile in the repository.</CardDescription>
+            <CardDescription>Sentinel builds the Dockerfile in the repository.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <Field id="port" label="Container port" placeholder="3000" inputMode="numeric" value={f.port} onChange={set('port')} />
@@ -90,7 +92,7 @@ export default function CreatePage() {
         <Card>
           <CardHeader>
             <CardTitle>Environment variables</CardTitle>
-            <CardDescription>Stored encrypted. You can change them later on the app&apos;s Environment tab.</CardDescription>
+            <CardDescription>Stored encrypted. You can change them later on the app&apos;s Environment tab. Names starting with VITE_, NEXT_PUBLIC_ or REACT_APP_ are also given to the build and end up in your public pages, so never put a secret in one.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2">
             {env.map((x, i) => (

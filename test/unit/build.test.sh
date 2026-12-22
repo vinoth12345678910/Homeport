@@ -68,4 +68,29 @@ have dep-5 && ok "previous image protected" || bad "previous image was removed"
 have dep-8 && ok "new image kept" || bad "new image was removed"
 have dep-6 && bad "old unprotected image dep-6 should be pruned" || ok "old unprotected image pruned"
 
+# 7. T4: an app built from a folder of the repository
+mkdir -p "$SRC/apps/web"; printf 'FROM scratch\nCOPY only-web /x\n' > "$SRC/apps/web/Dockerfile"; echo web > "$SRC/apps/web/only-web"
+rm -f "$SRC/Dockerfile"
+run_build dep-sub APP_ROOT_DIR=apps/web; check "builds from the chosen folder" "$?" "0"
+run_build dep-nosub APP_ROOT_DIR=apps/nothing; check "a missing folder fails the build" "$?" "1"
+ln -s /tmp "$SRC/escape"
+run_build dep-esc APP_ROOT_DIR=escape; check "a link out of the repository is refused" "$?" "1"
+
+# 8. T5: public frontend variables reach the build, secrets do not (a fake docker records what it is given)
+mkdir -p "$TMP/fake"; cat > "$TMP/fake/docker" <<EOF
+#!/bin/bash
+echo "ARGS \$*" >> "$TMP/docker-args.log"; echo "ENV \${VITE_API:-}|\${DB_PASSWORD:-}" >> "$TMP/docker-args.log"
+EOF
+chmod +x "$TMP/fake/docker"
+printf 'VITE_API=https://a b"c$d\nNEXT_PUBLIC_X=1\nDB_PASSWORD=hunter2\n# VITE_OLD=<decryption error>\n' > "$TMP/env"
+printf 'FROM scratch\nARG VITE_API\n' > "$SRC/Dockerfile"
+( cd "$ROOT/scripts" && env PATH="$TMP/fake:$PATH" BUILD_ENV_FILE="$TMP/env" REPOS_DIR="$REPOS" bash ./build.sh "$APP" dep-args >"$TMP/build.out" 2>&1 )
+check "build with variables exits 0" "$?" "0"
+BUILD_LINE="$(grep '^ARGS build' "$TMP/docker-args.log")"
+case "$BUILD_LINE" in *"--build-arg VITE_API "*"--build-arg NEXT_PUBLIC_X "*) ok "public variables are passed by name";; *) bad "build args missing: $BUILD_LINE";; esac
+case "$(cat "$TMP/docker-args.log")" in *hunter2*|*DB_PASSWORD*|*VITE_OLD*) bad "a secret reached the build";; *) ok "secrets do not reach the build";; esac
+grep -qF 'ENV https://a b"c$d|' "$TMP/docker-args.log" && ok "the value arrives unchanged, and not on the command line" || bad "value changed: $(grep ENV "$TMP/docker-args.log" | head -1)"
+grep -q 'ARG NEXT_PUBLIC_X' "$TMP/build.out" && ok "says which ARG line the Dockerfile is missing" || bad "no hint about the missing ARG"
+grep -q 'ARG VITE_API' "$TMP/build.out" && bad "hint for a variable that is declared" || ok "no hint for a declared one"
+
 [ "$FAIL" = 0 ] && echo "all build tests passed" || { echo "build tests FAILED"; exit 1; }

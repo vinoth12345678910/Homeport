@@ -43,6 +43,7 @@ function rowToAutopsy(row) {
     commit: parseJson(row.commit_info, { bad: null, good: null, changed_files: [], diff_stat: '' }),
     rolled_back_to: row.rolled_back_to || null,
     rollback_status: row.rollback_status || 'none',
+    rollback_reason: row.rollback_reason || null, // why it was not rolled back
     alert_sent: Boolean(row.alert_sent),
     suggestions: parseJson(row.suggestions, []),
     ai_root_cause: row.ai_root_cause || null,
@@ -95,10 +96,12 @@ function detectCrash(repoName, opts = {}) {
 
 function getCommitInfo(repoName, deploymentId) {
   const deps = deploymentService.listByApp(repoName).filter((d) => d.branch !== 'rollback');
-  const current = deploymentId ? deps.find((d) => d.deployment_id === deploymentId) : deps[0];
+  const current = deploymentId ? deps.find((d) => d.deployment_id === deploymentId) : undefined;
   const bad = current?.commit_hash || null;
-  const prev = deps.find((d) => d.state === 'SUCCESS' && d.deployment_id !== current?.deployment_id && (!bad || d.commit_hash !== bad))
-    || deps.find((d) => d.state === 'SUCCESS' && d.deployment_id !== current?.deployment_id);
+  // Last good: a successful production deploy older than the crashing one (listByApp is newest first), never a preview.
+  const older = deps.slice(deps.indexOf(current) + 1)
+    .filter((d) => d.state === 'SUCCESS' && safeRollout.isProductionDeployment(repoName, d));
+  const prev = older.find((d) => !bad || d.commit_hash !== bad) || older[0];
   const good = prev?.commit_hash || null;
 
   const info = { bad, good, changed_files: [], diff_stat: '' };
@@ -138,8 +141,10 @@ function captureAutopsy(repoName, deploymentId, crashInfo = {}) {
   if (!validateRepoName(repoName)) throw new Error('Invalid repository name');
   let resolvedDeploymentId = deploymentId || null;
   if (!resolvedDeploymentId) {
-    const latest = deploymentService.listByApp(repoName).find((d) => d.branch !== 'rollback');
-    resolvedDeploymentId = latest?.deployment_id || null;
+    // The build production runs; else the newest production deploy. A preview is blamed only when it is what runs.
+    const running = safeRollout.activeDeployment(repoName)
+      || deploymentService.listByApp(repoName).find((d) => safeRollout.isProductionDeployment(repoName, d));
+    resolvedDeploymentId = running?.deployment_id || null;
   }
 
   const reason = VALID_REASONS.has(crashInfo.reason) ? crashInfo.reason : 'exit_code';
@@ -186,8 +191,8 @@ function saveAutopsy(autopsy) {
   db.prepare(`
     INSERT OR REPLACE INTO autopsies (
       id, deployment_id, repo_name, detected_at, reason, exit_code, oom_killed, drill,
-      log_tail, metrics, commit_info, rolled_back_to, rollback_status, alert_sent, suggestions, ai_root_cause
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      log_tail, metrics, commit_info, rolled_back_to, rollback_status, rollback_reason, alert_sent, suggestions, ai_root_cause
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     record.id,
     record.deployment_id || null,
@@ -202,6 +207,7 @@ function saveAutopsy(autopsy) {
     JSON.stringify(record.commit || {}),
     record.rolled_back_to || null,
     record.rollback_status || 'none',
+    record.rollback_reason || null,
     record.alert_sent ? 1 : 0,
     JSON.stringify(record.suggestions || []),
     record.ai_root_cause || null,
@@ -236,6 +242,7 @@ function findRollbackTarget(repoName, badDeploymentId) {
     const preferred = versions.find((v) => v.previous) || versions.find((v) => !v.active) || versions[0];
     if (preferred) return { deployment_id: preferred.deployment_id, commit_hash: preferred.commit_hash };
   } catch {}
+  if (safeRollout.previousImageIsPreview(repoName)) return null;
   const prevFile = path.join(config.REPOS_BASE_PATH, repoName, 'previous_image.txt');
   if (fs.existsSync(prevFile) && fs.readFileSync(prevFile, 'utf8').trim()) {
     return { deployment_id: null, commit_hash: null };
@@ -311,7 +318,9 @@ function handleCrash(repoName, deploymentId, crashInfo) {
     autopsy.rolled_back_to = target.deployment_id;
     autopsy.rollback_status = 'pending';
   } else if (!info.recovered && !autopsy.drill) {
-    autopsy.rollback_reason = 'No previous successful image exists to roll back to (deploy a second version first).';
+    autopsy.rollback_reason = safeRollout.previousImageIsPreview(repoName)
+      ? 'The previous build is a preview; production is never rolled back to a preview. Roll back by hand to a production version.'
+      : 'No previous successful image exists to roll back to (deploy a second version first).';
   }
 
   let saved = saveAutopsy(autopsy);
@@ -363,7 +372,7 @@ function handleCrash(repoName, deploymentId, crashInfo) {
     }).catch(() => {});
   }
 
-  logger.log(repoName, 'WARN', saved.deployment_id || '-', `Crash autopsy ${saved.id} recorded (reason=${saved.reason}, rollback=${saved.rollback_status}${saved.rollback_reason ? `: ${saved.rollback_reason}` : ''})`);
+  logger.log(repoName, 'WARN', saved.deployment_id || '-', `Crash autopsy ${saved.id} recorded (reason=${saved.reason}, rollback=${saved.rollback_status}${autopsy.rollback_reason ? `: ${autopsy.rollback_reason}` : ''})`);
   return saved;
 }
 
@@ -376,7 +385,7 @@ function inspectContainerState(repoName) {
   try { container = fs.readFileSync(activeFile, 'utf-8').trim(); } catch { return null; }
   if (!container || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(container)) return null;
   try {
-    const out = execFileSync(
+    const out = cp.execFileSync(
       'docker',
       ['inspect', '--format', '{{.State.Running}}|{{.State.Restarting}}|{{.State.ExitCode}}|{{.State.OOMKilled}}', container],
       { encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'pipe'] },
@@ -393,9 +402,45 @@ function inspectContainerState(repoName) {
   }
 }
 
+/** The address of an app's health check, or null when the stored path cannot safely be turned into one (it must stay on the app's own host). */
+function healthUrl(port, healthPath) {
+  if (typeof healthPath !== 'string' || !healthPath.startsWith('/') || healthPath.startsWith('//') || /[\u0000-\u0020\u007f\\]/.test(healthPath)) return null;
+  const base = `http://${process.env.HEALTH_HOST || '127.0.0.1'}:${port}`;
+  // The #fragment never reaches an app (curl drops it too). The rest is sent exactly as stored, so this checks the same
+  // path scripts/verify.sh checked; only non-ASCII characters are percent-encoded.
+  const raw = healthPath.split('#')[0];
+  try {
+    if (new URL(raw, base).origin !== new URL(base).origin) return null;
+    return base + raw.replace(/[^\u0021-\u007e]/g, (c) => encodeURIComponent(c));
+  } catch { return null; }
+}
+
+/**
+ * Does the app answer its health check right now? The same rule scripts/verify.sh uses: HTTP 200 on the app's health path.
+ * true = answered 200; false = anything else (other status, refused, hung, or a health path that cannot safely be turned
+ * into an address); null = there is nothing to probe (no known port, or no curl), so the caller must rely on something else.
+ * Blocking, so the limit is short (2 s): the public status route waits for it, once per 30 s per crashed app.
+ * Never goes through a proxy: this is a check on the same machine.
+ */
+function probeHealth(repoName) {
+  if (!validateRepoName(repoName)) return null;
+  const app = appConfigService.getAppConfig(repoName);
+  const port = app ? Number(app.host_port) : NaN;
+  if (!app || !Number.isInteger(port) || port < 1 || port > 65535) return null;
+  const url = healthUrl(port, app.health_path || '/health');
+  if (!url) return false;   // the app has a port but no usable health address: nothing proves it answers
+  const res = cp.spawnSync('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', '--noproxy', '*', '--connect-timeout', '1', '--max-time', '2', url], {
+    timeout: 3000,
+    encoding: 'utf8',
+  });
+  if (res.error && res.error.code === 'ENOENT') return null;
+  return (res.stdout || '').trim() === '200';
+}
+
 module.exports = {
   detectCrash,
   inspectContainerState,
+  probeHealth,
   captureAutopsy,
   saveAutopsy,
   updateAutopsy,

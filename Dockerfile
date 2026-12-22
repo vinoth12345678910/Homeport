@@ -72,6 +72,7 @@ ENV NODE_ENV=production \
     BACKEND_URL=http://localhost:3000 \
     HEALTH_HOST=host.docker.internal \
     APP_UPSTREAM_HOST=host.docker.internal \
+    APP_BIND_HOST=0.0.0.0 \
     INTERNAL_NGINX=1 \
     NGINX_LISTEN_PORT=8080 \
     NGINX_SITES_AVAILABLE=/data/nginx/sites-available \

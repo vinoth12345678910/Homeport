@@ -20,6 +20,7 @@ const ROTATE_AFTER_DAYS = 90;
 const STORES = [
   { table: 'app_env_vars', column: 'value_encrypted', id: 'id', label: 'environment variables' },
   { table: 'users', column: 'github_token_encrypted', id: 'id', label: 'GitHub tokens' },
+  { table: 'users', column: 'totp_secret_encrypted', id: 'id', label: 'phone code keys' },
   {
     table: 'settings',
     column: 'value',

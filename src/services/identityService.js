@@ -28,7 +28,7 @@ function authenticate(req, { allowQueryToken = false } = {}) {
     const decoded = authService.verifyAccessToken(token);
     if (!decoded) return { error: INVALID_TOKEN };
     const user = accessService.loadUser(decoded.id);
-    if (!user) return { error: INVALID_TOKEN }; // the member was removed
+    if (!user || decoded.iat < user.sessions_from) return { error: INVALID_TOKEN }; // removed, or signed in before the password was changed
     return { user };
   }
 

@@ -50,6 +50,24 @@ router.put('/apps/:repoName/protection', authMiddleware, apiRateLimiter, (req, r
   } catch (err) { res.status(400).json({ message: err.message }); }
 });
 
+router.get('/apps/:repoName/preview-branches', authMiddleware, apiRateLimiter, (req, res) => {
+  const repoName = appGuard(req, res); if (!repoName) return;
+  res.json({ branches: teamService.previewBranchRules(repoName) });
+});
+
+router.put('/apps/:repoName/preview-branches', authMiddleware, apiRateLimiter, (req, res) => {
+  const repoName = appGuard(req, res); if (!repoName) return;
+  const list = req.body ? req.body.branches : undefined;
+  if (list !== null && (!Array.isArray(list) || list.some((b) => typeof b !== 'string'))) {
+    return res.status(400).json({ message: 'branches must be a list of branch names, or null for every branch' });
+  }
+  try {
+    const branches = teamService.setPreviewBranches(repoName, list);
+    auditLogService.log(req.user, 'app.preview_branches', 'app', repoName, { branches });
+    res.json({ branches });
+  } catch (err) { res.status(400).json({ message: err.message }); }
+});
+
 router.get('/apps/:repoName/sources', authMiddleware, apiRateLimiter, (req, res) => {
   const repoName = appGuard(req, res); if (!repoName) return;
   res.json(teamService.listSources(repoName));
@@ -96,7 +114,7 @@ router.delete('/apps/:repoName/sources/:id', authMiddleware, apiRateLimiter, (re
 router.get('/apps/:repoName/requests', authMiddleware, apiRateLimiter, (req, res) => {
   const repoName = appGuard(req, res); if (!repoName) return;
   res.json(approvalService.listRequests(repoName).map((d) => ({
-    deployment_id: d.deployment_id, branch: d.branch, commit_hash: d.commit_hash, state: d.state,
+    deployment_id: d.deployment_id, repository: teamService.fullNameFromUrl((d.approval.trigger || {}).repo_url), branch: d.branch, commit_hash: d.commit_hash, state: d.state,
     requested_by: d.approval.requested_by, requested_at: d.approval.requested_at,
     decision: d.approval.decision || null, decided_by: d.approval.decided_by || null, decided_at: d.approval.decided_at || null,
     reason: d.failure_reason || null,

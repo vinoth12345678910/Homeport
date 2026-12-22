@@ -33,13 +33,44 @@ validate_args() {
   done
 }
 
+# The address app ports are published on: APP_BIND_HOST, default 127.0.0.1 (only this machine can reach the apps;
+# their domains, nginx and the tunnel all connect locally). Printed ready for `docker run -p` (IPv6 in brackets).
+# Returns 1 unless it is an IP address Docker accepts (no leading zeros, well-formed IPv6), so a typo is caught here,
+# before deploy.sh or rollback.sh touch a container, instead of failing at `docker run` after the old one is gone.
+app_bind_host() {
+  local h="${APP_BIND_HOST:-127.0.0.1}" octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  if [[ "$h" =~ ^$octet\.$octet\.$octet\.$octet$ ]]; then
+    echo "$h"; return 0
+  elif is_ipv6 "$h"; then
+    echo "[$h]"; return 0
+  fi
+  log_error "APP_BIND_HOST must be an IP address like 127.0.0.1 (got: $h)"
+  return 1
+}
+
+# Plain IPv6 (no zone, no embedded IPv4): groups of 1-4 hex digits, 8 of them, or fewer with exactly one "::".
+is_ipv6() {
+  local h="$1" group groups=() count=0
+  [[ "$h" =~ ^[0-9a-fA-F:]+$ && "$h" == *:* && "$h" != *:::* ]] || return 1
+  [[ "${h/::/}" != *::* ]] || return 1                                  # at most one "::"
+  [[ "$h" != :* || "$h" == ::* ]] && [[ "$h" != *: || "$h" == *:: ]] || return 1   # a lone ":" only inside "::"
+  IFS=: read -r -a groups <<< "$h"
+  for group in "${groups[@]}"; do
+    [ -z "$group" ] && continue
+    [ "${#group}" -le 4 ] || return 1
+    count=$((count + 1))
+  done
+  if [[ "$h" == *::* ]]; then [ "$count" -le 7 ]; else [ "$count" -eq 8 ]; fi
+}
+
 # Hardened `docker run` options shared by deploy.sh and rollback.sh, so a rolled-back
 # container gets the same env file, limits and security settings as a normal deploy.
 # Usage: build_run_opts NAME HOST_PORT CONTAINER_PORT [ENV_FILE]
 #        docker run "${RUN_OPTS[@]}" IMAGE
 build_run_opts() {
-  local name="$1" host_port="$2" container_port="$3" env_file="${4:-}"
-  RUN_OPTS=(-d --restart unless-stopped -p "$host_port:$container_port" --name "$name"
+  local name="$1" host_port="$2" container_port="$3" env_file="${4:-}" bind
+  bind="$(app_bind_host)" || return 1
+  RUN_OPTS=(-d --restart unless-stopped -p "$bind:$host_port:$container_port" --name "$name"
     --memory="512m" --cpus="1.0"
     --security-opt=no-new-privileges:true
     --cap-drop=ALL --cap-add=NET_BIND_SERVICE
@@ -56,6 +87,37 @@ build_run_opts() {
   if [ -n "$env_file" ] && [ -f "$env_file" ] && [ -r "$env_file" ]; then
     RUN_OPTS+=(--env-file "$env_file")
   fi
+}
+
+# Succeeds unless a container of this name exists that Sentinel did not make (same rule as src/services/containerGuard.js):
+# an app must never replace or remove another program's container that happens to have its name.
+# A helper container (canary, preview) runs the image of its app: name the app as the second argument.
+container_is_ours() {
+  local info app="${2:-$1}"
+  info=$(docker container inspect --format '{{index .Config.Labels "sentinel.managed"}}|{{.Config.Image}}' "$1" 2>/dev/null) || return 0
+  [ -n "$info" ] || return 0
+  case "$info" in "true|"*) return 0 ;; esac
+  # What the last deploys of this app started (only deploy.sh and rollback.sh write these files)
+  { cat "$REPOS_DIR/$app/active_image.txt" "$REPOS_DIR/$app"/previews/*/image.txt 2>/dev/null || true; } | grep -qxF -- "${info#*|}" && return 0
+  case "${info#*|}" in "$(echo "$app" | tr '[:upper:]' '[:lower:]'):deploy-$app-"*) return 0 ;; esac
+  return 1
+}
+
+# The folder an app is built from: its checkout, or the folder of it named by APP_ROOT_DIR (one repository, several apps).
+# Fails when that folder does not exist or leads out of the checkout (a link).
+# Usage: DIR=$(app_source_dir REPO_NAME)
+app_source_dir() {
+  local root dir
+  root=$(cd "$REPOS_DIR/$1/${SOURCE_SUBDIR:-source}" 2>/dev/null && pwd -P) || return 1
+  [ -n "${APP_ROOT_DIR:-}" ] || { echo "$root"; return 0; }
+  dir=$(cd "$root/$APP_ROOT_DIR" 2>/dev/null && pwd -P) || return 1
+  case "$dir/" in "$root/"*) echo "$dir" ;; *) return 1 ;; esac
+}
+
+# Remove a leftover helper container of an app, but never somebody else's that has the same name.
+remove_helper() {
+  container_is_ours "$1" "$REPO_NAME" || { log_warn "The container $1 is not Sentinel's: it is left alone"; return 1; }
+  docker rm -f "$1" >/dev/null 2>&1 || true
 }
 
 # Prints a free TCP port on localhost (20000-29999), or nothing if none is found in 50 tries.
@@ -80,6 +142,12 @@ _build_json() {
   elif command -v python3 >/dev/null 2>&1; then
     STATE="$s" REASON="$r" COMMIT="$c" python3 -c "import os,json,sys; d={'state':os.environ['STATE']}; (os.environ['REASON'] and d.update(failure_reason=os.environ['REASON'])); (os.environ['COMMIT'] and d.update(commit_hash=os.environ['COMMIT'])); sys.stdout.write(json.dumps(d))" 2>/dev/null
   fi
+}
+
+# Where the Pre-flight Guard leaves the failure reason of a blocked deploy for pipeline.sh (bug #3).
+# Usage: preflight_reason_file REPO_NAME DEPLOYMENT_ID
+preflight_reason_file() {
+  echo "$REPOS_DIR/$1/preflight/$2.reason.txt"
 }
 
 update_state() {

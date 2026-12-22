@@ -55,6 +55,10 @@ const TABLE = [
 
   // ---- any signed-in user (the handler filters by what the user may reach) -------------------------------------
   ['GET', '/users/me', 'auth'],
+  ['POST', '/auth/password', 'auth'],                               // your own password; the current one is checked inside
+  ['POST', '/auth/2fa/setup', 'auth'],                              // your own phone codes; password or code are checked inside
+  ['POST', '/auth/2fa/enable', 'auth'],
+  ['POST', '/auth/2fa/disable', 'auth'],
   ['GET', '/orgs/me', 'auth'],
   ['GET', '/overview', 'auth'],                                     // filtered to the apps this user can reach
   ['GET', '/apps', 'auth'],
@@ -110,6 +114,7 @@ const TABLE = [
   ['GET', '/members', org('members.manage')],
   ['PATCH', '/members/:id', org('members.manage')],
   ['DELETE', '/members/:id', org('members.manage')],
+  ['DELETE', '/members/:id/2fa', org('members.manage')],
   ['GET', '/invites', org('members.manage')],
   ['POST', '/invites', org('members.manage')],
   ['DELETE', '/invites/:id', org('members.manage')],
@@ -120,6 +125,8 @@ const TABLE = [
   ['DELETE', '/teams/:id/members/:userId', org('members.manage')],
   ['POST', '/teams/:id/projects', org('members.manage')],
   ['DELETE', '/teams/:id/projects/:projectId', org('members.manage')],
+  ['POST', '/teams/:id/apps', org('members.manage')],
+  ['DELETE', '/teams/:id/apps/:repoName', org('members.manage')],
 
   // ---- app: view -------------------------------------------------------------------------------------------------
   ['GET', '/apps/:repoName', app('app.view')],
@@ -193,6 +200,8 @@ const TABLE = [
   // ---- team model: protected production, forks, requests ------------------------------------------------------------
   ['GET', '/apps/:repoName/protection', app('app.view')],
   ['PUT', '/apps/:repoName/protection', app('app.deploy.production')],
+  ['GET', '/apps/:repoName/preview-branches', app('app.view')],
+  ['PUT', '/apps/:repoName/preview-branches', app('app.manage')],
   ['GET', '/apps/:repoName/sources', app('app.view')],
   ['POST', '/apps/:repoName/sources', app('app.manage')],
   ['DELETE', '/apps/:repoName/sources/:id', app('app.manage')],

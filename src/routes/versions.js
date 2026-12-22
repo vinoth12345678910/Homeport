@@ -37,6 +37,9 @@ function findRollbackTarget(repoName, deploymentId) {
   if (!target) return { status: 404, message: 'Target deployment not found' };
   if (target.repo_name !== repoName) return { status: 400, message: 'Deployment does not belong to this app' };
   if (target.state !== 'SUCCESS') return { status: 400, message: 'Can only roll back to a successful deployment' };
+  if (!safeRollout.isProductionDeployment(repoName, target)) {
+    return { status: 400, message: 'Can only roll back to a production deployment, not a preview' };
+  }
   return { target };
 }
 
@@ -154,8 +157,13 @@ router.post('/apps/:repoName/preflight', authMiddleware, apiRateLimiter, async (
   if (!validateRepoName(repoName)) return res.status(400).json({ message: 'Invalid repository name' });
   if (!requireAppOwnership(repoName, req.user.id)) return res.status(404).json({ message: 'App not found' });
 
-  const sourceDir = path.join(config.REPOS_BASE_PATH, repoName, 'source');
-  if (!fs.existsSync(sourceDir)) return res.status(404).json({ message: 'No source checked out yet; deploy the app first' });
+  let sourceDir = null;
+  try {
+    const checkout = fs.realpathSync(path.join(config.REPOS_BASE_PATH, repoName, 'source'));
+    const folder = fs.realpathSync(path.join(checkout, (appConfigService.getAppConfig(repoName) || {}).root_dir || ''));
+    if (folder === checkout || folder.startsWith(checkout + path.sep)) sourceDir = folder; // a link in the repository must not lead out of it
+  } catch { /* not there */ }
+  if (!sourceDir) return res.status(404).json({ message: 'No source checked out yet; deploy the app first' });
   try {
     const report = runPreflight(sourceDir);
     // Add-on 1, Dependency CVE Gate. The app-wide request timeout is 10 s, so use a shorter budget.

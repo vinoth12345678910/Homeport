@@ -147,7 +147,7 @@ function collectChangedFiles(sourceDir, previousCommit, opts = {}) {
     try {
       content = usePrev
         ? git(sourceDir, ['diff', '-U3', previousCommit, head, '--', name], 1024 * 1024)
-        : fs.readFileSync(path.join(sourceDir, name), 'utf8');
+        : (fs.lstatSync(path.join(sourceDir, name)).isFile() ? fs.readFileSync(path.join(sourceDir, name), 'utf8') : null); // a link could lead to our own files
     } catch { omitted += 1; continue; }
     if (!content || content.includes('\0')) { omitted += 1; continue; }
     content = maskText(content);

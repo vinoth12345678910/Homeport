@@ -100,7 +100,7 @@ function serverUrl(flags) {
 function refreshTokenFrom(headers) {
   const all = typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : [headers.get('set-cookie') || ''];
   for (const c of all) {
-    const m = /(?:^|[,;\s])refreshToken=([^;,\s]+)/.exec(c || '');
+    const m = /(?:^|[,;\s])(?:__Host-)?refreshToken=([^;,\s]+)/.exec(c || '');
     if (m) return m[1];
   }
   return null;
@@ -111,7 +111,7 @@ async function renewSession(flags) {
   const sess = getSession(loadConfig(), url);
   if (!sess.refreshToken) return false;
   try {
-    const res = await fetch(`${url}/auth/refresh`, { method: 'POST', headers: { Cookie: `refreshToken=${sess.refreshToken}` } });
+    const res = await fetch(`${url}/auth/refresh`, { method: 'POST', headers: { Cookie: `refreshToken=${sess.refreshToken}; __Host-refreshToken=${sess.refreshToken}` } /* the second name is the one used over https */ });
     if (!res.ok) return false;
     const data = await res.json().catch(() => null);
     if (!data || !data.accessToken) return false;
@@ -292,7 +292,9 @@ async function cmdLogin(pos, flags) {
   const username = flags.username || await ask('Username: ');
   const password = flags.password || await ask('Password: ', true);
   const capture = {};
-  const res = await api('POST', '/auth/login', { body: { username, password }, flags: { ...flags, url }, auth: false, capture });
+  const signIn = (code) => api('POST', '/auth/login', { body: { username, password, ...(code ? { code } : {}) }, flags: { ...flags, url }, auth: false, capture });
+  let res = await signIn(flags.code);
+  if (res.two_factor_required) res = await signIn(await ask('Code from your authenticator app (or a backup code): '));
   const token = res.accessToken || res.token;
   if (!token) die('Server did not return an access token');
   saveSession(url, { token, refreshToken: capture.refreshToken || null, username: res.user?.username || username });
@@ -713,7 +715,7 @@ Usage:
   sentinel status                                      Show server health and login status
 
   sentinel signup [url] [--invite <token>]             Create owner (first user) or invited account
-  sentinel login  [url]                                Log in and save session token
+  sentinel login  [url] [--code 123456]                Log in and save session token (asks for a phone code if you use one)
 
   sentinel apps                                        List your apps
   sentinel deploy <github-url|app> [--branch main] [--port 3000] [--public]

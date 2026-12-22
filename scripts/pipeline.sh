@@ -35,6 +35,8 @@ else
         *) IS_PREVIEW=true ;;
     esac
 fi
+# The server knows which it is and says so; the rule above is for a pipeline started by hand.
+case "${DEPLOY_KIND:-}" in preview) IS_PREVIEW=true ;; production) IS_PREVIEW=false ;; esac
 if [ "$IS_PREVIEW" = true ]; then
     # Same rules as slugify() in src/services/previewNaming.js (a test keeps them identical).
     PREVIEW_SLUG=$(printf '%s' "$BRANCH" | sed 's/[^a-zA-Z0-9-]/-/g' | sed 's/--*/-/g' | sed 's/^-//;s/-$//' | tr '[:upper:]' '[:lower:]' | cut -c1-40 | sed 's/-$//')
@@ -49,6 +51,12 @@ REPO_NAME_LOWER=$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')
 if [ "$REPO_NAME_LOWER" = "sentinel" ]; then
     IS_SENTINEL=true
     log_info "Detected Sentinel self-deploy — using PM2 path"
+    # This path replaces the running Sentinel on the server itself: never with a branch nobody approved
+    if [ "$IS_PREVIEW" = true ]; then
+        log_error "Sentinel itself has no previews: only its production branch is deployed"
+        update_state "FAILED" "Sentinel itself has no previews: only its production branch is deployed"
+        exit 1
+    fi
 fi
 
 log_info "Pipeline started for $REPO_NAME (deployment: $DEPLOYMENT_ID)"
@@ -130,6 +138,12 @@ run_step "Clone/Pull" ./clone_pull.sh "$REPO_NAME" "$REPO_URL" "$COMMIT_HASH" "$
     exit 1
 }
 
+if [ -n "${APP_ROOT_DIR:-}" ] && ! app_source_dir "$REPO_NAME" >/dev/null; then
+    log_error "The folder $APP_ROOT_DIR was not found in this repository"
+    update_state "FAILED_AT_CLONE" "The folder \"$APP_ROOT_DIR\" was not found in this repository"
+    exit 1
+fi
+
 # Pre-flight Guard (GUARD_MODE=off|warn|block, default warn). Fail-open: only an explicit
 # block (exit 3, block mode) stops the deploy; a crash of the guard itself never does.
 log_info "Stage 1b: Pre-flight Guard"
@@ -137,7 +151,11 @@ GUARD_RC=0
 GUARD_ENV_FILE="$ENV_FILE" run_step "Preflight" ./preflight.sh "$REPO_NAME" "$DEPLOYMENT_ID" || GUARD_RC=$?
 if [ "$GUARD_RC" -eq 3 ]; then
     log_error "Pre-flight Guard blocked this deployment — see [GUARD] lines above"
-    update_state "FAILED_AT_PREFLIGHT" "Pre-flight Guard found blocking issues (for example committed secrets)"
+    GUARD_REASON_FILE="$(preflight_reason_file "$REPO_NAME" "$DEPLOYMENT_ID")"
+    GUARD_REASON="$(head -c 2048 "$GUARD_REASON_FILE" 2>/dev/null | tr '[:cntrl:]' ' ' || true)"
+    rm -f "$GUARD_REASON_FILE"
+    [ -n "${GUARD_REASON// /}" ] || GUARD_REASON="Pre-flight Guard blocked this deployment; see the [GUARD] lines in the deploy log"
+    update_state "FAILED_AT_PREFLIGHT" "$GUARD_REASON"
     exit 1
 elif [ "$GUARD_RC" -ne 0 ]; then
     log_warn "Pre-flight Guard error (exit $GUARD_RC) — continuing without it"
@@ -156,7 +174,7 @@ if [ "$IS_SENTINEL" = true ]; then
     fi
 else
     log_info "Stage 2: Building Docker image"
-    run_step "Build" ./build.sh "$REPO_NAME" "$DEPLOYMENT_ID" || {
+    BUILD_ENV_FILE="$ENV_FILE" run_step "Build" ./build.sh "$REPO_NAME" "$DEPLOYMENT_ID" || {
         log_error "Build failed"
         exit 1
     }
@@ -178,7 +196,7 @@ else
     if [ "$DEPLOY_EXIT" -ne 0 ] && [ "$IS_PREVIEW" = true ]; then
         # A failed preview is removed; there is nothing to roll back and production must stay untouched.
         log_error "Preview deploy failed — removing the preview container (production is untouched)"
-        docker rm -f "${REPO_NAME}-pv-${PREVIEW_SLUG}" >/dev/null 2>&1 || true
+        remove_helper "${REPO_NAME}-pv-${PREVIEW_SLUG}" || true
         update_state "FAILED_AT_DEPLOY"
         exit 1
     fi
@@ -197,7 +215,7 @@ else
     run_step "Verify" ./verify.sh "$REPO_NAME" "$DEPLOYMENT_ID" "$HEALTH_URL" || VERIFY_EXIT=$?
     if [ "$VERIFY_EXIT" -ne 0 ] && [ "$IS_PREVIEW" = true ]; then
         log_error "Preview verification failed — removing the preview container (production is untouched)"
-        docker rm -f "${REPO_NAME}-pv-${PREVIEW_SLUG}" >/dev/null 2>&1 || true
+        remove_helper "${REPO_NAME}-pv-${PREVIEW_SLUG}" || true
         update_state "FAILED_AT_VERIFY"
         exit 1
     fi
@@ -241,12 +259,30 @@ BASE_DOMAIN="${BASE_DOMAIN:-}"
 ROUTING_MODE="${ROUTING_MODE:-nginx}"
 [ -n "$BASE_DOMAIN" ] || ROUTING_MODE="none"
 REPO_LOWER=$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')
+if [ "$IS_PREVIEW" = false ] && [ -n "${APP_DOMAIN+set}" ]; then
+    # The address may have been changed while this deploy was building: use the one the app has now
+    CURRENT_DOMAIN=$(echo "$APP_DATA" | python3 -c "import sys,json; print(json.load(sys.stdin).get('domain') or '')" 2>/dev/null || echo "")
+    [ -z "$CURRENT_DOMAIN" ] || APP_DOMAIN="$CURRENT_DOMAIN"
+    # No address of its own, but a domain of its own: serve it there
+    if [ -z "$APP_DOMAIN" ] && [ -n "$CUSTOM_DOMAINS" ]; then
+        APP_DOMAIN="${CUSTOM_DOMAINS%%,*}"
+        case "$CUSTOM_DOMAINS" in *,*) CUSTOM_DOMAINS="${CUSTOM_DOMAINS#*,}" ;; *) CUSTOM_DOMAINS="" ;; esac
+    fi
+fi
+# The app's own address, chosen by Sentinel (an owner may have changed the name). Set but empty: another app has that name.
+APP_DOMAIN="${APP_DOMAIN-${REPO_LOWER}.${BASE_DOMAIN}}"
 
 NGINX_DOMAIN=""
 if [ "$ROUTING_MODE" = "none" ]; then
     log_info "No base domain is set (Admin, Domain): $REPO_NAME is reachable on port $HOST_PORT"
+elif [ "$IS_PREVIEW" = false ] && [ -z "$APP_DOMAIN" ]; then
+    log_warn "The name of $REPO_NAME is already used by another app: it is reachable on port $HOST_PORT only"
+    ROUTING_MODE="none"
+elif [ "$IS_PREVIEW" = true ] && [ -n "${PREVIEW_DOMAIN+set}" ] && [ -z "$PREVIEW_DOMAIN" ]; then
+    log_warn "The address of this preview is already in use: it is reachable on port $HOST_PORT only"
+    ROUTING_MODE="none"
 elif [ "$IS_PREVIEW" = true ]; then
-    PREVIEW_DOMAIN="${PREVIEW_SLUG}--${REPO_LOWER}.${BASE_DOMAIN}"
+    PREVIEW_DOMAIN="${PREVIEW_DOMAIN:-${PREVIEW_SLUG}--${REPO_LOWER}.${BASE_DOMAIN}}"
     log_info "Preview domain: $PREVIEW_DOMAIN"
     if [ "$ROUTING_MODE" = "tunnel" ]; then
         NGINX_DOMAIN="$PREVIEW_DOMAIN"
@@ -255,11 +291,11 @@ elif [ "$IS_PREVIEW" = true ]; then
     else NGINX_DOMAIN=$(run_step "Nginx-Config" ./nginx-config.sh "$REPO_NAME" "$HOST_PORT" "$PREVIEW_DOMAIN" || echo ""); fi
 else
     if [ "$ROUTING_MODE" = "tunnel" ]; then
-        NGINX_DOMAIN="${REPO_LOWER}.${BASE_DOMAIN}"
+        NGINX_DOMAIN="$APP_DOMAIN"
         # Docker install: nginx inside the container sits between the tunnel and the app, which is what makes canary and
         # blue-green possible there ("main" records this config for Canary).
         [ "${INTERNAL_NGINX:-0}" = "1" ] && { run_step "Nginx-Config" ./nginx-config.sh "$REPO_NAME" "$HOST_PORT" "$NGINX_DOMAIN" main >/dev/null || log_warn "Could not configure nginx: canary and blue-green are unavailable for this app"; }
-    else NGINX_DOMAIN=$(run_step "Nginx-Config" ./nginx-config.sh "$REPO_NAME" "$HOST_PORT" "" || echo ""); fi
+    else NGINX_DOMAIN=$(run_step "Nginx-Config" ./nginx-config.sh "$REPO_NAME" "$HOST_PORT" "$APP_DOMAIN" main || echo ""); fi
 fi
 
 SSL_ENABLED=0

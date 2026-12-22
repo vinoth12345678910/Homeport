@@ -7,7 +7,7 @@
 //   viewer     read-only on apps they were granted; never sees environment variable values
 //
 // "Reach" is separate from "permission": an app is reachable by an owner, by the user who created it
-// (app_configs.user_id) and by users with an app_access grant. No reach -> the app does not exist for you (404).
+// (app_configs.user_id), by users with an app_access grant and by the people of a team that has the app. No reach -> the app does not exist for you (404).
 
 const { getDb } = require('../db');
 
@@ -58,9 +58,9 @@ function getOrg() {
 
 /** Fresh user record from the database (the token's role claim is never trusted). */
 function loadUser(id) {
-  const row = getDb().prepare('SELECT id, username, role FROM users WHERE id = ?').get(id);
+  const row = getDb().prepare('SELECT id, username, role, sessions_from FROM users WHERE id = ?').get(id);
   if (!row) return null;
-  return { id: row.id, username: row.username, role: normalizeRole(row.role), org_id: orgId() };
+  return { id: row.id, username: row.username, role: normalizeRole(row.role), org_id: orgId(), sessions_from: row.sessions_from || 0 };
 }
 
 function isAdminKeyUser(user) {
@@ -80,8 +80,13 @@ function isCreator(user, repoName) {
   return !!row && row.user_id != null && row.user_id === user.id;
 }
 
+/** Given this app directly (invite or Access tab), or through a team. Looked up live, so leaving a team ends it at once. */
 function hasGrant(user, repoName) {
-  return !!getDb().prepare('SELECT 1 FROM app_access WHERE repo_name = ? AND user_id = ?').get(repoName, user.id);
+  return !!getDb().prepare(`
+    SELECT 1 FROM app_access WHERE repo_name = ? AND user_id = ?
+    UNION ALL
+    SELECT 1 FROM team_apps ta JOIN team_members tm ON tm.team_id = ta.team_id WHERE ta.repo_name = ? AND tm.user_id = ?
+  `).get(repoName, user.id, repoName, user.id);
 }
 
 /** Can this user reach (see at all) this app? */
@@ -93,7 +98,7 @@ function hasAppAccess(user, repoName) {
 
 /** Same, from a user id (used by the older route files that only have req.user.id). */
 function hasAppAccessById(userId, repoName) {
-  if (userId === 0) return true; // admin API key
+  if (userId === 0) return appExists(repoName); // admin API key
   const user = loadUser(userId);
   return hasAppAccess(user, repoName);
 }
@@ -145,8 +150,11 @@ function listAccessibleApps(user) {
     SELECT repo_name FROM app_configs WHERE user_id = ?
     UNION
     SELECT repo_name FROM app_access WHERE user_id = ? AND repo_name IN (SELECT repo_name FROM app_configs)
+    UNION
+    SELECT ta.repo_name FROM team_apps ta JOIN team_members tm ON tm.team_id = ta.team_id
+    WHERE tm.user_id = ? AND ta.repo_name IN (SELECT repo_name FROM app_configs)
     ORDER BY repo_name
-  `).all(user.id, user.id).map((r) => r.repo_name);
+  `).all(user.id, user.id, user.id).map((r) => r.repo_name);
 }
 
 /** What the frontend needs to hide buttons: role, role permissions and per-app permissions. */

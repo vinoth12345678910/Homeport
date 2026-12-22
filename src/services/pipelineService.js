@@ -4,6 +4,7 @@ const path = require('path');
 const config = require('../config');
 const logger = require('./loggerService');
 const deploymentService = require('./deploymentService');
+const { isProductionBranch } = require('./previewNaming');
 
 const PIPELINE_TIMEOUT = 600000;
 const GIT_BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
@@ -51,12 +52,27 @@ function trigger(repoName, deploymentId, repoUrl, commitHash, hostPort, containe
   const envFile = getEnvFilePath(repoName, opts.envKind || 'production');
   const logDir = path.join(config.REPOS_BASE_PATH, repoName, 'logs');
   const logFile = path.join(logDir, 'pipeline.log');
+  const productionBranch = (require('./teamService').appSettings(repoName) || {}).production_branch || '';
+  // Record what pipeline.sh will decide (same rule as its IS_PREVIEW): only production deployments can be rolled back to.
+  // The caller knows (envKind); the name alone can mislead: a fork's preview may be called like the production branch.
+  const preview = opts.envKind ? opts.envKind !== 'production' : (productionBranch ? (branch || 'main') !== productionBranch : !isProductionBranch(branch));
+  const domainService = require('./domainService');
+  try {
+    deploymentService.patch(deploymentId, { preview });
+  } catch (err) {
+    // Best effort: without the stamp the rollback guards fall back to the branch rule
+    logger.log(repoName, 'WARN', deploymentId, `Could not record preview=${preview} on the deployment: ${err.message}`);
+  }
 
   const env = Object.assign({}, process.env, {
     BACKEND_URL: config.BACKEND_URL,
     SENTINEL_API_KEY: config.SENTINEL_API_KEY,
     REPOS_DIR: toPosix(config.REPOS_BASE_PATH),
     BASE_DOMAIN: config.BASE_DOMAIN,
+    APP_DOMAIN: require('./domainService').automaticDomain(repoName) || '', // the app's own address; empty = it has none
+    DEPLOY_KIND: preview ? 'preview' : 'production',
+    PREVIEW_DOMAIN: preview ? domainService.previewDomain(repoName, branch) || '' : '', // empty = none, or the name is in use
+    APP_ROOT_DIR: ((require('./appConfigService').getAppConfig(repoName) || {}).root_dir) || '', // the folder of the repository to build; empty = all of it
     NODE_BIN: toPosix(process.execPath), // the Pre-flight Guard runs with the same node as the server
     ROLLBACK_TARGET_IMAGE: '', // a normal deploy must never inherit a rollback target
     // Private repositories: the person's GitHub token reaches git through the environment only (never a URL or a file).
@@ -65,7 +81,7 @@ function trigger(repoName, deploymentId, repoUrl, commitHash, hostPort, containe
     ROUTING_MODE: require('./domainService').routingMode(),
     // The app's own production branch (empty = main or master), and the real git branch to check out when the
     // deploy's name differs from it (a fork's preview is named "<owner>-<branch>").
-    PRODUCTION_BRANCH: (require('./teamService').appSettings(repoName) || {}).production_branch || '',
+    PRODUCTION_BRANCH: productionBranch,
     GIT_BRANCH: /^[A-Za-z0-9._/-]{1,100}$/.test(opts.gitBranch || '') && !String(opts.gitBranch).startsWith('-') && !String(opts.gitBranch).includes('..') ? opts.gitBranch : '',
     // Only "source" or "source-<slug>": it becomes a folder name inside the app's directory.
     SOURCE_SUBDIR: /^source(-[a-z0-9-]{1,60})?$/.test(opts.sourceSubdir || '') ? opts.sourceSubdir : 'source',

@@ -249,4 +249,68 @@ function runPreflight(sourceDir, { requireDockerfile = true } = {}) {
   };
 }
 
-module.exports = { scanSecrets, scanDockerfile, runPreflight };
+const SECRET_RULE_NAMES = new Set(SECRET_RULES.map((r) => r.rule));
+const MAX_FIELD = 120;
+const MAX_REASON = 500;
+
+// Cuts by code point, so a multi-byte character is never split.
+function cut(text, max) {
+  const chars = Array.from(text);
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`;
+}
+
+// Finding fields come from the scanned repository: one line of plain text, of bounded length. Besides control
+// characters, zero-width, line/paragraph separator and bidi control characters are replaced, so a name cannot look
+// different from what it is.
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
+function clean(value) {
+  return cut(String(value ?? '').replace(UNSAFE_CHARS, ' '), MAX_FIELD);
+}
+
+// " in <file>[:line]", or '' when the finding names no file.
+function where(f) {
+  const file = clean(f.file);
+  if (!file) return '';
+  return Number.isInteger(f.line) && f.line > 0 ? ` in ${file}:${f.line}` : ` in ${file}`;
+}
+
+// Category key and entry text per finding. Only rule, file, line, package and version are read, never `message`,
+// so no scanned text reaches the reason.
+function categorise(f) {
+  if (SECRET_RULE_NAMES.has(f.rule)) return ['secret', `committed secret: ${clean(f.rule)}${where(f)}`];
+  if (f.rule === 'no-dockerfile') return ['no-dockerfile', 'no Dockerfile at the repository root'];
+  if (f.rule === 'vulnerable-dependency') {
+    const version = clean(f.version);
+    const what = f.package ? ` ${clean(f.package)}${version ? `@${version}` : ''}` : where(f);
+    return ['vulnerable-dependency', `vulnerable dependency:${what}`];
+  }
+  return [`rule:${f.rule}`, `${clean(f.rule)}:${where(f)}`];
+}
+
+const CATEGORY_ORDER = ['secret', 'no-dockerfile', 'vulnerable-dependency'];
+
+/**
+ * The failure reason for a blocked deploy: each blocking category once, with its first finding and a count of the
+ * rest. Known categories come first in a fixed order, then other rules in the order first seen.
+ * Returns '' when the report has no blocking findings.
+ */
+function describeBlocking(report) {
+  const blocking = report && Array.isArray(report.blocking) ? report.blocking : [];
+  const groups = new Map();
+  for (const f of blocking) {
+    if (!f || typeof f !== 'object') continue;
+    const [key, text] = categorise(f);
+    const group = groups.get(key);
+    if (group) group.more++;
+    else groups.set(key, { text, more: 0 });
+  }
+  if (groups.size === 0) return '';
+  const keys = [...CATEGORY_ORDER.filter((k) => groups.has(k)), ...[...groups.keys()].filter((k) => !CATEGORY_ORDER.includes(k))];
+  const entries = keys.map((k) => {
+    const { text, more } = groups.get(k);
+    return more ? `${text} (+${more} more)` : text;
+  });
+  return cut(`Pre-flight Guard blocked this deployment: ${entries.join('; ')}`, MAX_REASON);
+}
+
+module.exports = { scanSecrets, scanDockerfile, runPreflight, describeBlocking };

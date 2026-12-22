@@ -13,6 +13,8 @@ const { allocatePort, reusablePreviewPort } = require('../services/portAllocator
 const { previewContainerName, slugify } = require('../services/previewNaming');
 const teamService = require('../services/teamService');
 const approvalService = require('../services/approvalService');
+const domainService = require('../services/domainService');
+const containerGuard = require('../services/containerGuard');
 const fs = require('fs');
 const path = require('path');
 
@@ -80,19 +82,43 @@ router.post('/webhook', webhookRateLimiter, express.raw({ type: 'application/jso
     logger.log(repoName, 'WARN', '-', `Ignored a push from ${fullName}: it is not a connected source of this app`);
     return res.status(202).json({ message: 'Ignored: this repository is not connected to the app' });
   }
+  // "sentinel" runs on the server itself, the others are names of helper containers (see routes/github.js)
+  // An app that differs only in upper and lower case would share the first one's images and address.
+  if (source.status === 'new' && (containerGuard.nameProblem(repoName) || containerGuard.isSentinelName(repoName)
+    || appConfigService.getAllAppConfigs().some((a) => a.repo_name.toLowerCase() === repoName.toLowerCase()))) {
+    logger.log(repoName, 'WARN', '-', `Ignored a push from ${fullName}: an app cannot be created with this name by a push`);
+    return res.status(202).json({ message: 'Ignored: an app with this name cannot be created by a push' });
+  }
   const fork = source.status === 'known' && source.kind === 'fork';
-  const appName = source.status === 'known' ? source.repo_name : repoName;
   // A fork's preview is named after its owner so two people's branches never collide; its code lives in its own folder.
   const previewKey = fork ? teamService.forkPreviewKey(fullName, branch) : branch;
   const sourceSubdir = fork ? `source-fork-${slugify(fullName.split('/')[0])}` : 'source';
 
+  // One repository can hold several apps, each built from its own folder: a push goes to all of them.
+  const names = source.status === 'known' ? source.repo_names || [source.repo_name] : [repoName];
+  const push = { payload, repoName, branch, fullName, source, fork, previewKey, sourceSubdir };
+  const results = [];
+  for (const appName of names) {
+    try { results.push({ repo_name: appName, ...(await handlePush(appName, push)) }); } catch (err) {
+      logger.log(appName, 'ERROR', '-', `Push not handled: ${err.message}`); // the other apps still get it
+      results.push({ repo_name: appName, status: 500, body: { message: 'Failed to handle the push' } });
+    }
+  }
+  if (results.length === 1) return res.status(results[0].status).json(results[0].body);
+  return res.status(results.some((r) => r.status < 400) ? 200 : results[0].status).json({ apps: results.map((r) => ({ repo_name: r.repo_name, ...r.body })) });
+});
+
+const reply = (status, body) => ({ status, body });
+
+/** Do what a push (or a deleted branch) means for one app. Resolves to { status, body }. */
+async function handlePush(appName, { payload, repoName, branch, fullName, source, fork, previewKey, sourceSubdir }) {
   // Handle branch deletion — clean up preview
   if (payload.deleted) {
     logger.log(appName, 'INFO', '-', `Branch deleted: ${branch}${fork ? ` (fork ${fullName})` : ''}`);
     const app = appConfigService.getAppConfig(appName);
     if (fork || !teamService.isProduction(appName, branch)) {
       // Remove the preview container and its state even when the preview was never registered (no nginx on this host).
-      require('child_process').execFile('docker', ['rm', '-f', previewContainerName(appName, previewKey)], () => {});
+      containerGuard.removePreview(appName, previewContainerName(appName, previewKey));
       try {
         fs.rmSync(path.join(config.REPOS_BASE_PATH, appName, 'previews', slugify(previewKey)), { recursive: true, force: true });
       } catch { /* nothing to remove */ }
@@ -100,37 +126,46 @@ router.post('/webhook', webhookRateLimiter, express.raw({ type: 'application/jso
     if (app && app.previews && app.previews[previewKey]) {
       const prev = app.previews[previewKey];
       logger.log(appName, 'INFO', '-', `Cleaning up preview for ${previewKey} (port ${prev.host_port})`);
+      // Remove preview from app config first (the container was removed above): routing is re-applied from the config
+      const previews = app.previews || {};
+      delete previews[previewKey];
+      appConfigService.updateAppConfig(appName, { previews });
       // Remove nginx config and Cloudflare route
       if (prev.domain) {
         require('../services/domainService').removePreviewRouting(appName, prev.domain);
       } else {
         require('../services/domainService').applyRouting(appName);
       }
-      // Remove preview from app config (the container was removed above)
-      const previews = app.previews || {};
-      delete previews[previewKey];
-      appConfigService.updateAppConfig(appName, { previews });
       logger.log(appName, 'INFO', '-', `Preview cleaned up for ${previewKey}`);
     }
-    return res.status(200).json({ message: 'Branch deletion handled' });
+    return reply(200, { message: 'Branch deletion handled' });
   }
 
   const commitHash = payload.after || '';
   if (commitHash && !/^[a-f0-9]{40}$/i.test(commitHash)) {
     logger.log(repoName, 'ERROR', '-', `Invalid commit hash format: ${commitHash}`);
-    return res.status(400).json({ message: 'Invalid commit hash' });
+    return reply(400, { message: 'Invalid commit hash' });
   }
 
   const pusher = payload.pusher ? payload.pusher.name : 'unknown';
-  const repoUrl = payload.repository && (payload.repository.clone_url || payload.repository.html_url) || '';
+  const sentUrl = payload.repository && (payload.repository.clone_url || payload.repository.html_url) || '';
+  // What is built is the repository that was recognised above, never another address the payload may carry
+  const known = source.status === 'known' ? (appConfigService.getAppConfig(appName) || {}).repo_url : '';
+  const repoUrl = teamService.validFullName(fullName) ? `https://github.com/${fullName}.git` : (known || sentUrl);
   if (repoUrl && !repoUrl.startsWith('https://github.com/')) {
     logger.log(repoName, 'ERROR', '-', `Invalid repository URL (not github.com): ${repoUrl}`);
-    return res.status(400).json({ message: 'Repository URL must be from github.com' });
+    return reply(400, { message: 'Repository URL must be from github.com' });
   }
 
   // A fork's push is always a preview, even if the branch is called main. Production is the upstream's production branch.
   const isProd = !fork && teamService.isProduction(appName, branch);
   const isPreview = !isProd;
+
+  // An app can choose which branches get a preview (Settings, Previews). A push to any other branch builds nothing.
+  if (isPreview && !fork && !teamService.previewBranchSelected(appName, branch)) {
+    logger.log(appName, 'INFO', '-', `Ignored a push to ${branch}: this branch is not selected for previews`);
+    return reply(200, { message: 'Ignored: this branch is not selected for previews', ignored: true });
+  }
 
   try {
     const isNew = source.status === 'new';
@@ -143,22 +178,22 @@ router.post('/webhook', webhookRateLimiter, express.raw({ type: 'application/jso
       if (teamService.getMode() === 'team') teamService.setProtection(appName, { require_approval: true });
     }
     if (isProd) {
-      // An app gets <app>.<base domain> only when a base domain is set up (Admin, Domain). Otherwise it keeps its port.
-      if (config.BASE_DOMAIN) appConfigService.updateAppConfig(appName, { domain: `${appName.toLowerCase()}.${config.BASE_DOMAIN}` });
+      // An app gets its address (its name, or the one an owner chose) only when a base domain is set up (Admin, Domain). Otherwise it keeps its port.
+      if (config.BASE_DOMAIN) appConfigService.updateAppConfig(appName, { domain: domainService.automaticDomain(appName) });
       if (appName.toLowerCase() === 'sentinel') {
         appConfigService.updateAppConfig(appName, { is_sentinel: true, container_port: null });
       }
     }
   } catch (err) {
     logger.log(appName, 'ERROR', '-', `Failed to create app config: ${err.message}`);
-    return res.status(500).json({ message: 'Failed to create app config' });
+    return reply(500, { message: 'Failed to create app config' });
   }
 
   try {
     // Production in a team: an owner must approve first. Nothing is built or started yet.
     if (isProd && teamService.requiresApproval(appName)) {
       const request = approvalService.requestProduction({ repoName: appName, branch, commitHash, requestedBy: pusher, repoUrl });
-      return res.status(202).json({ deployment_id: request.deployment_id, state: request.state, is_preview: false, message: 'Waiting for an owner to approve' });
+      return reply(202, { deployment_id: request.deployment_id, state: request.state, is_preview: false, message: 'Waiting for an owner to approve' });
     }
 
     // GitHub redelivers (its Redeliver button, or a retry after a slow reply). While the same commit is still being
@@ -169,7 +204,7 @@ router.post('/webhook', webhookRateLimiter, express.raw({ type: 'application/jso
         d.branch === previewKey && d.commit_hash === commitHash && deploymentService.RUNNING_STATES.includes(d.state));
       if (running) {
         logger.log(appName, 'INFO', running.deployment_id, 'Duplicate webhook ignored: this commit is already deploying');
-        return res.status(200).json({ deployment_id: running.deployment_id, is_preview: isPreview, fork, duplicate: true });
+        return reply(200, { deployment_id: running.deployment_id, is_preview: isPreview, fork, duplicate: true });
       }
     }
 
@@ -208,11 +243,11 @@ router.post('/webhook', webhookRateLimiter, express.raw({ type: 'application/jso
       gitBranch: branch,
       gitUserId: source.status === 'known' ? source.user_id : null, // a fork is cloned with its owner's GitHub token
     });
-    res.status(200).json({ deployment_id: deployment.deployment_id, is_preview: isPreview, fork });
+    return reply(200, { deployment_id: deployment.deployment_id, is_preview: isPreview, fork });
   } catch (err) {
     logger.log(appName, 'ERROR', '-', `Deployment creation failed: ${err.message}`);
-    res.status(500).json({ message: 'Failed to create deployment' });
+    return reply(500, { message: 'Failed to create deployment' });
   }
-});
+}
 
 module.exports = router;

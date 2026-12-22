@@ -39,10 +39,12 @@ if [ -z "$NODE_BIN" ]; then
     exit 0
 fi
 
-SOURCE_DIR="$REPOS_DIR/$REPO_NAME/${SOURCE_SUBDIR:-source}"
+SOURCE_DIR=$(app_source_dir "$REPO_NAME") || SOURCE_DIR="$REPOS_DIR/$REPO_NAME/${SOURCE_SUBDIR:-source}"
 REPORT_DIR="$REPOS_DIR/$REPO_NAME/preflight"   # NOT deployments/: listAll() parses every .json there
 REPORT_FILE="$REPORT_DIR/$DEPLOYMENT_ID.json"
+REASON_FILE="$(preflight_reason_file "$REPO_NAME" "$DEPLOYMENT_ID")"   # written only when this run blocks
 mkdir -p "$REPORT_DIR"
+rm -f "$REASON_FILE"
 
 # Add-on 5 (Env Drift Check) compares what the code reads with the variables set for this deployment.
 # Only the path is passed; the CLI reads variable NAMES from it and never keeps the values.
@@ -57,7 +59,7 @@ OUT_FILE=$(mktemp)
 trap 'rm -f "$OUT_FILE"' EXIT
 
 GUARD_RC=0
-"$NODE_BIN" ./preflight-cli.js "$SOURCE_DIR" "$REPORT_FILE" "$GUARD_MODE" > "$OUT_FILE" 2>&1 || GUARD_RC=$?
+"$NODE_BIN" ./preflight-cli.js "$SOURCE_DIR" "$REPORT_FILE" "$GUARD_MODE" "$REASON_FILE" > "$OUT_FILE" 2>&1 || GUARD_RC=$?
 
 while IFS= read -r line; do
     log_info "$line"

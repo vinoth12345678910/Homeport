@@ -28,6 +28,8 @@ export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [code, setCode] = useState('')
+  const [askCode, setAskCode] = useState(false) // the password was right; this account also wants a code from the phone
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const { login, register } = useAuth()
@@ -48,13 +50,16 @@ export default function LoginPage() {
     e.preventDefault()
     setError('')
     if (!username || !password) { setError('Please fill in all fields.'); return }
+    if (askCode && !code.trim()) { setError('Enter the code from your phone.'); return }
     setLoading(true)
     try {
-      const ok = await login(username, password)
-      if (ok) router.push('/dashboard')
+      const ok = await login(username, password, askCode ? code : undefined)
+      if (ok === 'code') setAskCode(true)
+      else if (ok) router.push('/dashboard')
       else setError('Invalid credentials.')
     } catch (err) {
       setError(err.message || 'Login failed.')
+      setCode('')
     } finally { setLoading(false) }
   }
 
@@ -142,7 +147,7 @@ export default function LoginPage() {
                   <button
                     key={k}
                     type="button"
-                    onClick={() => { setTab(k); setError('') }}
+                    onClick={() => { setTab(k); setError(''); setAskCode(false); setCode('') }}
                     className={`relative z-10 py-2.5 rounded-full text-[14px] font-semibold transition-colors cursor-pointer ${tab === k ? 'text-paper' : 'text-ink-2 hover:text-ink'}`}
                   >
                     {tab === k && (
@@ -154,10 +159,10 @@ export default function LoginPage() {
               </div>
 
               <h2 className="mt-10 font-display font-extrabold tracking-[-0.045em] leading-[0.95] text-[44px]">
-                {isLogin ? 'Sign in to the tower.' : 'Join the flight crew.'}
+                {!isLogin ? 'Join the flight crew.' : askCode ? 'Check your phone.' : 'Sign in to the tower.'}
               </h2>
               <p className="mt-3 text-[16px] text-ink-2">
-                {isLogin ? 'Your apps, deploys and black boxes are waiting.' : 'One account, every app on your server.'}
+                {!isLogin ? 'One account, every app on your server.' : askCode ? 'Type the 6-digit code from your authenticator app. Lost your phone? Use a backup code.' : 'Your apps, deploys and black boxes are waiting.'}
               </p>
 
               <AnimatePresence>
@@ -176,7 +181,7 @@ export default function LoginPage() {
 
               <AnimatePresence mode="wait">
                 <motion.form
-                  key={tab}
+                  key={askCode ? 'code' : tab}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
@@ -184,6 +189,9 @@ export default function LoginPage() {
                   onSubmit={isLogin ? handleLogin : handleRegister}
                   className="mt-8 space-y-5"
                 >
+                  {isLogin && askCode ? (
+                    <Field label="Code" type="text" autoComplete="one-time-code" autoFocus maxLength={16} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value)} />
+                  ) : (<>
                   <Field label="Username" type="text" autoComplete="username" placeholder={isLogin ? 'Your username' : 'Choose a username'} value={username} onChange={(e) => setUsername(e.target.value)} />
                   {!isLogin && (
                     <Field label="Email" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -192,13 +200,19 @@ export default function LoginPage() {
                   {!isLogin && (
                     <Field label="Confirm password" type="password" autoComplete="new-password" placeholder="Type it again" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
                   )}
+                  </>)}
                   <button type="submit" disabled={loading} className="btn-ink w-full justify-center !py-4 text-[16px] disabled:opacity-60 cursor-pointer">
                     {loading ? (isLogin ? 'Signing in…' : 'Creating account…') : (isLogin ? 'Sign in' : 'Create account')}
                     {!loading && <ArrowRight className="w-4 h-4" />}
                   </button>
+                  {isLogin && askCode && (
+                    <button type="button" onClick={() => { setAskCode(false); setCode(''); setPassword(''); setError('') }} className="w-full text-center text-[14px] font-semibold text-ink-2 hover:text-signal cursor-pointer">
+                      Use another account
+                    </button>
+                  )}
                 </motion.form>
               </AnimatePresence>
-              {isLogin && central && (
+              {isLogin && !askCode && central && (
                 <a href={api.centralStartUrl()} className="btn-ink mt-4 w-full justify-center !py-4 text-[16px] cursor-pointer">
                   Sign in with your Sentinel account
                 </a>

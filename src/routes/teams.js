@@ -4,7 +4,9 @@ const requireRole = require('../middleware/requireRole');
 const { getDb } = require('../db');
 const auditLogService = require('../services/auditLogService');
 const { apiRateLimiter } = require('../middleware/rateLimiter');
-const { cleanName, cleanDescription } = require('../middleware/validateInput');
+const { cleanName, cleanDescription, validateRepoName } = require('../middleware/validateInput');
+const accessService = require('../services/accessService');
+const teamService = require('../services/teamService');
 
 const router = express.Router();
 
@@ -36,10 +38,15 @@ router.post('/teams', authMiddleware, requireRole('admin'), apiRateLimiter, (req
   }
 });
 
+/** The apps everyone in this team can reach. */
+function teamApps(teamId) {
+  return getDb().prepare('SELECT repo_name FROM team_apps WHERE team_id = ? ORDER BY repo_name').all(teamId).map((r) => r.repo_name);
+}
+
 // Owners (and the admin API key) see every team. Everyone else sees only the teams they belong to: a team lists people's
 // emails and projects, which other roles have no business reading (a viewer could otherwise read all of it).
 function seesAllTeams(user) {
-  return user.id === 0 || require('../services/accessService').normalizeRole(user.role) === 'owner';
+  return user.id === 0 || accessService.normalizeRole(user.role) === 'owner';
 }
 
 router.get('/teams', authMiddleware, apiRateLimiter, (req, res) => {
@@ -47,7 +54,7 @@ router.get('/teams', authMiddleware, apiRateLimiter, (req, res) => {
     const db = getDb();
     const all = seesAllTeams(req.user);
     const teams = db.prepare(`
-      SELECT t.*, COUNT(tm.id) as member_count
+      SELECT t.*, COUNT(tm.id) as member_count, (SELECT COUNT(*) FROM team_apps ta WHERE ta.team_id = t.id) as app_count
       FROM teams t
       LEFT JOIN team_members tm ON tm.team_id = t.id
       ${all ? '' : 'WHERE t.id IN (SELECT team_id FROM team_members WHERE user_id = ?)'}
@@ -76,6 +83,8 @@ router.get('/teams/:id', authMiddleware, apiRateLimiter, (req, res) => {
       JOIN users u ON u.id = tm.user_id
       WHERE tm.team_id = ?
     `).all(req.params.id);
+
+    team.apps = teamApps(team.id);
 
     // Inside a team a member sees the people, but only the projects they own themselves (as GET /projects/:id does).
     team.projects = db.prepare(`
@@ -124,7 +133,9 @@ router.delete('/teams/:id', authMiddleware, requireRole('admin'), apiRateLimiter
     const db = getDb();
     const team = db.prepare('SELECT * FROM teams WHERE id = ?').get(req.params.id);
     if (!team) return res.status(404).json({ message: 'Team not found' });
+    const apps = teamApps(team.id);
     db.prepare('DELETE FROM teams WHERE id = ?').run(req.params.id);
+    apps.forEach(teamService.dropLostForks);
     auditLogService.log(req.user, 'team.delete', 'team', team.id, { name: team.name });
     res.json({ message: 'Team deleted' });
   } catch (err) {
@@ -164,6 +175,7 @@ router.delete('/teams/:id/members/:userId', authMiddleware, requireRole('admin')
     const db = getDb();
     const resDel = db.prepare('DELETE FROM team_members WHERE team_id = ? AND user_id = ?').run(req.params.id, req.params.userId);
     if (resDel.changes === 0) return res.status(404).json({ message: 'Team member not found' });
+    teamApps(req.params.id).forEach(teamService.dropLostForks);
     auditLogService.log(req.user, 'team.remove_member', 'team', req.params.id, { user_id: req.params.userId });
     res.json({ message: 'Member removed' });
   } catch (err) {
@@ -196,6 +208,35 @@ router.delete('/teams/:id/projects/:projectId', authMiddleware, requireRole('adm
     if (resDel.changes === 0) return res.status(404).json({ message: 'Team project not found' });
     auditLogService.log(req.user, 'team.remove_project', 'team', req.params.id, { project_id: req.params.projectId });
     res.json({ message: 'Project removed' });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+router.post('/teams/:id/apps', authMiddleware, requireRole('admin'), apiRateLimiter, (req, res) => {
+  try {
+    const db = getDb();
+    const team = db.prepare('SELECT id FROM teams WHERE id = ?').get(req.params.id);
+    if (!team) return res.status(404).json({ message: 'Team not found' });
+    const repoName = req.body && req.body.repo_name;
+    if (typeof repoName !== 'string' || !validateRepoName(repoName)) return res.status(400).json({ message: 'repo_name is required' });
+    if (!accessService.appExists(repoName)) return res.status(404).json({ message: 'App not found' });
+    db.prepare('INSERT OR IGNORE INTO team_apps (team_id, repo_name) VALUES (?, ?)').run(team.id, repoName);
+    auditLogService.log(req.user, 'team.add_app', 'team', team.id, { repo_name: repoName });
+    res.status(201).json({ message: 'App added' });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+router.delete('/teams/:id/apps/:repoName', authMiddleware, requireRole('admin'), apiRateLimiter, (req, res) => {
+  try {
+    const { id, repoName } = req.params;
+    const removed = getDb().prepare('DELETE FROM team_apps WHERE team_id = ? AND repo_name = ?').run(id, repoName);
+    if (removed.changes === 0) return res.status(404).json({ message: 'Team app not found' });
+    teamService.dropLostForks(repoName);
+    auditLogService.log(req.user, 'team.remove_app', 'team', id, { repo_name: repoName });
+    res.json({ message: 'App removed' });
   } catch (err) {
     fail(res, err);
   }

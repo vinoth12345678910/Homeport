@@ -19,6 +19,13 @@ if [ -f "$REPO_DIR/quarantined.txt" ]; then
     update_state "FAILED_AT_DEPLOY" "App is quarantined"
     exit 1
 fi
+# Before any container is stopped or started: a bad bind address must never cost the running version its uptime.
+app_bind_host >/dev/null || { update_state "FAILED_AT_DEPLOY" "APP_BIND_HOST must be an IP address like 127.0.0.1"; exit 1; }
+if ! container_is_ours "$REPO_NAME"; then
+    log_error "A container called $REPO_NAME already runs on this server and is not Sentinel's: it is left alone"
+    update_state "FAILED_AT_DEPLOY" "This server already runs another container called $REPO_NAME. Rename the app."
+    exit 1
+fi
 BUILDS_DIR="$REPO_DIR/builds"
 BUILD_FILE="$BUILDS_DIR/current_build.txt"
 ACTIVE_CONTAINER_FILE="$REPO_DIR/active_container.txt"
@@ -51,7 +58,7 @@ if [ -n "${PREVIEW_SLUG:-}" ]; then
     PV_DIR="$REPO_DIR/previews/$PREVIEW_SLUG"
     mkdir -p "$PV_DIR" || { update_state "FAILED_AT_DEPLOY" "Cannot create preview directory"; exit 1; }
     log_info "Preview deploy: container $PV_NAME on port $HOST_PORT (production is not touched)"
-    docker rm -f "$PV_NAME" >/dev/null 2>&1 || true
+    remove_helper "$PV_NAME" || { update_state "FAILED_AT_DEPLOY" "This server already runs another container called $PV_NAME"; exit 1; }
     build_run_opts "$PV_NAME" "$HOST_PORT" "$CONTAINER_PORT" "$ENV_FILE"
     docker run "${RUN_OPTS[@]}" "$IMAGE_TAG" || { update_state "FAILED_AT_DEPLOY"; exit 1; }
     echo "$PV_NAME" > "$PV_DIR/container.txt"
@@ -92,7 +99,7 @@ if { [ "$DEPLOY_STRATEGY" = "canary" ] || [ "$DEPLOY_STRATEGY" = "bluegreen" ]; 
         if [ -z "$CANARY_PORT" ]; then
             log_warn "Canary: no free port — deploying normally"
         else
-            docker rm -f "$CANARY_NAME" >/dev/null 2>&1 || true   # leftover of an earlier canary
+            remove_helper "$CANARY_NAME" || { update_state "FAILED_AT_DEPLOY" "This server already runs another container called $CANARY_NAME"; exit 1; }   # leftover of an earlier canary
             log_info "Canary: starting $CANARY_NAME on port $CANARY_PORT"
             build_run_opts "$CANARY_NAME" "$CANARY_PORT" "$CONTAINER_PORT" "$ENV_FILE"
             CANARY_OK=1
@@ -158,6 +165,7 @@ if [ "$SAFE_ROLLOUT" = "1" ] && [ -f "$ACTIVE_CONTAINER_FILE" ]; then
         if [ -z "$CAND_PORT" ]; then
             log_warn "Safe Rollout: no free port for a candidate — deploying directly"
         else
+            remove_helper "$CAND_NAME" || { update_state "FAILED_AT_DEPLOY" "This server already runs another container called $CAND_NAME"; exit 1; }
             cleanup_candidate() { docker rm -f "$CAND_NAME" >/dev/null 2>&1 || true; }
             trap cleanup_candidate EXIT
             trap 'exit 143' TERM INT

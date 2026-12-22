@@ -69,7 +69,7 @@ export default function InvitePage() {
             {state === 'ready' && info && (
               <form onSubmit={submit} style={{ display: 'grid', gap: 'var(--space-3, 16px)' }}>
                 <p className="text-sm" style={{ margin: 0 }}>
-                  You were invited as {ROLE_TEXT[info.role] || info.role}.
+                  You were invited as {ROLE_TEXT[info.role] || info.role}.{info.team ? ` You will join the team ${info.team}.` : ''}
                   <span className="text-muted"> The link works until {formatDate(info.expires_at)}.</span>
                 </p>
                 <div className="form-group">

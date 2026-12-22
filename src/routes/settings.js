@@ -43,13 +43,17 @@ router.put('/settings/domain', authMiddleware, apiRateLimiter, (req, res) => {
   if (process.env.BASE_DOMAIN) return res.status(409).json({ message: 'BASE_DOMAIN is set in the server environment; change it there' });
   const raw = req.body && req.body.base_domain;
   if (raw === null || raw === '') {
+    if (settingsService.baseDomain()) settingsService.set('last_base_domain', settingsService.baseDomain());
     settingsService.del('base_domain');
     auditLogService.log(req.user, 'settings.domain', 'settings', 'base_domain', { base_domain: null });
     return res.json(describe(req.user));
   }
   const base = settingsService.cleanDomain(raw);
   if (!base) return res.status(400).json({ message: 'Enter your domain like mycompany.com' });
+  const previousBase = settingsService.baseDomain() || settingsService.get('last_base_domain'); // it may have been cleared in between
   settingsService.set('base_domain', base);
+  settingsService.set('last_base_domain', base);
+  for (const app of domainService.readdressApps(previousBase)) domainService.applyRouting(app.repo_name); // background
   auditLogService.log(req.user, 'settings.domain', 'settings', 'base_domain', { base_domain: base });
   res.json(describe(req.user));
 });

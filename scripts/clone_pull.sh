@@ -25,6 +25,14 @@ else
     log_warn "Commit hash '$COMMIT_HASH' is not 40-char hex — skipping commit checkout, using default branch"
 fi
 
+# A branch name is passed to git as a ref, so it must not look like an option. "--" cannot guard it:
+# git treats everything after "--" as a file path, not a branch or commit.
+if [ -n "$BRANCH" ] && { [ "${BRANCH#-}" != "$BRANCH" ] || ! git check-ref-format --branch "$BRANCH" >/dev/null 2>&1; }; then
+    log_error "Invalid branch name: $BRANCH"
+    update_state "FAILED_AT_CLONE" "Invalid branch name"
+    exit 1
+fi
+
 log_info "Starting clone/pull for $REPO_NAME"
 
 # Turn git's error into something a person can act on, report it as the deployment's failure reason, and stop.
@@ -73,10 +81,10 @@ if [ -d "$PATH_DIR" ]; then
 
     cd "$PATH_DIR" || { update_state "FAILED_AT_CLONE" "The saved code folder is missing"; exit 1; }
     OUT=$(git_net git fetch origin) || clone_fail "$OUT"
-    OUT=$(git checkout -- "$BRANCH" 2>&1) || clone_fail "$OUT"
-    OUT=$(git reset --hard "origin/$BRANCH" 2>&1) || clone_fail "$OUT"
+    OUT=$(git checkout "$BRANCH" -- 2>&1) || clone_fail "$OUT"
+    OUT=$(git reset --hard "origin/$BRANCH" -- 2>&1) || clone_fail "$OUT"
     if [ "$HAS_VALID_HASH" = true ]; then
-        OUT=$(git checkout -- "$COMMIT_HASH" 2>&1) || clone_fail "$OUT"
+        OUT=$(git checkout "$COMMIT_HASH" -- 2>&1) || clone_fail "$OUT"
     fi
 
 else
@@ -88,10 +96,10 @@ else
 
     cd "$PATH_DIR" || { update_state "FAILED_AT_CLONE" "The saved code folder is missing"; exit 1; }
     if [ -n "$BRANCH" ]; then
-        git checkout -- "$BRANCH" >/dev/null 2>&1 || { OUT=$(git checkout -b "$BRANCH" -- "origin/$BRANCH" 2>&1) || clone_fail "$OUT"; }
+        git checkout "$BRANCH" -- >/dev/null 2>&1 || { OUT=$(git checkout -b "$BRANCH" "origin/$BRANCH" -- 2>&1) || clone_fail "$OUT"; }
     fi
     if [ "$HAS_VALID_HASH" = true ]; then
-        OUT=$(git checkout -- "$COMMIT_HASH" 2>&1) || clone_fail "$OUT"
+        OUT=$(git checkout "$COMMIT_HASH" -- 2>&1) || clone_fail "$OUT"
     fi
 fi
 

@@ -39,20 +39,21 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
 }));
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", 'data:', 'blob:'],
-      connectSrc: ["'self'"],
-      objectSrc: ["'none'"],
-      frameAncestors: ["'none'"],
-    },
-  },
-  crossOriginEmbedderPolicy: false,
-}));
+const cspDirectives = {
+  defaultSrc: ["'self'"],
+  scriptSrc: ["'self'", "'unsafe-inline'"],
+  styleSrc: ["'self'", "'unsafe-inline'"],
+  imgSrc: ["'self'", 'data:', 'blob:'],
+  connectSrc: ["'self'"],
+  objectSrc: ["'none'"],
+  frameAncestors: ["'none'"],
+};
+const cspHttps = helmet.contentSecurityPolicy({ directives: cspDirectives });
+const cspHttp = helmet.contentSecurityPolicy({ directives: { ...cspDirectives, upgradeInsecureRequests: null } });
+app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+// Over plain HTTP, upgrade-insecure-requests makes Safari (and any browser on http://<ip>) fetch our own CSS and JS
+// over https, where nothing listens. Keep it only when the browser reached us over HTTPS.
+app.use((req, res, next) => (req.secure ? cspHttps : cspHttp)(req, res, next));
 app.use(cookieParser());
 app.use(hostValidation);
 app.use(timeoutMiddleware);
@@ -96,6 +97,7 @@ app.use('/', domainRoutes);
 app.use('/', monitoringRoutes);
 app.use('/', teamRoutes);
 app.use('/', auditLogRoutes);
+app.use('/', require('./routes/twoFactor').router);
 app.use('/', require('./routes/trail'));
 app.use('/', require('./routes/keys'));
 app.use('/', require('./routes/tunnel'));
@@ -116,6 +118,13 @@ app.use('/styles', express.static(path.join(frontendOut, 'styles')));
 // No icon is shipped. Answering "no content" keeps browsers from logging a 404 error on their first visit.
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 app.get('/tailwind.css',(req, res) => res.sendFile(path.join(frontendOut, 'tailwind.css')));
+
+// Pages are never kept by the browser: one served again from its cache keeps the security headers of an older Sentinel (Safari
+// stayed without styles that way). The scripts and styles they load have their own names per version and are cached.
+app.use((req, res, next) => {
+  if (enforcePolicy.isPageRequest(req)) res.set('Cache-Control', 'no-store');
+  next();
+});
 
 // Dashboard pages
 app.get('/dashboard', (req, res) => res.sendFile(path.join(frontendOut, 'dashboard.html')));
