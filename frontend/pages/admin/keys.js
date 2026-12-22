@@ -85,11 +85,11 @@ export default function AdminKeysPage() {
             {data.keys.map(k => (
               <TableRow key={k.version}>
                 <TableCell className="pl-6 font-mono font-medium">v{k.version}</TableCell>
-                <TableCell>{k.active ? <Badge>Active</Badge> : <Badge variant="secondary">Retired</Badge>}</TableCell>
-                <TableCell className="text-muted-foreground">{formatDate(k.created_at)}</TableCell>
+                <TableCell>{k.active ? <Badge variant="success">Active</Badge> : <Badge variant="secondary">Retired</Badge>}</TableCell>
+                <TableCell className="stamp text-muted-foreground">{formatDate(k.created_at)}</TableCell>
                 <TableCell className="text-muted-foreground">{ORIGIN[k.origin] || k.origin}</TableCell>
                 <TableCell className="text-right tabular-nums">{k.secrets}</TableCell>
-                <TableCell className="pr-6 text-muted-foreground">{k.last_used_at ? formatDate(k.last_used_at) : '—'}</TableCell>
+                <TableCell className="pr-6 stamp text-muted-foreground">{k.last_used_at ? formatDate(k.last_used_at) : '—'}</TableCell>
               </TableRow>
             ))}
           </TableBody>

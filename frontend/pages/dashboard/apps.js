@@ -48,7 +48,7 @@ export default function AppsPage() {
         {filtered.length === 0 ? (
           <Empty icon={Boxes} title={apps.length ? 'No app matches' : 'No apps yet'}
             action={!apps.length && canCreate ? <Button asChild><Link href="/dashboard/import"><Github /> Import from GitHub</Link></Button> : null}>
-            {apps.length ? 'Try another name.' : 'Import a repository and Sentinel deploys it for you.'}
+            {apps.length ? 'Try another name.' : 'Import a repository and Homeport deploys it for you.'}
           </Empty>
         ) : (
           <ul className="divide-y">
@@ -57,7 +57,7 @@ export default function AppsPage() {
               const domain = a.domain || a.domains?.[0] || ''
               return (
                 <li key={name}>
-                  <Link href={`/dashboard/apps/${encodeURIComponent(name)}`} className="group flex items-center gap-4 px-6 py-4 hover:bg-muted/60">
+                  <Link href={`/dashboard/apps/${encodeURIComponent(name)}`} className="group flex items-center gap-4 px-6 py-4 hover:bg-hover">
                     <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent font-display text-base font-bold text-accent-foreground uppercase">
                       {name.slice(0, 1)}
                     </div>

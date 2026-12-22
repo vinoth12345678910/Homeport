@@ -21,7 +21,7 @@ function ScoreRing({ score }) {
   return (
     <svg viewBox="0 0 100 100" className="size-28 shrink-0 -rotate-90" role="img" aria-label={`Score ${score} out of 100`}>
       <circle cx="50" cy="50" r={r} fill="none" strokeWidth="9" className="stroke-secondary" />
-      <circle cx="50" cy="50" r={r} fill="none" strokeWidth="9" strokeLinecap="round" className={cn('transition-all duration-700', stroke)}
+      <circle cx="50" cy="50" r={r} fill="none" strokeWidth="9" className={cn('transition-all duration-700', stroke)}
         strokeDasharray={c} strokeDashoffset={c * (1 - score / 100)} />
     </svg>
   )
@@ -32,8 +32,8 @@ function Fix({ text }) {
     try { await navigator.clipboard.writeText(text); toast.success('Fix copied') } catch { toast.message('Fix', { description: text }) }
   }
   return (
-    <div className="mt-2 flex items-start gap-2 rounded-lg border bg-muted/50 px-3 py-2">
-      <span className="pt-0.5 text-xs font-semibold text-muted-foreground uppercase">Fix</span>
+    <div className="mt-2 flex items-start gap-2 rounded-lg border bg-muted px-3 py-2">
+      <span className="pt-0.5 font-mono text-xs text-muted-foreground">Fix</span>
       <code className="min-w-0 flex-1 font-mono text-xs leading-relaxed break-words">{text}</code>
       <Button variant="ghost" size="icon" className="size-7 shrink-0" onClick={copy} aria-label="Copy the fix"><Copy className="size-3.5" /></Button>
     </div>
@@ -91,7 +91,7 @@ export default function AuditScanPage() {
 
   const header = (
     <PageHeader title="Security audit" description="Checks this server and every app against a security checklist. Read-only: it never changes anything."
-      actions={<Button onClick={run} disabled={busy}><ScanSearch className={cn(busy && 'animate-pulse')} /> {busy ? 'Scanning…' : 'Scan now'}</Button>} />
+      actions={<Button onClick={run} disabled={busy}><ScanSearch /> {busy ? 'Scanning…' : 'Scan now'}</Button>} />
   )
   if (!scan) {
     return (
@@ -121,22 +121,22 @@ export default function AuditScanPage() {
             <div className="relative">
               <ScoreRing score={scan.score} />
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className={cn('font-display text-3xl font-bold tabular-nums', tone)}>{scan.score}</span>
+                <span className={'font-display text-3xl font-semibold tabular-nums'}>{scan.score}</span>
                 <span className="text-xs text-muted-foreground">of 100</span>
               </div>
             </div>
             <div className="grid min-w-0 flex-1 gap-3">
               <div>
-                <div className={cn('font-display text-xl font-semibold', tone)}>{word}</div>
+                <div className={'font-display text-xl font-semibold'}>{word}</div>
                 <p className="text-sm text-muted-foreground">
                   Scanned {timeAgo(scan.at)}{scan.run_by ? ` by ${scan.run_by}` : ''}
                   {diff != null && diff !== 0 && <> · <span className={diff > 0 ? 'text-success' : 'text-destructive'}>{diff > 0 ? '+' : ''}{diff}</span> since the last scan</>}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-lg border bg-destructive/5 px-3 py-1.5 text-sm"><CircleX className="size-4 text-destructive" /><strong className="tabular-nums">{scan.counts.fail}</strong> failed</span>
-                <span className="inline-flex items-center gap-1.5 rounded-lg border bg-warning-soft px-3 py-1.5 text-sm"><TriangleAlert className="size-4 text-warning" /><strong className="tabular-nums">{scan.counts.warn}</strong> warnings</span>
-                <span className="inline-flex items-center gap-1.5 rounded-lg border bg-success-soft px-3 py-1.5 text-sm"><CircleCheck className="size-4 text-success" /><strong className="tabular-nums">{scan.counts.pass}</strong> passed</span>
+                <span className="inline-flex items-center gap-1.5 rounded-sm border px-3 py-1.5 text-sm"><CircleX className="size-4 text-destructive" /><strong className="tabular-nums">{scan.counts.fail}</strong> failed</span>
+                <span className="inline-flex items-center gap-1.5 rounded-sm border px-3 py-1.5 text-sm"><TriangleAlert className="size-4 text-warning" /><strong className="tabular-nums">{scan.counts.warn}</strong> warnings</span>
+                <span className="inline-flex items-center gap-1.5 rounded-sm border px-3 py-1.5 text-sm"><CircleCheck className="size-4 text-success" /><strong className="tabular-nums">{scan.counts.pass}</strong> passed</span>
               </div>
             </div>
           </CardContent>
@@ -155,10 +155,10 @@ export default function AuditScanPage() {
                   return (
                     <li key={`${h.at}-${i}`} className="flex items-center gap-3 text-sm">
                       <span className={cn('w-8 font-semibold tabular-nums', t)}>{h.score}</span>
-                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
-                        <span className={cn('block h-full rounded-full', h.score >= 80 ? 'bg-success' : h.score >= 60 ? 'bg-warning' : 'bg-destructive')} style={{ width: `${h.score}%` }} />
+                      <span className="h-1.5 flex-1 overflow-hidden rounded-sm bg-secondary">
+                        <span className={cn('block h-full', h.score >= 80 ? 'bg-success' : h.score >= 60 ? 'bg-warning' : 'bg-destructive')} style={{ width: `${h.score}%` }} />
                       </span>
-                      <span className="w-24 text-right text-xs text-muted-foreground" title={formatDate(h.at)}>{timeAgo(h.at)}</span>
+                      <span className="w-24 text-right stamp text-muted-foreground" title={formatDate(h.at)}>{timeAgo(h.at)}</span>
                     </li>
                   )
                 })}
@@ -181,7 +181,7 @@ export default function AuditScanPage() {
 
       {rest.length > 0 && (
         <Card className="mt-6 gap-0 py-0">
-          <button type="button" onClick={() => setShowPassed(v => !v)} className="flex items-center gap-2 px-6 py-4 text-left text-sm font-medium hover:bg-muted/40">
+          <button type="button" onClick={() => setShowPassed(v => !v)} className="flex items-center gap-2 px-6 py-4 text-left text-sm font-medium hover:bg-hover">
             <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', showPassed && 'rotate-180')} />
             Passed and skipped checks <span className="text-muted-foreground">({rest.length})</span>
           </button>

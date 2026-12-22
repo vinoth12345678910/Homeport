@@ -14,7 +14,7 @@ import { useAuth } from '@/lib/AuthContext'
 function Record({ type, name, value }) {
   const copy = async () => { try { await navigator.clipboard.writeText(value); toast.success('Copied') } catch { toast.message(value) } }
   return (
-    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-md bg-muted/60 px-3 py-2 font-mono text-xs">
+    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-md bg-muted px-3 py-2 font-mono text-xs">
       <span className="font-semibold">{type}</span>
       <span className="min-w-0 break-all"><span className="text-muted-foreground">{name}</span>{' '}{value}</span>
       <Button variant="ghost" size="icon" className="size-7" onClick={copy} aria-label={`Copy ${name}`}><Copy /></Button>
@@ -32,7 +32,7 @@ function AddressDialog({ repoName, domain, baseDomain, onClose, onChanged }) {
 
   const save = async (subdomain) => {
     setBusy(true); setError('')
-    try { const app = await api.setSubdomain(repoName, subdomain); toast.success(`The address is now ${app.domain}`); if (app.dns_error) toast.warning('It does not reach Sentinel yet', { description: app.dns_error, duration: 15000 }); onClose(); onChanged() }
+    try { const app = await api.setSubdomain(repoName, subdomain); toast.success(`The address is now ${app.domain}`); if (app.dns_error) toast.warning('It does not reach Homeport yet', { description: app.dns_error, duration: 15000 }); onClose(); onChanged() }
     catch (e) { setError(e.message); setBusy(false) }
   }
 
@@ -118,7 +118,7 @@ export default function AppDomains({ repoName, onChanged }) {
                 <li key={d.domain} className="grid gap-3 px-6 py-4">
                   <div className="flex flex-wrap items-center gap-3">
                     <code className="min-w-0 flex-1 truncate font-mono text-sm font-medium">{d.domain}</code>
-                    {d.kind === 'automatic' ? <Badge variant="info">automatic</Badge> : d.dns_error ? <Badge variant="warning">needs a DNS change</Badge> : d.verified ? <Badge variant="success">verified</Badge> : <Badge variant="warning">waiting for DNS</Badge>}
+                    {d.kind === 'automatic' ? <Badge variant="secondary">automatic</Badge> : d.dns_error ? <Badge variant="warning">needs a DNS change</Badge> : d.verified ? <Badge variant="success">verified</Badge> : <Badge variant="warning">waiting for DNS</Badge>}
                     {d.kind === 'automatic' && ownsNames && baseDomain && (
                       <Button variant="outline" size="sm" disabled={!!busy} onClick={() => setRenaming(true)}>Change</Button>
                     )}
@@ -130,7 +130,7 @@ export default function AppDomains({ repoName, onChanged }) {
                     )}
                   </div>
                   {d.dns_error && (
-                    <div className="flex flex-wrap items-center gap-3 rounded-md bg-muted/60 px-3 py-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-3 rounded-md bg-muted px-3 py-2 text-xs">
                       <span className="min-w-0 flex-1">{d.dns_error}</span>
                       {ownsNames && <Button variant="outline" size="sm" disabled={!!busy} onClick={() => act(`d:${d.domain}`, () => api.verifyDomain(repoName, d.domain))}>{busy === `d:${d.domain}` ? 'Trying…' : 'Try again'}</Button>}
                     </div>
@@ -139,7 +139,7 @@ export default function AppDomains({ repoName, onChanged }) {
                     <div className="grid gap-2 text-xs text-muted-foreground">
                       <span>1. Publish this record at your DNS provider:</span>
                       <Record type={d.challenge.type} name={d.challenge.name} value={d.challenge.value} />
-                      {d.points_to && (<><span>2. Point the domain at Sentinel:</span><Record type={d.points_to.type} name={d.domain} value={d.points_to.value} /></>)}
+                      {d.points_to && (<><span>2. Point the domain at Homeport:</span><Record type={d.points_to.type} name={d.domain} value={d.points_to.value} /></>)}
                       <span>3. Wait a minute, then press Verify. Nothing is routed until then.</span>
                     </div>
                   )}

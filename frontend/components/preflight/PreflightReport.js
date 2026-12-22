@@ -14,7 +14,7 @@ const TILE = { blocked: ['danger', 'blocked'], warn: ['warning', 'warning'], off
 function CheckTile({ label, status, detail }) {
   const [variant, text] = TILE[status]
   return (
-    <div className="grid gap-1 rounded-lg border bg-muted/30 p-3">
+    <div className="grid gap-1 rounded-lg border bg-muted p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">{label}</span>
         <Badge variant={variant}>{text}</Badge>
@@ -99,7 +99,7 @@ export default function PreflightReport({ repoName, deploymentId, onAddVariable 
           </CardTitle>
           <CardDescription>
             {report
-              ? `${report.scanned_files} files scanned${report.truncated ? ' (stopped at the limit)' : ''}${report.generated_at ? ` · ${formatDate(report.generated_at)}` : ''}`
+              ? <>{report.scanned_files} files scanned{report.truncated ? ' (stopped at the limit)' : ''}{report.generated_at && <> · <span className="stamp">{formatDate(report.generated_at)}</span></>}</>
               : 'Checks for leaked secrets, risky Dockerfile lines, vulnerable dependencies and missing variables before a deploy.'}
           </CardDescription>
           {can('app.deploy', repoName) && (

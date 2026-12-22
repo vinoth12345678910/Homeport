@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { toast } from 'sonner'
-import { TriangleAlert, ArrowLeftRight } from 'lucide-react'
+import { TriangleAlert, ArrowLeftRight, Container } from 'lucide-react'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -55,17 +55,21 @@ function SplitBar({ weight }) {
   const w = Math.max(0, Math.min(100, weight || 0))
   return (
     <div className="grid gap-1.5">
-      <div className="flex h-3 overflow-hidden rounded-full bg-secondary" role="img" aria-label={`${100 - w}% old version, ${w}% new version`}>
-        <div className="bg-primary transition-all duration-500" style={{ width: `${w}%`, marginLeft: 'auto' }} />
+      <div className="flex h-4 gap-px overflow-hidden rounded-sm" role="img" aria-label={`${100 - w}% old version, ${w}% new version`}>
+        <div className="bg-success transition-[width] duration-500" style={{ width: `${100 - w}%` }} />
+        <div className="bg-destructive transition-[width] duration-500" style={{ width: `${w}%` }} />
       </div>
-      <div className="flex justify-between text-xs text-muted-foreground"><span>Old version {100 - w}%</span><span>New version {w}%</span></div>
+      <div className="flex justify-between gap-4 text-xs">
+        <span className="flex items-center gap-1.5"><Container className="size-3.5 text-success" /> Old version <span className="stamp">{100 - w}%</span></span>
+        <span className="flex items-center gap-1.5"><Container className="size-3.5 text-destructive" /> New version <span className="stamp">{w}%</span></span>
+      </div>
     </div>
   )
 }
 
 function BlueGreen({ cur }) {
-  const box = (name, color, label, port, serving) => (
-    <div className={cn('flex-1 rounded-lg border-2 p-4', serving ? 'border-current bg-current/5' : 'border-border')} style={{ color }}>
+  const box = (name, label, port, serving) => (
+    <div className={cn('flex-1 rounded-sm border p-4', serving && 'border-success bg-success-soft')}>
       <div className="flex items-center justify-between gap-2">
         <span className="font-semibold">{name}</span>
         {serving ? <Badge variant="success">serving 100%</Badge> : <Badge variant="secondary">warm, no traffic</Badge>}
@@ -76,8 +80,8 @@ function BlueGreen({ cur }) {
   )
   return (
     <div className="flex flex-col gap-3 sm:flex-row">
-      {box('Blue', '#2D5BFF', 'Old version (was running)', cur.stable.port, cur.serving === 'blue')}
-      {box('Green', '#13804A', 'New version (this deployment)', cur.canary.port, cur.serving === 'green')}
+      {box('Blue', 'Old version (was running)', cur.stable.port, cur.serving === 'blue')}
+      {box('Green', 'New version (this deployment)', cur.canary.port, cur.serving === 'green')}
     </div>
   )
 }
@@ -178,8 +182,8 @@ export default function CanaryPanel({ repoName, part = 'all' }) {
           <RadioGroup value={form.strategy} onValueChange={v => setF({ strategy: v })} disabled={!canManage} className="grid gap-3 md:grid-cols-3">
             {STRATEGIES.map(([id, name, help]) => (
               <Label key={id} htmlFor={`s-${id}`}
-                className={cn('flex cursor-pointer flex-col items-start gap-2 rounded-lg border p-4 font-normal transition-colors hover:bg-muted/50',
-                  form.strategy === id && 'border-primary bg-accent/50')}>
+                className={cn('flex cursor-pointer flex-col items-start gap-2 rounded-lg border p-4 font-normal transition-colors hover:bg-hover',
+                  form.strategy === id && 'border-success bg-accent')}>
                 <span className="flex items-center gap-2 font-medium"><RadioGroupItem value={id} id={`s-${id}`} /> {name}</span>
                 <span className="text-xs leading-relaxed text-muted-foreground">{help}</span>
               </Label>
@@ -215,9 +219,9 @@ export default function CanaryPanel({ repoName, part = 'all' }) {
           )}
 
           {notReady && (
-            <Alert className="border-warning/30 bg-warning-soft text-warning">
+            <Alert variant="warning">
               <TriangleAlert />
-              <AlertDescription className="text-warning">This strategy cannot run for this app yet, so deployments stay standard until it can. {ready.reason}</AlertDescription>
+              <AlertDescription>This strategy cannot run for this app yet, so deployments stay standard until it can. {ready.reason}</AlertDescription>
             </Alert>
           )}
           <ErrorAlert className="mb-0">{error}</ErrorAlert>
@@ -256,7 +260,7 @@ export default function CanaryPanel({ repoName, part = 'all' }) {
             {cur.status === 'promoted' && <p className="text-sm">The new version is now the running version.</p>}
 
             {ACTIVE.includes(cur.status) && (
-              <div className="grid gap-1 rounded-lg bg-muted/50 p-3">
+              <div className="grid gap-1 rounded-lg bg-muted p-3">
                 <Probe label={cur.mode === 'bluegreen' ? 'Green (new):' : 'New version:'} probe={cur.canary} />
                 <Probe label={cur.mode === 'bluegreen' ? 'Blue (old):' : 'Old version:'} probe={cur.stable} />
               </div>
@@ -279,7 +283,7 @@ export default function CanaryPanel({ repoName, part = 'all' }) {
                 <div className="text-sm font-medium">What happened</div>
                 <ol className="grid gap-1 border-l pl-4">
                   {cur.events.slice().reverse().map((e, i) => (
-                    <li key={i} className="text-xs"><span className="text-muted-foreground">{formatDate(e.at)}</span> · {e.message}</li>
+                    <li key={i} className="text-xs"><span className="stamp mr-2 text-muted-foreground">{formatDate(e.at)}</span>{e.message}</li>
                   ))}
                 </ol>
               </div>
@@ -298,7 +302,7 @@ export default function CanaryPanel({ repoName, part = 'all' }) {
                   <Outcome status={h.status} />
                   <span className="font-mono text-xs">{(h.deployment_id || '').replace(`deploy-${repoName}-`, '')}</span>
                   <span className="flex-1 truncate text-xs text-muted-foreground">{h.abort_reason || `${(h.steps || []).join('% → ')}%`}</span>
-                  <span className="text-xs text-muted-foreground">{h.finished_at ? formatDate(h.finished_at) : ''}</span>
+                  <span className="stamp text-muted-foreground">{h.finished_at ? formatDate(h.finished_at) : ''}</span>
                 </li>
               ))}
             </ul>

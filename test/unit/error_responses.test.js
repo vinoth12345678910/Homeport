@@ -68,9 +68,11 @@ t('F3: an ordinary rename still works', async () => {
   assert.strictEqual(r.status, 200); assert.strictEqual(r.json.name, 'three-renamed');
 });
 
-t('S1: /favicon.ico is answered quietly (204), not with a 404 the browser logs as an error', async () => {
+t('S1: /favicon.ico is the Homeport icon, or a quiet 204 when the frontend is not built, never a 404', async () => {
+  const built = require('fs').existsSync(require('path').join(__dirname, '../../frontend/out/favicon.svg'));
   const r = await fetch(base + '/favicon.ico');
-  assert.strictEqual(r.status, 204);
+  assert.strictEqual(r.status, built ? 200 : 204);
+  if (built) assert.match(r.headers.get('content-type'), /^image\/svg\+xml/);
 });
 
 t('import: a bad repository URL is explained without internal field names', async () => {

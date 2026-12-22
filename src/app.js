@@ -112,7 +112,9 @@ const frontendOut = path.join(__dirname, '..', 'frontend', 'out');
 
 app.use('/_next', express.static(path.join(frontendOut, '_next')));
 app.use('/styles', express.static(path.join(frontendOut, 'styles')));
-app.get('/favicon.ico', (req, res) => res.status(204).end());
+const sendIcon = (req, res) => res.sendFile(path.join(frontendOut, 'favicon.svg'), (err) => { if (err && !res.headersSent) res.status(204).end(); });
+app.get('/favicon.ico', sendIcon);
+app.get('/favicon.svg', sendIcon);
 app.get('/tailwind.css',(req, res) => res.sendFile(path.join(frontendOut, 'tailwind.css')));
 
 // Pages are never kept by the browser: one served again from its cache keeps the security headers of an older Homeport (Safari

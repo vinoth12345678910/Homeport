@@ -13,13 +13,13 @@ import { formatDate } from '@/lib/utils'
 function Stat({ href, title, value, note, bad }) {
   return (
     <Link href={href} className="group">
-      <Card className="h-full gap-2 transition-colors group-hover:bg-muted/50">
+      <Card className="h-full gap-2 transition-colors group-hover:bg-hover">
         <CardHeader>
           <CardDescription className="flex items-center justify-between">
             {title}
             <ArrowRight className="size-4 opacity-0 transition-opacity group-hover:opacity-100" />
           </CardDescription>
-          <CardTitle className={cn('text-3xl font-semibold tabular-nums', bad && 'text-destructive')}>{value}</CardTitle>
+          <CardTitle className={cn('font-display text-3xl font-semibold tabular-nums', bad && 'text-destructive')}>{value}</CardTitle>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">{note}</CardContent>
       </Card>
@@ -55,7 +55,7 @@ export default function AdminOverviewPage() {
       <PageHeader
         title={data.org ? data.org.name : 'Overview'}
         description={`${data.apps} app${data.apps === 1 ? '' : 's'} on this server`}
-        actions={<Badge variant={serverOk ? 'secondary' : 'destructive'}>Server {health.status || 'unknown'}</Badge>}
+        actions={<Badge variant={serverOk ? 'success' : 'danger'}>Server {health.status || 'unknown'}</Badge>}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

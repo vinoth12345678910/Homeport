@@ -7,7 +7,7 @@ function Skeleton({
   return (
     <div
       data-slot="skeleton"
-      className={cn("animate-pulse rounded-md bg-secondary", className)}
+      className={cn("rounded-sm bg-secondary", className)}
       {...props}
     />
   )

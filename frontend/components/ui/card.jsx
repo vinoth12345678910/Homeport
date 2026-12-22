@@ -9,7 +9,7 @@ function Card({
     <div
       data-slot="card"
       className={cn(
-        "flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm",
+        "flex flex-col gap-6 rounded-sm border bg-card py-6 text-card-foreground",
         className
       )}
       {...props}
@@ -40,7 +40,7 @@ function CardTitle({
   return (
     <div
       data-slot="card-title"
-      className={cn("leading-none font-semibold", className)}
+      className={cn("col-start-1 leading-snug font-semibold", className)}
       {...props}
     />
   )
@@ -53,7 +53,7 @@ function CardDescription({
   return (
     <div
       data-slot="card-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("col-start-1 text-sm text-muted-foreground", className)}
       {...props}
     />
   )
@@ -67,7 +67,7 @@ function CardAction({
     <div
       data-slot="card-action"
       className={cn(
-        "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
+        "col-start-2 row-span-2 row-start-1 -my-1 self-start justify-self-end max-sm:has-data-[size=sm]:col-start-1 max-sm:has-data-[size=sm]:row-start-3 max-sm:has-data-[size=sm]:my-0 max-sm:has-data-[size=sm]:justify-self-start",
         className
       )}
       {...props}

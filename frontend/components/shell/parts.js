@@ -1,5 +1,7 @@
 import { forwardRef } from 'react'
-import { AlertCircle, Lock } from 'lucide-react'
+import {
+  AlertCircle, CircleCheck, CircleMinus, CircleX, Clock3, LoaderCircle, Lock, ShieldAlert, TriangleAlert, Undo2,
+} from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
@@ -8,9 +10,10 @@ import { formatDate } from '@/lib/utils'
 
 export function PageHeader({ title, description, actions }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="relative isolate -mt-4 mb-6 flex flex-col gap-4 py-6 md:-mt-8 sm:flex-row sm:items-start sm:justify-between">
+      <div aria-hidden="true" className="ledger-grid absolute inset-y-0 left-1/2 -z-10 w-screen -translate-x-1/2 border-b" />
       <div className="min-w-0 space-y-1">
-        <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
         {description && <div className="max-w-2xl text-sm text-muted-foreground">{description}</div>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
@@ -52,7 +55,7 @@ export function ErrorAlert({ children, className }) {
 export function Empty({ icon: Icon, title, children, action }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
-      {Icon && <div className="mb-1 flex size-11 items-center justify-center rounded-full bg-accent text-accent-foreground"><Icon className="size-5" /></div>}
+      {Icon && <div className="mb-1 flex size-11 items-center justify-center rounded-sm border bg-accent text-accent-foreground"><Icon className="size-5" /></div>}
       {title && <p className="font-medium">{title}</p>}
       {children && <div className="max-w-sm text-sm text-muted-foreground">{children}</div>}
       {action && <div className="mt-2">{action}</div>}
@@ -63,21 +66,29 @@ export function Empty({ icon: Icon, title, children, action }) {
 const ROLE = { owner: 'Owner', developer: 'Developer', viewer: 'Viewer' }
 export function RoleBadge({ role }) {
   if (!role) return null
-  return <Badge variant={role === 'owner' ? 'info' : 'secondary'}>{ROLE[role] || role}</Badge>
+  return <Badge variant="secondary">{ROLE[role] || role}</Badge>
 }
 
 const GOOD = ['up', 'healthy', 'running', 'active', 'deployed', 'success', 'promoted', 'recovered', 'passed']
-const BUSY = ['awaiting_approval', 'rolling out', 'deploying', 'started', 'cloned', 'built', 'verifying', 'rollback_started', 'rolling_back', 'queued', 'building', 'pending', 'promoting', 'starting', 'provisioning', 'ssl_provisioning', 'importing', 'degraded', 'rolled_back']
-const BAD = ['rejected', 'down', 'quarantined', 'failed', 'error', 'crashed', 'crashing', 'aborted', 'not_recovered', 'blocked']
+const WAITING = ['awaiting_approval', 'queued', 'pending']
+const BUSY = ['rolling out', 'deploying', 'started', 'cloned', 'built', 'verifying', 'rollback_started', 'rolling_back', 'building', 'promoting', 'starting', 'provisioning', 'ssl_provisioning', 'importing']
+const BAD = ['rejected', 'down', 'failed', 'error', 'crashed', 'crashing', 'aborted', 'not_recovered', 'blocked']
+
+function statusLook(status) {
+  if (GOOD.includes(status)) return ['success', CircleCheck]
+  if (WAITING.includes(status)) return ['warning', Clock3]
+  if (BUSY.includes(status)) return ['warning', LoaderCircle]
+  if (status === 'degraded') return ['warning', TriangleAlert]
+  if (status === 'rolled_back') return ['warning', Undo2]
+  if (status === 'quarantined') return ['danger', ShieldAlert]
+  if (BAD.includes(status) || status.startsWith('failed')) return ['danger', CircleX]
+  return ['secondary', CircleMinus]
+}
+
 export function StatusBadge({ status, children }) {
-  const s = String(status || 'unknown').toLowerCase()
-  const variant = GOOD.includes(s) ? 'success' : BUSY.includes(s) ? 'warning' : (BAD.includes(s) || s.startsWith('failed')) ? 'danger' : 'secondary'
-  return (
-    <Badge variant={variant} className="gap-1.5">
-      <span className={cn('size-1.5 rounded-full bg-current', variant === 'warning' && 'animate-pulse')} />
-      {children || String(status || 'unknown').replace(/_/g, ' ').toLowerCase()}
-    </Badge>
-  )
+  const value = String(status || 'unknown').toLowerCase()
+  const [variant, icon] = statusLook(value)
+  return <Badge variant={variant} icon={icon}>{children || value.replace(/_/g, ' ')}</Badge>
 }
 
 const LOG_LINE = /^\[(\d{4}-\d\d-\d\dT[^\]]+)\]\s+\[(\w+)\]\s+(?:\[[^\]]*\]\s+)?(.*)$/
@@ -88,8 +99,8 @@ function LogLine({ text }) {
   const level = m[2].toUpperCase()
   const bad = level === 'ERROR' || level === 'FATAL'
   return (
-    <div className={cn('flex gap-3', bad && 'text-[#FF8A75]', level === 'WARN' && 'text-[#F2C46D]')}>
-      <span className="shrink-0 text-[#8F8B80] tabular-nums" title={m[1]}>{isNaN(t) ? m[1] : t.toLocaleTimeString([], { hour12: false })}</span>
+    <div className={cn('flex gap-3', bad && 'text-destructive', level === 'WARN' && 'text-warning')}>
+      <span className="shrink-0 text-muted-foreground tabular-nums" title={m[1]}>{isNaN(t) ? m[1] : t.toLocaleTimeString([], { hour12: false })}</span>
       <span className="min-w-0 break-words whitespace-pre-wrap">{m[3]}</span>
     </div>
   )
@@ -97,9 +108,9 @@ function LogLine({ text }) {
 
 export const LogBox = forwardRef(function LogBox({ lines, empty = 'Waiting for output…', className, children }, ref) {
   return (
-    <div ref={ref} className={cn('max-h-[28rem] overflow-auto rounded-lg bg-[#121210] p-4 font-mono text-xs leading-relaxed text-[#E8E4DA]', className)}>
+    <div ref={ref} className={cn('dark max-h-[28rem] overflow-auto rounded-sm border border-log-border bg-log p-4 font-mono text-xs leading-relaxed text-foreground', className)}>
       {children || ((!lines || lines.length === 0)
-        ? <span className="text-[#8F8B80]">{empty}</span>
+        ? <span className="text-muted-foreground">{empty}</span>
         : lines.map((l, i) => <LogLine key={i} text={l} />))}
     </div>
   )

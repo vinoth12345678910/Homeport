@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -16,6 +15,8 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Toaster } from '@/components/ui/sonner'
+import { Logo } from '@/components/brand/Logo'
+import ThemeToggle from '@/components/shell/ThemeToggle'
 import { useAuth } from '@/lib/AuthContext'
 import { initials } from '@/lib/utils'
 
@@ -26,7 +27,7 @@ const NAV = [
       { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, exact: true },
       { label: 'Apps', href: '/dashboard/apps', icon: Boxes },
       { label: 'Projects', href: '/dashboard/projects', icon: FolderKanban },
-      { label: 'Monitoring', href: '/dashboard/monitoring', icon: Activity },
+      { label: 'Monitoring', href: '/dashboard/monitoring', icon: Activity, perm: 'node.view' },
     ],
   },
   {
@@ -60,8 +61,8 @@ function UserMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-          <Avatar className="size-8 rounded-lg">
-            <AvatarFallback className="rounded-lg bg-primary text-xs font-semibold text-primary-foreground">{initials(name)}</AvatarFallback>
+          <Avatar>
+            <AvatarFallback className="border bg-accent text-xs font-semibold text-accent-foreground">{initials(name)}</AvatarFallback>
           </Avatar>
           <div className="grid flex-1 text-left text-sm leading-tight">
             <span className="truncate font-medium text-sidebar-accent-foreground">{name}</span>
@@ -83,20 +84,6 @@ function UserMenu() {
   )
 }
 
-function SidebarLogo() {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span className="flex size-8 items-center justify-center rounded-lg bg-primary shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_4px_12px_-2px_rgba(255,79,0,0.45)]">
-        <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" aria-hidden="true">
-          <path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8.4 7.5 10 4.4-1.6 7.5-5.4 7.5-10v-6L12 2.5Z" stroke="white" strokeWidth="2" strokeLinejoin="round" />
-          <path d="M7.5 12.5h2.2l1.3-3 2 6 1.3-3h2.2" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </span>
-      <span className="font-display text-xl font-bold tracking-tight text-white">Sentinel</span>
-    </span>
-  )
-}
-
 export default function AppShell({ title, crumbs = [], children }) {
   const { can, access } = useAuth()
   const router = useRouter()
@@ -105,29 +92,24 @@ export default function AppShell({ title, crumbs = [], children }) {
   const groups = NAV.map(g => ({ ...g, items: g.items.filter(allowed) })).filter(g => g.items.length)
   const isActive = (i) => (i.exact ? path === i.href : path === i.href || path.startsWith(`${i.href}/`))
 
-  useEffect(() => {
-    document.body.classList.add('admin-ui')
-    return () => document.body.classList.remove('admin-ui')
-  }, [])
-
   return (
-    <div className="admin-ui">
-      <Head><title>{title ? `${title} · Sentinel` : 'Sentinel'}</title></Head>
+    <>
+      <Head><title>{title ? `${title} · Homeport` : 'Homeport'}</title></Head>
       <SidebarProvider>
         <Sidebar>
-          <SidebarHeader className="h-14 justify-center px-4">
-            <Link href="/dashboard" aria-label="Sentinel dashboard"><SidebarLogo /></Link>
+          <SidebarHeader className="h-14 justify-center border-b px-4">
+            <Link href="/dashboard" aria-label="Homeport dashboard"><Logo /></Link>
           </SidebarHeader>
           <SidebarContent>
             {groups.map(g => (
               <SidebarGroup key={g.label}>
-                <SidebarGroupLabel className="text-[11px] tracking-wider text-sidebar-foreground/60 uppercase">{g.label}</SidebarGroupLabel>
+                <SidebarGroupLabel className="font-mono text-[11px] text-sidebar-foreground">{g.label}</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {g.items.map(item => (
                       <SidebarMenuItem key={item.href}>
                         <SidebarMenuButton asChild isActive={isActive(item)}
-                          className="data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:font-medium">
+                          className="data-[active=true]:bg-accent data-[active=true]:text-accent-foreground">
                           <Link href={item.href}><item.icon /> <span>{item.label}</span></Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
@@ -141,11 +123,11 @@ export default function AppShell({ title, crumbs = [], children }) {
             <SidebarMenu><SidebarMenuItem><UserMenu /></SidebarMenuItem></SidebarMenu>
           </SidebarFooter>
         </Sidebar>
-        <SidebarInset className="min-w-0 bg-background">
-          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur">
+        <SidebarInset className="min-w-0 overflow-x-clip">
+          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
-            <nav className="flex min-w-0 items-center gap-1.5 text-sm">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
               {crumbs.map(c => (
                 <span key={c.href} className="flex items-center gap-1.5 text-muted-foreground">
                   <Link href={c.href} className="hover:text-foreground">{c.label}</Link>
@@ -154,11 +136,12 @@ export default function AppShell({ title, crumbs = [], children }) {
               ))}
               <span className="truncate font-medium">{title}</span>
             </nav>
+            <ThemeToggle />
           </header>
           <div className="mx-auto w-full min-w-0 max-w-6xl flex-1 p-4 md:p-8">{children}</div>
         </SidebarInset>
       </SidebarProvider>
       <Toaster />
-    </div>
+    </>
   )
 }

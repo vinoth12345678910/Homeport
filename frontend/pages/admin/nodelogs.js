@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Download, Search, Radio, TriangleAlert, ChevronDown, ArrowDown } from 'lucide-react'
+import { Download, Search, Radio, TriangleAlert, ChevronDown, ArrowDown, CircleX } from 'lucide-react'
 import AdminLayout from '@/components/shell/AppShell'
 import { PageHeader, PageLoading, NoAccess, ErrorAlert } from '@/components/shell/parts'
 import { Button } from '@/components/ui/button'
@@ -10,9 +10,9 @@ import { cn } from '@/lib/cn'
 import api from '@/lib/api'
 import { useAuth, useGuard } from '@/lib/AuthContext'
 
-const SOURCES = [['', 'All'], ['sentinel', 'Sentinel'], ['pipeline', 'Pipeline'], ['nginx', 'nginx'], ['docker', 'Docker'], ['container', 'Containers'], ['process', 'Process']]
-const LEVEL = { error: 'bg-[#FF8A75]/15 text-[#FF8A75]', warn: 'bg-[#F2C46D]/15 text-[#F2C46D]', info: 'text-[#8F8B80]' }
-const SOURCE_TONE = { pipeline: 'text-[#7FB8FF]', nginx: 'text-[#9BE3A5]', docker: 'text-[#C9A7FF]', container: 'text-[#FFB27F]', sentinel: 'text-[#E8E4DA]', process: 'text-[#E8E4DA]' }
+const SOURCES = [['', 'All'], ['sentinel', 'Homeport'], ['pipeline', 'Pipeline'], ['nginx', 'nginx'], ['docker', 'Docker'], ['container', 'Containers'], ['process', 'Process']]
+const LEVEL = { error: 'text-destructive', warn: 'text-warning', info: 'text-muted-foreground' }
+const sourceName = (source) => (source === 'sentinel' ? 'homeport' : source)
 const PREFIX = /^\[\d{4}-\d\d-\d\dT[^\]]+\]\s+\[\w+\]\s+(?:\[[^\]]*\]\s+)?/
 const why = (reason = '') => (/docker\.sock|docker API|daemon/i.test(reason) ? 'Docker is not running'
   : /not found|ENOENT/i.test(reason) ? 'log file not found on this machine' : reason)
@@ -80,7 +80,7 @@ export default function NodeLogsPage() {
   if (!lines) return <AdminLayout title="Server logs"><PageLoading /></AdminLayout>
 
   const setFilter = (k) => (v) => setFilters(f => ({ ...f, [k]: v }))
-  const download = () => api.download('/nodelogs/download', filters, 'sentinel-node-logs.log').catch(e => setError(e.message))
+  const download = () => api.download('/nodelogs/download', filters, 'homeport-node-logs.log').catch(e => setError(e.message))
   const src = summary ? summary.sources : {}
   const count = (id) => { const c = src[id]; return c ? c.error + c.warn + c.info : 0 }
   const errors = (id) => (src[id] ? src[id].error : 0)
@@ -91,22 +91,22 @@ export default function NodeLogsPage() {
     <AdminLayout title="Server logs">
       <PageHeader
         title="Server logs"
-        description={`Sentinel, deploy pipelines, nginx, Docker and your app containers, in one place. Secrets are masked. Kept ${summary ? summary.retention_days : '—'} days.`}
+        description={`Homeport, deploy pipelines, nginx, Docker and your app containers, in one place. Secrets are masked. Kept ${summary ? summary.retention_days : '—'} days.`}
         actions={<>
           <Button variant={live ? 'default' : 'outline'} onClick={() => setLive(v => !v)} aria-pressed={live}>
-            <Radio className={cn(live && 'animate-pulse')} /> {live ? 'Live' : 'Live tail'}
+            <Radio /> {live ? 'Live' : 'Live tail'}
           </Button>
           <Button variant="outline" onClick={download}><Download /> Download</Button>
         </>}
       />
 
       <Tabs value={filters.source || ALL} onValueChange={v => setFilter('source')(v === ALL ? '' : v)} className="mb-3">
-        <TabsList className="h-auto flex-wrap">
+        <TabsList className="h-auto! flex-wrap justify-start *:h-7 *:flex-none">
           {SOURCES.map(([id, label]) => (
             <TabsTrigger key={id || ALL} value={id || ALL} className="gap-1.5">
               {label}
               {id && <span className="text-xs text-muted-foreground tabular-nums">{count(id)}</span>}
-              {id && errors(id) > 0 && <span className="size-1.5 rounded-full bg-destructive" aria-label={`${errors(id)} errors`} />}
+              {id && errors(id) > 0 && <CircleX className="size-3.5 text-destructive" aria-label={`${errors(id)} errors`} />}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -139,7 +139,7 @@ export default function NodeLogsPage() {
 
       <ErrorAlert>{error}</ErrorAlert>
       {unread.length > 0 && (
-        <div className="mb-4 rounded-lg border border-warning/30 bg-warning-soft px-4 py-2.5 text-sm">
+        <div className="mb-4 rounded-sm border border-warning-border bg-warning-soft px-4 py-2.5 text-sm">
           <button type="button" onClick={() => setShowWhy(v => !v)} className="flex w-full items-center gap-2 text-left">
             <TriangleAlert className="size-4 shrink-0 text-warning" />
             <span className="flex-1">
@@ -149,7 +149,7 @@ export default function NodeLogsPage() {
             <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', showWhy && 'rotate-180')} />
           </button>
           {showWhy && (
-            <ul className="mt-2 grid gap-1 border-t border-warning/20 pt-2 text-xs">
+            <ul className="mt-2 grid gap-1 border-t border-warning-border pt-2 text-xs">
               {unread.map(([k, st]) => (
                 <li key={k} className="grid gap-0.5 sm:grid-cols-[8rem_1fr]">
                   <span className="font-medium">{k.replace('_', ' ')}</span>
@@ -161,29 +161,29 @@ export default function NodeLogsPage() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border bg-[#121210] shadow-sm">
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2 text-xs text-[#8F8B80]">
+      <div className="dark overflow-hidden rounded-sm border border-log-border bg-log text-foreground">
+        <div className="flex items-center justify-between gap-3 border-b px-4 py-2 text-xs text-muted-foreground">
           <span>{lines.length} line{lines.length === 1 ? '' : 's'}{active ? ' matching your filters' : ''}</span>
           <span className="flex items-center gap-3">
-            {live && <span className="flex items-center gap-1.5 text-[#9BE3A5]"><span className="size-1.5 animate-pulse rounded-full bg-[#9BE3A5]" /> following</span>}
-            <button type="button" onClick={scrollDown} className="flex items-center gap-1 hover:text-white"><ArrowDown className="size-3.5" /> Latest</button>
+            {live && <span className="flex items-center gap-1.5 text-foreground"><Radio className="size-3.5 text-success" /> following</span>}
+            <button type="button" onClick={scrollDown} className="flex items-center gap-1 hover:text-foreground"><ArrowDown className="size-3.5" /> Latest</button>
           </span>
         </div>
         <div ref={box} role="log" aria-live={live ? 'polite' : 'off'}
-          className="h-[62vh] min-h-80 overflow-auto py-2 font-mono text-xs leading-relaxed text-[#E8E4DA]">
+          className="h-[62vh] min-h-80 overflow-auto py-2 font-mono text-xs leading-relaxed">
           {more && lines.length > 0 && (
-            <div className="px-4 pb-2"><button type="button" onClick={older} className="rounded-md border border-white/15 px-2.5 py-1 text-[#8F8B80] hover:text-white">Load older lines</button></div>
+            <div className="px-4 pb-2"><button type="button" onClick={older} className="rounded-sm border border-input px-2.5 py-1 text-muted-foreground hover:text-foreground">Load older lines</button></div>
           )}
-          {lines.length === 0 && <p className="px-4 text-[#8F8B80]">No lines yet{active ? ' for these filters' : ''}. Lines are collected every 15 seconds.</p>}
+          {lines.length === 0 && <p className="px-4 text-muted-foreground">No lines yet{active ? ' for these filters' : ''}. Lines are collected every 15 seconds.</p>}
           {lines.map(l => (
-            <div key={l.id} className={cn('grid grid-cols-[5.5rem_3.25rem_minmax(0,9rem)_1fr] items-baseline gap-3 px-4 py-0.5 hover:bg-white/5',
-              l.level === 'error' && 'bg-[#FF8A75]/[0.06]')}>
-              <span className="text-[#8F8B80] tabular-nums" title={l.at}>{time(l.at)}</span>
-              <span className={cn('rounded px-1 text-center text-[10px] font-semibold uppercase', LEVEL[l.level])}>{l.level}</span>
-              <span className={cn('truncate', SOURCE_TONE[l.source] || 'text-[#E8E4DA]')} title={`${l.source}${l.app ? `/${l.app}` : ''}`}>
-                {l.source}{l.app ? <span className="text-[#8F8B80]">/{l.app}</span> : ''}
+            <div key={l.id} className={cn('grid grid-cols-[auto_auto_1fr] items-baseline gap-x-3 px-4 py-0.5 hover:bg-hover md:grid-cols-[5.5rem_3.25rem_minmax(0,9rem)_1fr]',
+              l.level === 'error' && 'bg-destructive-soft')}>
+              <span className="text-muted-foreground tabular-nums" title={l.at}>{time(l.at)}</span>
+              <span className={LEVEL[l.level]}>{l.level}</span>
+              <span className="truncate" title={`${sourceName(l.source)}${l.app ? `/${l.app}` : ''}`}>
+                {sourceName(l.source)}{l.app ? <span className="text-muted-foreground">/{l.app}</span> : ''}
               </span>
-              <span className={cn('min-w-0 break-words whitespace-pre-wrap', l.level === 'error' && 'text-[#FF8A75]')}>{String(l.message).replace(PREFIX, '')}</span>
+              <span className={cn('col-span-full min-w-0 break-words whitespace-pre-wrap md:col-span-1', l.level === 'error' && 'text-destructive')}>{String(l.message).replace(PREFIX, '')}</span>
             </div>
           ))}
         </div>

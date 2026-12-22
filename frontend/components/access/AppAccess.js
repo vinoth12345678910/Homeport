@@ -69,7 +69,7 @@ export default function AppAccess({ repoName }) {
             <ul className="divide-y">
               {others.map(m => (
                 <li key={m.id}>
-                  <label className="flex cursor-pointer items-center gap-3 px-6 py-3 hover:bg-muted/60">
+                  <label className="flex cursor-pointer items-center gap-3 px-6 py-3 hover:bg-hover">
                     <Checkbox checked={selected.includes(m.id)} onCheckedChange={() => toggle(m.id)} />
                     <span className="flex-1"><span className="font-medium">{m.username}</span> <span className="text-xs text-muted-foreground">{m.email}</span></span>
                     {(viaTeam[m.id] || []).map(n => <Badge key={n} variant="outline">via {n}</Badge>)}

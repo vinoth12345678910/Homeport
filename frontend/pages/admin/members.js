@@ -238,7 +238,7 @@ export default function AdminMembersPage() {
                   <TableCell className="text-muted-foreground">{m.role === 'owner' ? 'All' : reach.size}
                     {m.role !== 'owner' && m.apps?.via_team?.length > 0 && <div className="text-xs">{m.apps.via_team.length} via team</div>}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{m.created_at ? formatDate(m.created_at) : '—'}</TableCell>
+                  <TableCell className="stamp text-muted-foreground">{m.created_at ? formatDate(m.created_at) : '—'}</TableCell>
                   <TableCell>
                     <Select value={m.role} onValueChange={v => changeRole(m, v)} disabled={lastOwner}>
                       <SelectTrigger size="sm" className="w-32" aria-label={`Role of ${m.username}`} title={lastOwner ? 'There must always be one owner' : undefined}>

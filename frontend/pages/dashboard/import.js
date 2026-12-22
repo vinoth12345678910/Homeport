@@ -83,7 +83,7 @@ export default function ImportPage() {
     } catch (err) { setError(err.message || 'Could not deploy'); setDeploying(null) }
   }
 
-  if (!repos) return <AppShell title="Import" crumbs={crumbs}><PageLoading /></AppShell>
+  if (!repos) return <AppShell title="Import from GitHub" crumbs={crumbs}><PageLoading /></AppShell>
 
   const configure = (r, name) => { setConfig({ ...DEFAULTS, name, branch: r.default_branch || 'main' }); setRepo(r) }
   const q = search.toLowerCase()
@@ -113,7 +113,7 @@ export default function ImportPage() {
         <Card>
           <Empty icon={Github} title="Connect GitHub first"
             action={<Button asChild><Link href="/dashboard/settings"><Github /> Connect GitHub</Link></Button>}>
-            Sentinel needs access to your repositories to import them. Or use <Link href="/dashboard/create" className="font-medium text-primary hover:underline">manual setup</Link>.
+            Homeport needs access to your repositories to import them. Or use <Link href="/dashboard/create" className="font-medium text-accent-foreground hover:underline">manual setup</Link>.
           </Empty>
         </Card>
       ) : (
@@ -133,7 +133,7 @@ export default function ImportPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{r.full_name}</span>
-                        {r.private && <Badge variant="secondary"><Lock /> private</Badge>}
+                        {r.private && <Badge variant="secondary" icon={Lock}>private</Badge>}
                         {r.language && <Badge variant="outline">{r.language}</Badge>}
                       </div>
                       {r.description && <div className="truncate text-xs text-muted-foreground">{r.description}</div>}
@@ -159,7 +159,7 @@ export default function ImportPage() {
           <form onSubmit={deploy} className="grid gap-4">
             <DialogHeader>
               <DialogTitle>Deploy {repo?.full_name}</DialogTitle>
-              <DialogDescription>Sentinel builds the Dockerfile in the repository, or in the folder you name.</DialogDescription>
+              <DialogDescription>Homeport builds the Dockerfile in the repository, or in the folder you name.</DialogDescription>
             </DialogHeader>
             {FIELDS.map(x => (
               <div key={x.id} className="grid gap-2">
