@@ -51,9 +51,12 @@ function addUser(username, role) {
 const all = () => getDb().prepare('SELECT * FROM node_logs ORDER BY id').all();
 const append = (f, text) => fs.appendFileSync(f, text);
 
+// A recent time: a fixed date ages past NODE_LOG_RETENTION_DAYS and the line is removed as soon as it is collected.
+const RECENT = new Date(Date.now() - 3600000).toISOString();
+
 t('collects all sources, with a level and the app where known', async () => {
   fs.mkdirSync(path.join(REPOS, 'shop', 'logs'), { recursive: true });
-  append(path.join(REPOS, 'shop', 'logs', 'sentinel.log'), '[2026-12-04T10:00:00.000Z] [WARN] [deploy-shop-1] Canary aborted: 3 failed checks\n');
+  append(path.join(REPOS, 'shop', 'logs', 'sentinel.log'), `[${RECENT}] [WARN] [deploy-shop-1] Canary aborted: 3 failed checks\n`);
   append(path.join(REPOS, 'shop', 'logs', 'pipeline.log'), '[BUILD] step 3/7 RUN npm ci\n[DEPLOY] ERROR container did not become healthy\n');
   append(ACCESS, '1.2.3.4 - - [04/Dec/2026:10:00:00 +0000] "GET / HTTP/1.1" 200 12 "-" "curl"\n1.2.3.4 - - [04/Dec/2026:10:00:01 +0000] "GET /api HTTP/1.1" 502 0 "-" "curl"\n');
   append(ERRLOG, '2026/12/04 10:00:01 [error] 12#12: *1 connect() failed (111: Connection refused) while connecting to upstream\n');
@@ -63,7 +66,7 @@ t('collects all sources, with a level and the app where known', async () => {
   const find = (src, text) => rows.find((r) => r.source === src && r.message.includes(text));
   assert.strictEqual(find('sentinel', 'Canary aborted').level, 'warn');
   assert.strictEqual(find('sentinel', 'Canary aborted').app, 'shop');
-  assert.strictEqual(find('sentinel', 'Canary aborted').at, '2026-12-04T10:00:00.000Z');
+  assert.strictEqual(find('sentinel', 'Canary aborted').at, RECENT);
   assert.strictEqual(find('pipeline', 'did not become healthy').level, 'error');
   assert.strictEqual(find('nginx', '" 502 ').level, 'error');
   assert.strictEqual(find('nginx', '" 200 ').level, 'info');

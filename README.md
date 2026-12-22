@@ -132,6 +132,8 @@ npm run dev                 # or: npm run prod  (PM2)
 
 Create the first Owner by setting `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` before the first start, or just open the login page and create the first account: the very first user becomes the Owner. After that, add people from **Admin → Members → Invite someone**.
 
+**Phone codes (optional):** Settings, **Phone codes**, Turn on. Sign-in then also asks for a 6-digit code from an authenticator app. Lost the phone? Use a backup code, ask another owner (Admin, Members, **Lost phone**), or on the server run `node scripts/reset-2fa.js <username>` (Docker: `docker exec <container> node scripts/reset-2fa.js <username>`). API keys do not ask for a code.
+
 Main settings (see `.env.example` for every switch):
 
 | Variable | Default | Description |

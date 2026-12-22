@@ -331,6 +331,11 @@ async function abort(repo, reason, user) {
       saveState(repo, state);
     }
     if (!state || !['running', 'promote_failed'].includes(state.status)) throw new CanaryError('NOT_RUNNING', 'There is no canary rollout running for this app');
+    // After a failed promotion the old container may be gone, and aborting removes the canary that is serving everybody. So
+    // only with a healthy stable version. The pipeline (API key, user 0) is about to replace that version and may always.
+    if (state.status === 'promote_failed' && !(user && user.id === 0) && !await ops.probe(state.stable_port, state.health_path)) {
+      throw new CanaryError('NOT_RUNNING', 'The old version is not healthy, so aborting would take the app down. The new version keeps serving: try Promote again, or deploy.');
+    }
     const by = user && user.username ? ` by ${user.username}` : '';
     await finish(repo, state, 'aborted', `${reason || 'Aborted'}${reason ? '' : by}`, { user });
     return publicState(state);

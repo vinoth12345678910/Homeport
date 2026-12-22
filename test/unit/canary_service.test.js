@@ -294,10 +294,26 @@ t('promote that fails midway keeps the healthy canary serving everything, says s
   assert.ok(/still serving all traffic from the canary/.test(st.abort_reason));
   assert.ok(!calls.some((c) => c[0] === 'rm'), 'the canary must NOT be removed: it is serving the users');
   assert.deepStrictEqual(weights(), [100], 'traffic stays on the canary');
+  stableHealthy = false;
   await assert.rejects(() => canary.abort(repo, 'x', null), (e) => e.code === 'NOT_RUNNING');
+  assert.ok(!calls.some((c) => c[0] === 'rm'));
+  assert.deepStrictEqual(weights(), [100]);
+  stableHealthy = true;
   replaceOk = true; calls.length = 0;
   st = await canary.promote(repo, null);
   assert.strictEqual(st.status, 'promoted');
+});
+
+t('after a failed promotion, abort works while the old version is healthy, and the pipeline may always abort', async () => {
+  for (const [healthy, user] of [[true, null], [false, { id: 0, username: 'admin' }]]) {
+    const repo = newApp();
+    await start(repo);
+    replaceOk = false;
+    await canary.promote(repo, null);
+    stableHealthy = healthy;
+    assert.strictEqual((await canary.abort(repo, 'x', user)).status, 'aborted');
+    replaceOk = true; stableHealthy = true;
+  }
 });
 
 t('promote: the new stable container must become healthy before traffic returns to it', async () => {

@@ -76,6 +76,7 @@ const appConfigService = require('../../src/services/appConfigService');
   await check('allocatePort avoids ports Docker already publishes (other apps on the host, seen from inside a container)', async () => {
     const p = await allocatePort('newapp', { isPortFree: async () => true, publishedPorts: async () => new Set([4001, 4002, 4003]) });
     assert.strictEqual(p, 4004, 'skipped 4000 (Sentinel itself, in this test) and 4001-4003 (published by other containers)');
+    require('../../src/services/portAllocator')._forgetInFlight(); // ports just handed out are held for 5 seconds
     const none = await allocatePort('newapp', { isPortFree: async () => true, publishedPorts: async () => new Set() });
     assert.strictEqual(none, 4003, 'with nothing published only the ports of known apps (4001, 4002 from the test above) and Sentinel (4000) are skipped');
   });

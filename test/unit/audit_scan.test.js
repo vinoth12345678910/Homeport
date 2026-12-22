@@ -75,6 +75,8 @@ t('fixing the problems raises the score; nothing is changed by the scan itself',
   fs.mkdirSync(path.join(DATA, 'backups'), { recursive: true });
   fs.writeFileSync(path.join(DATA, 'backups', 'sentinel-today.db'), 'x');
   getDb().prepare("UPDATE app_configs SET ssl = 1 WHERE repo_name = 'shop'").run();
+  // Switching the chain on takes a restart and a sign-in; that first entry also chains the older ones
+  require('../../src/services/auditLogService').log(people.olivia, 'auth.login', 'user', people.olivia.id);
   const second = await (await call('POST', '/audit-scan', people.olivia)).json();
   process.env.SENTINEL_API_KEY = 'test-key-aaaaaaaaaaaaaaaa';
   for (const id of ['auth.signup', 'guard.mode', 'ops.alerts', 'ops.backup', 'auth.jwt', 'trail.chain', 'trail.intact']) {

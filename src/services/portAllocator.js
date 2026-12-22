@@ -67,4 +67,7 @@ function reusablePreviewPort(repoName, slug) {
   } catch { return null; }
 }
 
-module.exports = { allocatePort, reusablePreviewPort, isFree, reservedPorts, START };
+/** Tests: drop the few-second holds on ports just handed out. */
+const _forgetInFlight = () => inFlight.clear();
+
+module.exports = { _forgetInFlight, allocatePort, reusablePreviewPort, isFree, reservedPorts, START };

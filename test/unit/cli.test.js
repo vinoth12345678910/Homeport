@@ -157,7 +157,8 @@ case "$1" in
 esac
 exit 0
 `, { mode: 0o755 });
-  return { env: { PATH: `${bin}:${process.env.PATH}` }, lines: () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean), has };
+  // its own settings folder: `up` saves the address it started as the default, and the later tests use the session from signup
+  return { env: { PATH: `${bin}:${process.env.PATH}`, SENTINEL_CONFIG_DIR: path.join(TMP, 'cfg-docker') }, lines: () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean), has };
 }
 
 t('CLI up: builds the image from the bundled source the first time, starts it with ONE data volume and no secrets on the command line', async () => {
