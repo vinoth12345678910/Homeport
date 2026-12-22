@@ -429,12 +429,24 @@ function parseEnv(text) {
   text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim();
     if (!line || line.startsWith('#')) return;
-    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line);
     if (!m) throw new Error(`Line ${i + 1} is not NAME=value`);
-    const quoted = /^(['"])(.*)\1\s*(?:#.*)?$/.exec(m[2]);
+    const value = m[2].trim();
+    const quoted = /^(['"])(.*)\1\s*(?:#.*)?$/.exec(value);
+    if (!quoted && /^(['"])(?!.*\1)/.test(value)) throw new Error(`Line ${i + 1}: a value over several lines is not supported`);
     vars[m[1]] = quoted ? quoted[2] : m[2].replace(/\s+#.*$/, '').trim();
   });
   return vars;
+}
+
+/** Waits when a long file runs into the server's limit of requests per minute. */
+async function setVariable(app, key, value, flags) {
+  for (let tries = 0; ; tries += 1) {
+    try { return await api('POST', `/apps/${encodeURIComponent(app)}/env`, { body: { key, value }, flags }); } catch (err) {
+      if (err.status !== 429 || tries === 14) throw err;
+      await sleep(5000);
+    }
+  }
 }
 
 function readEnvFile(file) {
@@ -476,7 +488,7 @@ async function cmdDeploy(pos, flags) {
       deploymentId = trig.deployment_id;
     }
   } else {
-    for (const [key, value] of Object.entries(env || {})) await api('POST', `/apps/${encodeURIComponent(repoName)}/env`, { body: { key, value }, flags });
+    for (const [key, value] of Object.entries(env || {})) await setVariable(repoName, key, value, flags);
     console.log(`Triggering deploy for ${repoName} (branch: ${branch})...`);
     const trig = await api('POST', `/apps/${encodeURIComponent(repoName)}/deploy`, { body: { branch }, flags });
     if (trig.state === 'AWAITING_APPROVAL') { console.log(trig.message); return; }

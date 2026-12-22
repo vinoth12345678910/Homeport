@@ -79,7 +79,9 @@ t('CLI --help prints usage and exits 0', async () => {
 
 t('parseEnv reads quotes, export, comments and = in values, and names the line it cannot read', () => {
   assert.deepStrictEqual(parseEnv('\uFEFF# x\r\nA=1\nexport B = "two words" # c\nC=\'#no\'\nD=a=b#c # note\nE=\n'), { A: '1', B: 'two words', C: '#no', D: 'a=b#c', E: '' });
+  assert.deepStrictEqual(parseEnv('A= # note\nB=""'), { A: '', B: '' });
   assert.throws(() => parseEnv('A=1\nnot a variable'), /Line 2/);
+  assert.throws(() => parseEnv('KEY="-----BEGIN\nB=2\n-----END"'), /Line 1.*several lines/);
 });
 
 t('CLI signup, status, apps, env set/list/del, autopsies, and deploy --no-wait work end-to-end', async () => {

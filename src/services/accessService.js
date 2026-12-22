@@ -38,7 +38,7 @@ const ROLE_PERMISSIONS = {
 const CREATOR_PERMISSIONS = ['app.admin'];
 
 function normalizeRole(raw) {
-  const r = String(raw || '').toLowerCase();
+  const r = typeof raw === 'string' ? raw.toLowerCase() : '';
   if (r === 'owner' || r === 'admin') return 'owner';
   if (r === 'developer' || r === 'member') return 'developer';
   return 'viewer';

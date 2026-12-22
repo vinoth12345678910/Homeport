@@ -2,12 +2,16 @@
 export function parseEnv(text) {
   const vars = new Map()
   const badLines = []
+  let open = null // inside a quoted value of several lines, which is not supported
   text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, i) => {
+    if (open) { if (raw.includes(open)) open = null; return }
     const line = raw.trim()
     if (!line || line.startsWith('#')) return
-    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line)
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line)
     if (!m) { badLines.push(i + 1); return }
-    const quoted = /^(['"])(.*)\1\s*(?:#.*)?$/.exec(m[2])
+    const value = m[2].trim()
+    const quoted = /^(['"])(.*)\1\s*(?:#.*)?$/.exec(value)
+    if (!quoted && /^(['"])(?!.*\1)/.test(value)) { open = value[0]; badLines.push(i + 1); return }
     vars.set(m[1], quoted ? quoted[2] : m[2].replace(/\s+#.*$/, '').trim())
   })
   return { vars: [...vars].map(([key, value]) => ({ key, value })), badLines }

@@ -16,6 +16,7 @@ function allowedNames() {
   const names = new Set(LOCAL);
   for (const { address } of Object.values(os.networkInterfaces()).flat()) names.add(bracketed(address));
   for (const h of (process.env.ALLOWED_HOSTS || '').split(',')) if (h.trim()) names.add(bracketed(h.trim().toLowerCase()));
+  try { names.add(new URL(process.env.PUBLIC_URL).hostname.toLowerCase()); } catch { /* not set */ }
   let base = '';
   try { base = settingsService.baseDomain(); } catch { base = ''; }
   if (base) {

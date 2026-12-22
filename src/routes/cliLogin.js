@@ -21,13 +21,15 @@ router.post('/auth/cli/start', cliRateLimiter, (req, res) => {
 });
 
 router.post('/auth/cli/poll', cliRateLimiter, (req, res) => {
-  const { state, userId, device } = cliLogin.poll(req.body && req.body.device_code);
+  const { state, userId, decidedAt, device } = cliLogin.poll(req.body && req.body.device_code);
   if (state !== 'allowed') return res.json({ state });
-  const user = getDb().prepare('SELECT id, username, role FROM users WHERE id = ?').get(userId);
-  if (!user) return res.json({ state: 'denied' });
+  const user = getDb().prepare('SELECT id, username, role, sessions_from FROM users WHERE id = ?').get(userId);
+  // Allowed by a session that a password change or new phone codes have ended since
+  if (!user || decidedAt < (user.sessions_from || 0)) return res.json({ state: 'denied' });
   const { accessToken, refreshToken } = authService.startSession(user);
   sessionCookie.set(req, res, refreshToken);
-  auditLogService.log(user, 'auth.login', 'user', user.id, { via: 'cli', device });
+  // Not "auth.login": that would make this address a known one, which gets more password tries
+  auditLogService.log(user, 'auth.cli_login', 'user', user.id, { device });
   res.json({ state, accessToken, user: { id: user.id, username: user.username, role: accessService.normalizeRole(user.role) } });
 });
 

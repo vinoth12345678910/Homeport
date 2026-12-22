@@ -150,7 +150,7 @@ Main settings (see `.env.example` for every switch):
 | `DATA_PATH` | `./data` | SQLite database folder |
 | `BASE_URL` | `BACKEND_URL` | Public URL used in alert links. Include `/homeport` if nginx serves the dashboard there |
 | `ALERT_WEBHOOK_URL` | — | Legacy raw webhook for failed deploys (https). Per-app Slack/Discord is set in the dashboard |
-| `HOST` | `127.0.0.1` | Address the server listens on. `0.0.0.0` opens it to your network (the Docker image sets that inside the container) |
+| `HOMEPORT_HOST` | `127.0.0.1` | Address the server listens on. `0.0.0.0` opens it to your network (the Docker image sets that inside the container) |
 | `ALLOWED_HOSTS` | — | Extra names and addresses the server answers to, comma-separated. This machine's own addresses and the connected domain are automatic |
 | `ORG_NAME` | `My Organization` | Name of the organization (can be renamed in Admin → Members) |
 | `OPEN_SIGNUP` | off | `1` lets anyone sign up as a Viewer. Default: the first user is the Owner and everyone else needs an invite |

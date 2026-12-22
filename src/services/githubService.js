@@ -108,6 +108,21 @@ async function listUserRepos(token) {
 const ENV_TEMPLATES = ['.env.example', '.env.sample', '.env.template'];
 const MAX_TEMPLATE_BYTES = 100 * 1024;
 
+/** Names only. Lines inside a quoted value of several lines are part of that value. */
+function templateKeys(text) {
+  const keys = new Set();
+  let open = null;
+  for (const line of text.split(/\r?\n/)) {
+    if (open) { if (line.includes(open)) open = null; continue; }
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    keys.add(m[1]);
+    const quote = /^['"]/.exec(m[2]);
+    if (quote && !m[2].slice(1).includes(quote[0])) [open] = quote;
+  }
+  return [...keys];
+}
+
 /** The variable names in the repository's .env.example. Values are never passed on, and a real .env is never read. */
 async function envTemplate(token, fullName, { branch, dir } = {}) {
   const headers = { ...UA, Accept: 'application/vnd.github.raw+json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
@@ -117,8 +132,7 @@ async function envTemplate(token, fullName, { branch, dir } = {}) {
     const res = await fetch(`${apiBase()}/repos/${fullName}/contents/${file}${ref}`, { headers, signal: AbortSignal.timeout(10000) });
     if (!res.ok) continue;
     const text = (await res.text()).slice(0, MAX_TEMPLATE_BYTES);
-    const keys = [...text.matchAll(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gm)].map((m) => m[1]);
-    return { file, keys: [...new Set(keys)].slice(0, 100) };
+    return { file, keys: templateKeys(text).slice(0, 100) };
   }
   return { file: null, keys: [] };
 }
@@ -222,6 +236,6 @@ function gitAuthEnv(token, repoUrl) {
 module.exports = {
   tokenState,
   GithubError, isConfigured, deviceFlowAvailable, getClientId, getAuthorizationUrl, exchangeCodeForToken,
-  startDeviceFlow, pollDeviceFlow, getAuthenticatedUser, listUserRepos, getRepo, envTemplate, findExistingWebhook, registerWebhook,
+  startDeviceFlow, pollDeviceFlow, getAuthenticatedUser, listUserRepos, getRepo, envTemplate, templateKeys, findExistingWebhook, registerWebhook,
   storeUserToken, getUserToken, getUserGitHubInfo, clearUserToken, tokenForApp, gitAuthEnv,
 };

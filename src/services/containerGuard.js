@@ -33,9 +33,10 @@ const docker = (args) => new Promise((resolve) => {
 /** Remove a deleted app's container, its previews and its images. Containers other programs made are left alone. */
 async function removeApp(app) {
   const previews = (await docker(['ps', '-a', '--filter', 'label=sentinel.managed=true', '--format', '{{.Names}}'])).filter((n) => n.startsWith(`${app}-pv-`));
-  const mine = await owner(app) === 'ours' ? [app] : [];
+  const mine = [];
+  for (const name of [app, `${app}-canary`, `${app}-candidate`]) if (await owner(name, app) === 'ours') mine.push(name);
   for (const name of [...mine, ...previews]) await docker(['rm', '-f', name]);
-  const images = (await docker(['images', '--format', '{{.Repository}}:{{.Tag}}'])).filter((i) => i.startsWith(`${app.toLowerCase()}:`));
+  const images = (await docker(['images', '--format', '{{.Repository}}:{{.Tag}}'])).filter((i) => i.startsWith(`${app.toLowerCase()}:deploy-${app}-`));
   if (images.length) await docker(['rmi', ...images]);
 }
 

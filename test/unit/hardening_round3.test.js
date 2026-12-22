@@ -14,7 +14,7 @@ echo "$*" >> "${DOCKER_LOG}"
 case "$1" in
   container) echo "true|x";;
   ps) printf 'shop-pv-one\\nshopping-pv-two\\n';;
-  images) printf 'shop:deploy-shop-1\\nshopping:deploy-shopping-1\\n';;
+  images) printf 'shop:deploy-shop-1\\nshopping:deploy-shopping-1\\npostgres:16\\npostgres:deploy-postgres-1\\n';;
 esac
 `, { mode: 0o755 });
 Object.assign(process.env, {
@@ -104,7 +104,7 @@ t('F4: every dangerous route asks, reading does not, and API keys are never aske
   const as = await signIn('olivia');
   const asks = [['DELETE', '/apps/two'], ['GET', '/apps/two/env/export'], ['POST', '/invites', { role: 'viewer' }], ['PATCH', '/members/1', { role: 'owner' }],
     ['PATCH', '/users/1', { role: 'owner' }], ['DELETE', '/members/99'], ['DELETE', '/members/99/2fa'], ['POST', '/keys/rotate', { confirm: true }],
-    ['PUT', '/settings/domain', {}], ['PUT', '/settings/github', {}], ['POST', '/settings/cloudflare', {}], ['DELETE', '/settings/cloudflare'], ['POST', '/central/connect']];
+    ['PUT', '/settings/domain', {}], ['PUT', '/settings/github', {}], ['POST', '/settings/cloudflare', {}], ['DELETE', '/settings/cloudflare'], ['POST', '/central/connect'], ['POST', '/central/link/start', {}], ['DELETE', '/central']];
   for (const [m, u, body] of asks) assert.strictEqual((await call(m, u, { as, body })).status, 428, `${m} ${u}`);
   for (const u of ['/apps', '/apps/two', '/apps/two/env', '/members', '/keys', '/settings/domain']) assert.strictEqual((await call('GET', u, { as })).status, 200, u);
   assert.strictEqual((await call('POST', '/invites', { headers: KEY, body: { role: 'viewer' } })).status, 201);
@@ -125,7 +125,7 @@ t('F5: making an owner or resetting phone codes needs a fresh confirmation every
   const confirm = async () => (await call('POST', '/auth/confirm', { as, body: { password: PASSWORD } })).body.token;
   const token = await confirm();
   assert.strictEqual((await call('POST', '/invites', { as, body: { role: 'viewer' } })).status, 201);
-  for (const role of ['owner', 'OWNER', ['owner']]) assert.strictEqual((await call('POST', '/invites', { as, body: { role } })).status, 428, JSON.stringify(role));
+  for (const role of ['owner', 'OWNER', 'admin']) assert.strictEqual((await call('POST', '/invites', { as, body: { role } })).status, 428, JSON.stringify(role));
   assert.strictEqual((await call('PATCH', `/members/${idOf('dan')}`, { as, body: { role: 'owner' } })).status, 428);
   assert.strictEqual((await call('PATCH', `/users/${idOf('dan')}`, { as, body: { role: 'admin' } })).status, 428);
   assert.strictEqual((await call('DELETE', `/members/${idOf('dan')}/2fa`, { as })).status, 428);
@@ -204,14 +204,79 @@ t('F14: the server key has its own name in the activity log, which nobody can re
   assert.throws(() => run({ HOMEPORT_API_KEY: 'from-env' }));
 });
 
-t('F1: the server listens on this machine only, unless HOST says otherwise', async () => {
+t('QA2: a sign-in allowed before a password change opens nothing afterwards', async () => {
+  const start = async () => (await call('POST', '/auth/cli/start', { body: { device: 'x' } })).body;
+  const poll = async (c) => (await call('POST', '/auth/cli/poll', { body: { device_code: c.device_code } })).body;
+  const as = await signIn('dan'); const [before, after] = [await start(), await start()];
+  assert.strictEqual((await call('POST', `/auth/cli/${before.user_code}`, { as, body: { allow: true } })).status, 200);
+  const changed = await call('POST', '/auth/password', { as, body: { current_password: PASSWORD, new_password: 'green-tractor-82' } });
+  assert.strictEqual((await poll(before)).state, 'denied');
+  await new Promise((ok) => setTimeout(ok, 1100));
+  await call('POST', `/auth/cli/${after.user_code}`, { as: changed.body.accessToken, body: { allow: true } });
+  assert.strictEqual((await poll(after)).state, 'allowed');
+});
+
+t('QA3: signing in a terminal does not make its address a known one', async () => {
+  const passwordService = require('../../src/services/passwordService');
+  process.env.ACCOUNT_FAILED_LOGIN_MAX = '1';
+  passwordService.beginAttempt(idOf('dan'), '203.0.113.5');
+  assert.strictEqual(passwordService.tooManyFailures(idOf('dan'), '203.0.113.5'), true);
+  const as = (await call('POST', '/auth/login', { body: { username: 'dan', password: 'green-tractor-82' } })).body.accessToken;
+  const c = (await call('POST', '/auth/cli/start', { body: {}, ip: '203.0.113.5' })).body;
+  await call('POST', `/auth/cli/${c.user_code}`, { as, body: { allow: true } });
+  assert.strictEqual((await call('POST', '/auth/cli/poll', { body: { device_code: c.device_code }, ip: '203.0.113.5' })).body.state, 'allowed');
+  assert.strictEqual(passwordService.tooManyFailures(idOf('dan'), '203.0.113.5'), true);
+  for (let i = 0; i < 10050; i += 1) passwordService.beginAttempt(`name:made-up-${i}`, '203.0.113.5');
+  assert.strictEqual(passwordService.tooManyFailures(idOf('dan'), '203.0.113.5'), true, 'QA17: made-up names do not wipe it');
+  process.env.ACCOUNT_FAILED_LOGIN_MAX = '1000';
+});
+
+t('QA4, QA9: deleting an app keeps other images of that name, removes its helpers, and works when its folder cannot be removed', async () => {
+  addApp('postgres'); fs.writeFileSync(DOCKER_LOG, '');
+  const real = fs.rmSync; const quiet = console.error; console.error = () => {};
+  fs.rmSync = (p, o) => { if (String(p).endsWith('/repos/postgres')) throw new Error('EACCES'); return real(p, o); };
+  fs.mkdirSync(path.join(TMP, 'repos', 'postgres'), { recursive: true });
+  const r = await call('DELETE', '/apps/postgres', { headers: KEY });
+  fs.rmSync = real; console.error = quiet;
+  assert.strictEqual(r.status, 200);
+  const lines = fs.readFileSync(DOCKER_LOG, 'utf8').split('\n');
+  assert.ok(lines.includes('rmi postgres:deploy-postgres-1') && !lines.some((l) => l.includes('postgres:16')), lines.join('\n'));
+  for (const name of ['postgres', 'postgres-canary', 'postgres-candidate']) assert.ok(lines.includes(`rm -f ${name}`), name);
+});
+
+t('QA5: the address in PUBLIC_URL is accepted as Host', async () => {
+  process.env.PUBLIC_URL = 'http://203.0.113.9:3000';
+  assert.ok(require('../../src/middleware/hostValidation').allowedNames().has('203.0.113.9'));
+  process.env.PUBLIC_URL = 'not a url'; require('../../src/middleware/hostValidation').allowedNames();
+  delete process.env.PUBLIC_URL;
+});
+
+t('QA6, QA14: linking a central service asks too, and odd types are a 400', async () => {
+  const code = freshCode('olivia');
+  const as = (await call('POST', '/auth/login', { body: { username: 'olivia', password: PASSWORD, code } })).body.accessToken;
+  for (const [m, u] of [['POST', '/central/link/start'], ['DELETE', '/central']]) assert.strictEqual((await call(m, u, { as, body: {} })).status, 428, u);
+  const odd = { role: { toString: 'x' } };
+  addApp('odd');
+  for (const [m, u, body] of [['POST', '/invites', odd], ['PATCH', `/members/${idOf('dan')}`, odd], ['PATCH', `/users/${idOf('dan')}`, odd], ['POST', '/invites', { role: ['owner'] }], ['POST', '/apps/odd/config', { container_port: [80] }], ['POST', '/apps/odd/config', { host_port: [80] }]]) {
+    assert.strictEqual((await call(m, u, { headers: KEY, body })).status, 400, `${u} ${JSON.stringify(body)}`);
+  }
+  assert.ok((await call('GET', '/audit-log?user_id[a]=x', { headers: KEY })).status < 500);
+});
+
+t('QA11: a value over several lines never shows up as a variable name', async () => {
+  const { templateKeys } = require('../../src/services/githubService');
+  assert.deepStrictEqual(templateKeys('A=1\nKEY="-----BEGIN\nc2VjcmV0cGFydA==\nB=2\n-----END"\nexport C=\'x\'\nD="ok" # n\n'), ['A', 'KEY', 'C', 'D']);
+});
+
+t('F1: the server listens on this machine only, unless HOMEPORT_HOST says otherwise', async () => {
   const mine = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal);
   const reach = (host, port) => new Promise((ok) => { const s = net.connect({ host, port, timeout: 1500 }, () => { s.destroy(); ok(true); }); s.on('error', () => ok(false)); s.on('timeout', () => { s.destroy(); ok(false); }); });
   for (const [HOST, open] of [[undefined, false], ['0.0.0.0', true]]) {
     const dir = fs.mkdtempSync(path.join(TMP, 'srv-')); fs.mkdirSync(path.join(dir, 'repos'));
     const port = 20000 + Math.floor(Math.random() * 20000);
     const env = { ...process.env, PORT: String(port), DATA_PATH: path.join(dir, 'data'), REPOS_BASE_PATH: path.join(dir, 'repos'), ENABLE_MONITORS: '0' };
-    if (HOST) env.HOST = HOST; else delete env.HOST;
+    env.HOST = 'x86_64-apple-darwin'; // some shells set this: it is not ours
+    if (HOST) env.HOMEPORT_HOST = HOST;
     const child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: 'ignore' });
     try {
       let up = false; for (let i = 0; i < 60 && !up; i += 1) { up = await reach('127.0.0.1', port); if (!up) await new Promise((r) => setTimeout(r, 250)); }

@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { adoptEnv, adoptSecrets } = require('../src/services/legacyNames');
-require('dotenv').config({ quiet: true });
+require('dotenv').config({ quiet: true, path: path.join(__dirname, '..', '.env') });
 adoptEnv();
 
 const NAME = 'HOMEPORT_API_KEY';

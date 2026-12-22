@@ -24,7 +24,7 @@ function nowSql() { return sqlTime(Date.now()); }
  */
 function createInvite({ role, apps = [], teamId = null, note = '', ttlHours = DEFAULT_TTL_HOURS, createdBy = null }) {
   const normalized = accessService.normalizeRole(role);
-  if (!accessService.ROLES.includes(normalized) || !['owner', 'developer', 'viewer'].includes(String(role).toLowerCase())) {
+  if (typeof role !== 'string' || !accessService.ROLES.includes(role.toLowerCase())) {
     throw new InviteError('role must be owner, developer or viewer');
   }
   const hours = Number(ttlHours);

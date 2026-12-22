@@ -82,14 +82,14 @@ router.post('/apps/:repoName/config', authMiddleware, apiRateLimiter, (req, res)
   }
 
   if (container_port !== undefined) {
-    const port = Number(container_port);
+    const port = Array.isArray(container_port) ? NaN : Number(container_port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       return res.status(400).json({ message: 'container_port must be an integer between 1 and 65535' });
     }
   }
 
   if (host_port !== undefined) {
-    const port = Number(host_port);
+    const port = Array.isArray(host_port) ? NaN : Number(host_port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       return res.status(400).json({ message: 'host_port must be an integer between 1 and 65535' });
     }

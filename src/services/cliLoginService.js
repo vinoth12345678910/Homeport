@@ -5,7 +5,8 @@ const { hashToken } = require('./authService');
 
 const EXPIRES_SECONDS = 600;
 const INTERVAL_SECONDS = 3;
-const MAX_PENDING = 200;
+const MAX_PENDING = 2000;
+const MAX_PENDING_PER_ADDRESS = 50;
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
 const requests = new Map(); // hash of the CLI's secret -> { userCode, device, ip, until, state, userId }
 
@@ -14,11 +15,18 @@ const cleanDevice = (name) => (typeof name === 'string' ? name.replace(/[^\x20-\
 
 function prune() {
   for (const [key, r] of requests) if (r.until <= Date.now()) requests.delete(key);
-  while (requests.size >= MAX_PENDING) requests.delete(requests.keys().next().value);
+}
+
+/** One address can only push out its own older requests, not everybody's. */
+function makeRoom(ip) {
+  const own = [...requests].filter(([, r]) => r.ip === ip).map(([key]) => key);
+  if (own.length >= MAX_PENDING_PER_ADDRESS) requests.delete(own[0]);
+  if (requests.size >= MAX_PENDING) requests.delete(requests.keys().next().value);
 }
 
 function start(device, ip) {
   prune();
+  makeRoom(ip);
   const secret = crypto.randomBytes(32).toString('base64url');
   const letters = Array.from({ length: 8 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
   requests.set(hashToken(secret), { userCode: letters, device: cleanDevice(device), ip, until: Date.now() + EXPIRES_SECONDS * 1000, state: 'pending' });
@@ -39,7 +47,7 @@ function describe(userCode) {
 function decide(userCode, userId, allow) {
   const r = find(userCode);
   if (!r) return null;
-  Object.assign(r, { state: allow ? 'allowed' : 'denied', userId });
+  Object.assign(r, { state: allow ? 'allowed' : 'denied', userId, decidedAt: Math.floor(Date.now() / 1000) });
   return { device: r.device };
 }
 
@@ -50,7 +58,7 @@ function poll(secret) {
   const r = requests.get(key);
   if (!r) return { state: 'expired' };
   if (r.state !== 'pending') requests.delete(key);
-  return { state: r.state, userId: r.userId, device: r.device };
+  return { state: r.state, userId: r.userId, decidedAt: r.decidedAt, device: r.device };
 }
 
 module.exports = { start, describe, decide, poll };

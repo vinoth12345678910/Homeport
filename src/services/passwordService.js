@@ -41,7 +41,7 @@ function tooManyFailures(who, ip) { return recent(who).length >= maxFailures() &
 /** Counts a try as failed before the password is checked, so tries sent at the same moment see each other. null = too many. */
 function beginAttempt(who, ip) {
   if (tooManyFailures(who, ip)) return null;
-  if (failures.size > 10000) failures.clear(); // made-up names must not fill the memory
+  if (failures.size > 10000) for (const key of failures.keys()) if (typeof key === 'string') failures.delete(key); // made-up names must not fill the memory
   const at = Date.now();
   failures.set(who, [...recent(who), at].slice(-1000));
   return { succeeded() { const list = recent(who); const i = list.indexOf(at); if (i !== -1) list.splice(i, 1); } };

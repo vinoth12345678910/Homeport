@@ -191,9 +191,7 @@ router.delete('/apps/:repoName', authMiddleware, apiRateLimiter, async (req, res
 
     stopMonitor(repoName);
     const repoDir = path.join(config.REPOS_BASE_PATH, repoName);
-    if (fs.existsSync(repoDir)) {
-      fs.rmSync(repoDir, { recursive: true, force: true });
-    }
+    try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch (err) { console.error(`The folder of the deleted app ${repoName} could not be removed: ${err.message}`); }
 
     await require('../services/containerGuard').removeApp(repoName);
 
