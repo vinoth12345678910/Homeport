@@ -523,7 +523,8 @@ async function cmdDeploy(pos, flags) {
   }
 
   const appCfg = await api('GET', `/apps/${encodeURIComponent(repoName)}`, { flags }).catch(() => null);
-  if (appCfg?.host_port) console.log(`Local URL: http://localhost:${appCfg.host_port}`);
+  const port = (appCfg?.previews?.[finalDep?.branch] || appCfg)?.host_port;
+  if (port) console.log(`Local URL: http://localhost:${port}`);
   console.log(`Dashboard: ${serverUrl(flags)}/homeport/dashboard/apps/${encodeURIComponent(repoName)}`);
 
   if (flags.public) {

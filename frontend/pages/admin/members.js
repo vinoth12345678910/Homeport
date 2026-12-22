@@ -22,7 +22,7 @@ import { formatDate } from '@/lib/utils'
 
 const ROLE_HELP = {
   owner: 'Everything, on every app. Manages people, roles and keys.',
-  developer: 'Deploys, rolls back and edits settings on the apps they create or are given.',
+  developer: 'Deploys previews, asks for production deploys and edits settings on the apps they create or are given.',
   viewer: 'Read-only on the apps they are given. Never sees variable values.',
 }
 

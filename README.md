@@ -64,7 +64,7 @@ Open the address it prints. Homeport listens on this machine only. To open it to
 
 Everything Homeport keeps (database, keys, repositories, logs) is in one Docker volume, `homeport-data`; `homeport down` keeps it and `homeport up` brings it all back. Secrets are generated on the first start. Prefer Compose? `docker compose up -d --build`. Homeport starts and stops containers through the Docker socket of the machine it runs on, so install it on a server whose users you trust.
 
-**Limits of the Docker install:** canary and blue-green deploys need nginx and its traffic split, so they need Homeport running directly on the host (see Setup below); the Cloudflare tunnel, previews, rollbacks, alerts and everything else work in Docker.
+**Canary and blue-green deploys** split traffic with nginx, so visitors must come in through a domain (see Canary and blue-green in Docker below). Everything else works without one.
 
 ## Solo or team
 

@@ -15,8 +15,8 @@ homeport up
 # 2. Later, or on another computer: sign the terminal in through your browser
 homeport login http://localhost:3000
 
-# 3. Deploy any GitHub repo and get an instant public HTTPS URL
-homeport deploy https://github.com/you/your-repo
+# 3. Deploy any GitHub repo and (with --public) get a public HTTPS address at once
+homeport deploy https://github.com/you/your-repo --public
 ```
 
 ## Day-to-day commands
