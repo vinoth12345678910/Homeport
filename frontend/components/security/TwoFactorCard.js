@@ -42,7 +42,7 @@ export default function TwoFactorCard({ status, onChanged }) {
 
   const next = {
     password: async () => { setKey(await api.setupTwoFactor(password)); setStep('scan') },
-    scan: async () => { setBackup((await api.enableTwoFactor(code)).backup_codes); setStep('backup') },
+    scan: async () => { const done = await api.enableTwoFactor(code); setBackup(done.backup_codes); setStep('backup'); if (done.api_key_deleted) toast.message('Your API key was deleted', { description: 'Create a new one in Settings.' }) },
     backup: async () => { close(); toast.success('Phone codes are on', { description: 'Every other device was signed out.' }) },
     off: async () => { await api.disableTwoFactor(password, code); close(); toast.success('Phone codes are off') },
   }

@@ -35,6 +35,11 @@ function deny(req, res, status, message, detail) {
   return res.status(status).json({ message });
 }
 
+/** A key cannot show that its owner is there, and whoever found one must not be able to take over. */
+function refuseKey(res) {
+  return res.status(403).json({ code: 'api_key_refused', message: 'A personal API key cannot do this. Sign in and do it yourself.' });
+}
+
 function enforcePolicy(req, res, next) {
   const hit = policy.match(req.method, req.path);
 
@@ -51,6 +56,7 @@ function enforcePolicy(req, res, next) {
   if (auth.error) return res.status(401).json({ message: auth.error });
   req.user = auth.user;
   if (spec === 'auth') return next();
+  if (spec === 'person') return req.user.personalKey ? refuseKey(res) : next();
 
   let repo = null;
   if (spec.app) {
@@ -69,8 +75,7 @@ function enforcePolicy(req, res, next) {
     return deny(req, res, decision.status, decision.reason, { permission: spec.perm, app: repo, role: req.user.role });
   }
   const level = typeof spec.confirm === 'function' ? spec.confirm(req) : spec.confirm;
-  // A key cannot show that its owner is there, and whoever found one must not be able to take over
-  if (level && req.user.personalKey) return res.status(403).json({ code: 'api_key_refused', message: 'A personal API key cannot do this. Sign in and do it yourself.' });
+  if (level && req.user.personalKey) return refuseKey(res);
   if (level && confirmService.missing(req, level)) return confirmService.ask(req, res);
   return next();
 }

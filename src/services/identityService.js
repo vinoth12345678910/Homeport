@@ -16,7 +16,7 @@ function authenticate(req) {
     if (!decoded || !decoded.sid) return { error: INVALID_TOKEN };
     const user = accessService.loadUser(decoded.id);
     if (!user || decoded.iat < user.sessions_from) return { error: INVALID_TOKEN }; // removed, or signed in before the password was changed
-    return { user: { ...user, session: decoded.sid } };
+    return { user: { ...user, session: decoded.sid, signedInAt: decoded.iat } };
   }
 
   if (apiKey) {
@@ -36,4 +36,18 @@ function authenticate(req) {
   return { error: 'Authentication required' };
 }
 
-module.exports = { authenticate };
+/** Is what opened a long request still good? (An access token that only ran out of time is: the client renews it.) */
+function stillAllowed(req, repoName) {
+  if (!accessService.hasAppAccessById(req.user.id, repoName)) return false;
+  if (!req.user.session) return !authenticate(req).error;
+  const user = accessService.loadUser(req.user.id);
+  return !!user && req.user.signedInAt >= user.sessions_from;
+}
+
+/** Ends a log stream soon after the key, the session or the access behind it is gone. */
+function watchStream(req, res, repoName) {
+  const timer = setInterval(() => { if (!stillAllowed(req, repoName)) res.end(); }, Number(process.env.STREAM_CHECK_MS) || 10000);
+  res.on('close', () => clearInterval(timer));
+}
+
+module.exports = { authenticate, watchStream };

@@ -116,7 +116,9 @@ router.get('/deployments/:id/logs/stream', authSSE, (req, res) => {
 
   const pollInterval = setInterval(checkFiles, 2000);
 
-  req.on('close', () => {
+  require('../services/identityService').watchStream(req, res, repoName);
+
+  res.on('close', () => {
     clients.delete(clientId);
     watchers.forEach(w => { try { w.close(); } catch {} });
     clearInterval(pollInterval);

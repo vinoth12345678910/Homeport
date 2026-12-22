@@ -23,6 +23,12 @@ function confirm(session) {
   return token;
 }
 
+/** Signed out: nothing confirmed in that session counts any more. */
+function forget(session) {
+  sessions.delete(session);
+  for (const [id, t] of tokens) if (t.session === session) tokens.delete(id);
+}
+
 function useToken(token, session) {
   const found = tokens.get(token);
   if (!found || found.session !== session) return false;
@@ -46,4 +52,4 @@ function ask(req, res) {
   });
 }
 
-module.exports = { confirm, missing, ask };
+module.exports = { confirm, forget, missing, ask };

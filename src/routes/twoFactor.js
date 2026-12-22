@@ -19,6 +19,7 @@ const passwordService = require('../services/passwordService');
 const trailService = require('../services/trailService');
 const twoFactor = require('../services/twoFactorService');
 const confirmService = require('../services/confirmService');
+const personalKeyService = require('../services/personalKeyService');
 
 const router = express.Router();
 const guard = [authMiddleware, apiRateLimiter, accountRateLimiter];
@@ -53,10 +54,11 @@ router.post('/auth/2fa/enable', guard, safely(async (req, res) => {
   if (!codes) return res.status(400).json({ message: 'That code is not right. Wait for a new one on your phone and try again.' });
   // Whoever else is signed in as this person never showed a code
   authService.endAllSessions(req.user.id);
+  const hadKey = personalKeyService.remove(req.user.id);
   const { accessToken, refreshToken } = authService.startSession(req.user);
   sessionCookie.set(req, res, refreshToken);
   auditLogService.log(req.user, 'auth.2fa_enable', 'user', req.user.id);
-  res.json({ backup_codes: codes, accessToken });
+  res.json({ backup_codes: codes, api_key_deleted: hadKey, accessToken });
 }));
 
 router.post('/auth/2fa/disable', guard, safely(async (req, res) => {

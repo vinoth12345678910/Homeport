@@ -41,6 +41,7 @@ router.get('/apps/:repoName/logs/stream', authSSE, (req, res) => {
   if (!requireAppOwnership(repoName, req.user.id)) return res.status(404).json({ message: 'App not found' });
 
   runtimeLogService.streamLogs(repoName, res, req.query.tail);
+  require('../services/identityService').watchStream(req, res, repoName);
 });
 
 router.get('/apps/:repoName/autopsies', authMiddleware, apiRateLimiter, (req, res) => {

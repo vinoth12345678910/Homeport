@@ -29,7 +29,7 @@ export default function ApiKeyCard({ status, onChanged }) {
     <Card className="lg:col-span-2">
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><KeyRound className="size-4" /> API key</CardTitle>
-        <CardDescription>For your own scripts. It can do your daily work, but not the actions that ask you to confirm, like deleting an app or inviting people. Changing your password deletes it.</CardDescription>
+        <CardDescription>For your own scripts. It can do your daily work, but not the actions that ask you to confirm, like deleting an app or inviting people. Changing your password or turning on phone codes deletes it.</CardDescription>
       </CardHeader>
       <CardContent className="text-sm">
         {active

@@ -54,7 +54,7 @@ t('no route is listed twice', () => {
 t('every rule is well formed and only asks for permissions that exist', () => {
   for (const [method, pattern, spec] of policy.TABLE) {
     assert.ok(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method), `${method} ${pattern}`);
-    if (spec === 'public' || spec === 'auth') continue;
+    if (['public', 'auth', 'person'].includes(spec)) continue;
     if (spec.confirm && typeof spec.confirm !== 'function') assert.ok(['session', 'fresh'].includes(spec.confirm), `${method} ${pattern}: unknown confirm level`);
     if (!spec.perm) { assert.ok(spec.confirm && !spec.app, `${method} ${pattern}: a rule without a permission is for any signed-in user and must say why it is not just 'auth'`); continue; }
     assert.ok(accessService.ALL_PERMISSIONS.includes(spec.perm), `${method} ${pattern}: unknown permission ${spec.perm}`);

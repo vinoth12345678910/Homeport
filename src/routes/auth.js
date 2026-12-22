@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 const { getDb } = require('../db');
 const authService = require('../services/authService');
 const auditLogService = require('../services/auditLogService');
+const confirmService = require('../services/confirmService');
 const inviteService = require('../services/inviteService');
 const setupCode = require('../services/setupCode');
 const accessService = require('../services/accessService');
@@ -149,7 +150,9 @@ router.post('/auth/password', authMiddleware, apiRateLimiter, accountRateLimiter
     if (wanted === current) return res.status(400).json({ message: 'Pick a password you do not use now' });
 
     const hash = await bcrypt.hash(wanted, 12);
-    db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?").run(hash, row.id);
+    // Only if it is still the password that was checked: another change may have come first
+    const { changes } = db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ? AND password_hash = ?").run(hash, row.id, row.password_hash);
+    if (!changes) return res.status(400).json({ message: 'Your current password is not right' });
     authService.endAllSessions(row.id);
     const hadKey = personalKeyService.remove(row.id);
     // Whoever knew the old password could have connected their own central account to sign in with later
@@ -202,6 +205,8 @@ router.post('/auth/logout', sessionCookie.sameSiteOnly, apiRateLimiter, (req, re
   try {
     const token = sessionCookie.read(req);
     if (token) {
+      const session = authService.verifyRefreshToken(token);
+      if (session) confirmService.forget(session.sid);
       authService.revokeRefreshToken(token);
     }
 

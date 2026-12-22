@@ -79,9 +79,66 @@ t('a personal key can do daily work, but nothing that has to be confirmed; the s
   const refused = [['POST', '/invites', { role: 'owner' }], ['POST', '/invites', { role: 'viewer' }], ['DELETE', '/apps/shop'], ['GET', '/apps/shop/env/export'], ['PATCH', '/members/1', { role: 'owner' }],
     ['DELETE', '/members/1/2fa'], ['POST', '/keys/rotate', { confirm: true }], ['PUT', '/settings/domain', {}], ['POST', '/auth/api-key'], ['POST', '/central/connect']];
   for (const [m, u, body] of refused) { const r = await call(m, u, { key, body }); assert.deepStrictEqual([r.status, r.body.code], [403, 'api_key_refused'], `${m} ${u}`); }
-  assert.strictEqual((await call('POST', '/auth/confirm', { key, body: { password: PASSWORD } })).status, 400);
+  assert.strictEqual((await call('POST', '/auth/confirm', { key: SERVER_KEY, body: { password: PASSWORD } })).status, 400);
   assert.strictEqual((await call('POST', '/invites', { key: SERVER_KEY, body: { role: 'viewer' } })).status, 201);
   assert.strictEqual((await call('POST', '/auth/api-key', { key: SERVER_KEY })).status, 400, 'the server key is nobody\'s');
+});
+
+t('a key, even with the password, cannot touch how its owner signs in or what is connected', async () => {
+  const key = await newKey(await signIn());
+  const routes = [['POST', '/auth/password', { current_password: PASSWORD, new_password: 'green-tractor-82' }], ['POST', '/auth/confirm', { password: PASSWORD }],
+    ['POST', '/auth/2fa/setup', { password: PASSWORD }], ['POST', '/auth/2fa/enable', { code: '123456' }], ['POST', '/auth/2fa/disable', { password: PASSWORD, code: '1' }],
+    ['GET', '/auth/cli/ABCD-EFGH'], ['POST', '/auth/cli/ABCD-EFGH', { allow: true }], ['POST', '/github/device/start'], ['POST', '/github/device/poll', { session: 'x' }], ['POST', '/auth/github/disconnect'], ['DELETE', '/central/connect']];
+  for (const [m, u, body] of routes) { const r = await call(m, u, { key, body }); assert.deepStrictEqual([r.status, r.body.code], [403, 'api_key_refused'], `${m} ${u}`); }
+  assert.ok(await signIn(), 'the password is unchanged'); assert.ok(await works(key));
+});
+
+t('turning on phone codes deletes the key: it was made without them', async () => {
+  const as = await signIn(); const key = await newKey(as);
+  const { secret } = (await call('POST', '/auth/2fa/setup', { as, body: { password: PASSWORD } })).body;
+  const twoFactor = require('../../src/services/twoFactorService');
+  const on = await call('POST', '/auth/2fa/enable', { as, body: { code: twoFactor.codeAt(secret, twoFactor.currentStep()) } });
+  assert.deepStrictEqual([on.status, on.body.api_key_deleted], [200, true]); assert.strictEqual(await works(key), false);
+  twoFactor.disable(1);
+});
+
+t('an open log stream ends when the key, the session or the access behind it ends', async () => {
+  process.env.STREAM_CHECK_MS = '100';
+  getDb().prepare("INSERT OR IGNORE INTO app_configs (repo_name, user_id) VALUES ('stream', 1)").run();
+  getDb().prepare("INSERT INTO deployments (deployment_id, repo_name, state) VALUES ('deploy-stream-1', 'stream', 'SUCCESS')").run();
+  const open = async (headers) => {
+    const r = await fetch(`${base}/deployments/deploy-stream-1/logs/stream`, { headers }); assert.strictEqual(r.status, 200);
+    const reader = r.body.getReader(); let ended = false;
+    (async () => { try { while (!(await reader.read()).done); } catch { /* closed */ } ended = true; })();
+    await new Promise((ok) => setTimeout(ok, 350)); assert.strictEqual(ended, false, 'stays open while allowed');
+    return async () => { for (let i = 0; i < 20 && !ended; i += 1) await new Promise((ok) => setTimeout(ok, 50)); return ended; };
+  };
+  const as = await signIn();
+  const byKey = await open({ 'x-api-key': await newKey(as) }); await call('DELETE', '/auth/api-key', { as });
+  assert.strictEqual(await byKey(), true, 'key deleted');
+  const bySession = await open({ Authorization: `Bearer ${await signIn()}` }); require('../../src/services/authService').endAllSessions(1);
+  assert.strictEqual(await bySession(), true, 'session ended');
+  await new Promise((ok) => setTimeout(ok, 1100));
+  const byAccess = await open({ Authorization: `Bearer ${await signIn()}` }); getDb().prepare("DELETE FROM app_configs WHERE repo_name = 'stream'").run();
+  assert.strictEqual(await byAccess(), true, 'app gone');
+});
+
+t('signing out forgets the confirmation', async () => {
+  const login = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'olivia', password: PASSWORD }) });
+  const cookie = login.headers.getSetCookie().find((c) => c.includes('efreshToken=')).split(';')[0]; const as = (await login.json()).accessToken;
+  const confirm = await token(as);
+  await fetch(`${base}/auth/logout`, { method: 'POST', headers: { Cookie: cookie } });
+  assert.strictEqual((await call('POST', '/auth/api-key', { as, confirm })).status, 428);
+  assert.strictEqual((await call('POST', '/invites', { as, body: { role: 'viewer' } })).status, 428);
+});
+
+t('two password changes at once: only one is accepted', async () => {
+  const as = await signIn();
+  const change = (wanted) => call('POST', '/auth/password', { as, body: { current_password: PASSWORD, new_password: wanted } });
+  const both = await Promise.all([change('green-tractor-82'), change('yellow-tractor-83')]);
+  assert.deepStrictEqual(both.map((r) => r.status).sort(), [200, 400]);
+  const winner = both[0].status === 200 ? 'green-tractor-82' : 'yellow-tractor-83';
+  assert.ok(await signIn(winner));
 });
 
 t('making and deleting a key is in the activity log, without the key', async () => {

@@ -22,6 +22,7 @@ const CONFIRM = { confirm: 'session' };
 const CONFIRM_ALWAYS = { confirm: 'fresh' };
 const CONFIRM_ROLE = { confirm: (req) => (normalizeRole(req.body && req.body.role) === 'owner' ? 'fresh' : 'session') };
 
+// 'public', 'auth' (anybody signed in, also with a key) or 'person' (not with a personal key: it is about how you sign in)
 const TABLE = [
   ['POST', '/webhook', 'public'],
   ['GET', '/health', 'public'],
@@ -32,8 +33,8 @@ const TABLE = [
   ['POST', '/auth/logout', 'public'],
   ['POST', '/auth/cli/start', 'public'],
   ['POST', '/auth/cli/poll', 'public'],
-  ['GET', '/auth/cli/:code', 'auth'],
-  ['POST', '/auth/cli/:code', 'auth'],
+  ['GET', '/auth/cli/:code', 'person'],
+  ['POST', '/auth/cli/:code', 'person'],
   ['GET', '/central/public', 'public'],
   ['GET', '/central/start', 'public'],
   ['GET', '/central/callback', 'public'],
@@ -46,11 +47,11 @@ const TABLE = [
   ['GET', '/status/:repoName', 'public'],
 
   ['GET', '/users/me', 'auth'],
-  ['POST', '/auth/password', 'auth'],                               // your own password; the current one is checked inside
-  ['POST', '/auth/2fa/setup', 'auth'],                              // your own phone codes; password or code are checked inside
-  ['POST', '/auth/2fa/enable', 'auth'],
-  ['POST', '/auth/2fa/disable', 'auth'],
-  ['POST', '/auth/confirm', 'auth'],
+  ['POST', '/auth/password', 'person'],                             // your own password; the current one is checked inside
+  ['POST', '/auth/2fa/setup', 'person'],                            // your own phone codes; password or code are checked inside
+  ['POST', '/auth/2fa/enable', 'person'],
+  ['POST', '/auth/2fa/disable', 'person'],
+  ['POST', '/auth/confirm', 'person'],
   ['POST', '/auth/api-key', CONFIRM_ALWAYS],
   ['DELETE', '/auth/api-key', 'auth'],
   ['GET', '/orgs/me', 'auth'],
@@ -62,14 +63,14 @@ const TABLE = [
   ['GET', '/github/repos', 'auth'],
   ['GET', '/github/env-template', org('app.create')],
   ['GET', '/github/status', 'auth'],
-  ['POST', '/github/device/start', 'auth'],
-  ['POST', '/github/device/poll', 'auth'],
-  ['POST', '/auth/github/disconnect', 'auth'],
+  ['POST', '/github/device/start', 'person'],
+  ['POST', '/github/device/poll', 'person'],
+  ['POST', '/auth/github/disconnect', 'person'],
   ['GET', '/teams', 'auth'],
   ['GET', '/teams/:id', 'auth'],
   ['GET', '/central/status', 'auth'],
   ['POST', '/central/connect', CONFIRM],
-  ['DELETE', '/central/connect', 'auth'],
+  ['DELETE', '/central/connect', 'person'],
   ['GET', '/settings/domain', 'auth'],
 
   ['POST', '/apps/import', org('app.create')],

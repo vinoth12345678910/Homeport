@@ -1,4 +1,5 @@
-// One API key per person, for scripts. It is made on request, shown once, stored as a hash, and ends with the password.
+// One API key per person, for scripts. It is made on request, shown once, stored as a hash, and deleted when the
+// password changes or phone codes are turned on.
 const { getDb } = require('../db');
 const authService = require('./authService');
 
