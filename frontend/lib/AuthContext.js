@@ -48,8 +48,8 @@ export function AuthProvider({ children }) {
     return false
   }
 
-  const register = async (username, email, password, invite) => {
-    const data = await api.register(username, email, password, invite)
+  const register = async (username, email, password, proof) => {
+    const data = await api.register(username, email, password, proof)
     if (data?.accessToken) {
       api.setToken(data.accessToken)
       setUser(data.user || { username, name: username, email })
@@ -98,7 +98,7 @@ export function useGuard() {
 
   useEffect(() => {
     if (!loading && !user && router.pathname !== '/login') {
-      router.push('/login')
+      router.push({ pathname: '/login', query: { next: router.asPath } })
     }
   }, [user, loading, router])
 
