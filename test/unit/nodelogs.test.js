@@ -23,7 +23,7 @@ esac
 
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
   NGINX_ACCESS_LOG: ACCESS, NGINX_ERROR_LOG: ERRLOG, DOCKER_BIN: DOCKER, NODE_LOG_RETENTION_DAYS: '7',
 });
@@ -56,7 +56,7 @@ const RECENT = new Date(Date.now() - 3600000).toISOString();
 
 t('collects all sources, with a level and the app where known', async () => {
   fs.mkdirSync(path.join(REPOS, 'shop', 'logs'), { recursive: true });
-  append(path.join(REPOS, 'shop', 'logs', 'sentinel.log'), `[${RECENT}] [WARN] [deploy-shop-1] Canary aborted: 3 failed checks\n`);
+  append(path.join(REPOS, 'shop', 'logs', 'homeport.log'), `[${RECENT}] [WARN] [deploy-shop-1] Canary aborted: 3 failed checks\n`);
   append(path.join(REPOS, 'shop', 'logs', 'pipeline.log'), '[BUILD] step 3/7 RUN npm ci\n[DEPLOY] ERROR container did not become healthy\n');
   append(ACCESS, '1.2.3.4 - - [04/Dec/2026:10:00:00 +0000] "GET / HTTP/1.1" 200 12 "-" "curl"\n1.2.3.4 - - [04/Dec/2026:10:00:01 +0000] "GET /api HTTP/1.1" 502 0 "-" "curl"\n');
   append(ERRLOG, '2026/12/04 10:00:01 [error] 12#12: *1 connect() failed (111: Connection refused) while connecting to upstream\n');
@@ -64,9 +64,9 @@ t('collects all sources, with a level and the app where known', async () => {
   assert.ok(run.added >= 8, JSON.stringify(run));
   const rows = all();
   const find = (src, text) => rows.find((r) => r.source === src && r.message.includes(text));
-  assert.strictEqual(find('sentinel', 'Canary aborted').level, 'warn');
-  assert.strictEqual(find('sentinel', 'Canary aborted').app, 'shop');
-  assert.strictEqual(find('sentinel', 'Canary aborted').at, RECENT);
+  assert.strictEqual(find('homeport', 'Canary aborted').level, 'warn');
+  assert.strictEqual(find('homeport', 'Canary aborted').app, 'shop');
+  assert.strictEqual(find('homeport', 'Canary aborted').at, RECENT);
   assert.strictEqual(find('pipeline', 'did not become healthy').level, 'error');
   assert.strictEqual(find('nginx', '" 502 ').level, 'error');
   assert.strictEqual(find('nginx', '" 200 ').level, 'info');
@@ -75,7 +75,7 @@ t('collects all sources, with a level and the app where known', async () => {
   assert.strictEqual(die.level, 'error'); assert.match(die.message, /exit 137/); assert.strictEqual(die.app, 'shop');
   assert.strictEqual(find('docker', 'start shop-canary').app, 'shop', 'canary container belongs to its app');
   assert.strictEqual(find('container', 'ECONNREFUSED').level, 'error');
-  assert.ok(!rows.some((r) => r.source === 'container' && r.message.includes('postgres')), 'only Sentinel apps are read');
+  assert.ok(!rows.some((r) => r.source === 'container' && r.message.includes('postgres')), 'only Homeport apps are read');
 });
 
 t('nothing is read twice; new lines are picked up', async () => {
@@ -130,7 +130,7 @@ t('API: filters, search (literal %), live tail and summary for the owner', async
   assert.ok(sum.sources.nginx.error >= 1 && sum.errors_24h >= 4);
   assert.ok(sum.apps.includes('shop'));
   const dl = await call('GET', '/nodelogs/download?source=docker', people.olivia);
-  assert.match(dl.headers.get('content-disposition'), /sentinel-node-logs-/);
+  assert.match(dl.headers.get('content-disposition'), /homeport-node-logs-/);
   assert.match(await dl.text(), /ERROR docker\/shop container die shop/);
 });
 

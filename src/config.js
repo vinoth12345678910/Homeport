@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 dotenv.config();
+require('./services/legacyNames').adoptEnv();
 
 require('./services/defaults').applyDefaults();
 
@@ -24,8 +25,8 @@ if (!fs.existsSync(scriptsPath)) {
   process.exit(1);
 }
 
-if (!process.env.SENTINEL_API_KEY) {
-  console.error('FATAL: SENTINEL_API_KEY environment variable is required');
+if (!process.env.HOMEPORT_API_KEY) {
+  console.error('FATAL: HOMEPORT_API_KEY environment variable is required');
   process.exit(1);
 }
 
@@ -33,7 +34,7 @@ const config = {
   PORT: parseInt(process.env.PORT, 10) || 3000,
   HOST: process.env.HOST || '127.0.0.1',
   GITHUB_WEBHOOK_SECRET: process.env.GITHUB_WEBHOOK_SECRET,
-  SENTINEL_API_KEY: process.env.SENTINEL_API_KEY,
+  HOMEPORT_API_KEY: process.env.HOMEPORT_API_KEY,
   REPOS_BASE_PATH: reposBasePath,
   SCRIPTS_PATH: scriptsPath,
   DATA_PATH: process.env.DATA_PATH || path.join(__dirname, '../data'),

@@ -13,7 +13,7 @@ const RUNNING_FILE = path.join(TMP, 'running');
 const DOCKER_LOG = path.join(TMP, 'docker.log');
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', DOCKER_LOG, UP_FILE, RUNNING_FILE,
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', DOCKER_LOG, UP_FILE, RUNNING_FILE,
   CHAOS_POLL_MS: '40', CHAOS_RECOVERY_TIMEOUT_SECONDS: '30', CHAOS_COOLDOWN_SECONDS: '600',
 });
 process.env.PATH = `${BIN}:${process.env.PATH}`;
@@ -32,7 +32,7 @@ const chaosService = require('../../src/services/chaosService');
 const { getDb } = require('../../src/db');
 const app = require('../../src/app');
 
-const ADMIN_KEY = process.env.SENTINEL_API_KEY;
+const ADMIN_KEY = process.env.HOMEPORT_API_KEY;
 let base; let server; let health;
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);

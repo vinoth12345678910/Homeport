@@ -9,13 +9,13 @@ HEALTH_PATH="$4"
 
 validate_args "REPO_NAME" "$REPO_NAME" "DEPLOYMENT_ID" "$DEPLOYMENT_ID" "HOST_PORT" "$HOST_PORT"
 
-SENTINEL_HOME="${SENTINEL_HOME:-/opt/Sentinel}"
+HOMEPORT_HOME="${HOMEPORT_HOME:-/opt/Homeport}"
 SOURCE_DIR="$REPOS_DIR/$REPO_NAME/source"
 BACKUP_DIR="$REPOS_DIR/$REPO_NAME/backups"
 HEALTH_URL="http://localhost:$HOST_PORT$HEALTH_PATH"
 
-log_info "Starting Sentinel self-deploy (deployment: $DEPLOYMENT_ID)"
-log_info "Source: $SOURCE_DIR → $SENTINEL_HOME"
+log_info "Starting Homeport self-deploy (deployment: $DEPLOYMENT_ID)"
+log_info "Source: $SOURCE_DIR → $HOMEPORT_HOME"
 
 if [ ! -d "$SOURCE_DIR" ]; then
     log_error "Source directory does not exist: $SOURCE_DIR"
@@ -26,30 +26,30 @@ fi
 mkdir -p "$BACKUP_DIR" || { log_warn "Cannot create backup directory — continuing"; }
 BACKUP_FILE="$BACKUP_DIR/pre-deploy-$DEPLOYMENT_ID.tar.gz"
 
-log_info "Backing up current Sentinel to $BACKUP_FILE"
+log_info "Backing up current Homeport to $BACKUP_FILE"
 tar -czf "$BACKUP_FILE" \
-    --exclude="$SENTINEL_HOME/logs" \
-    --exclude="$SENTINEL_HOME/node_modules" \
+    --exclude="$HOMEPORT_HOME/logs" \
+    --exclude="$HOMEPORT_HOME/node_modules" \
     --exclude="$BACKUP_DIR" \
-    -C "$(dirname "$SENTINEL_HOME")" "$(basename "$SENTINEL_HOME")" 2>/dev/null || {
+    -C "$(dirname "$HOMEPORT_HOME")" "$(basename "$HOMEPORT_HOME")" 2>/dev/null || {
     log_warn "Backup failed — continuing anyway"
 }
 
-log_info "Syncing new source to $SENTINEL_HOME"
+log_info "Syncing new source to $HOMEPORT_HOME"
 rsync -a --delete \
     --exclude='.env' \
     --exclude='node_modules' \
     --exclude='logs' \
     --exclude='data/' \
     --exclude='repos' \
-    "$SOURCE_DIR/" "$SENTINEL_HOME/" || {
-    log_error "Failed to sync source to $SENTINEL_HOME"
+    "$SOURCE_DIR/" "$HOMEPORT_HOME/" || {
+    log_error "Failed to sync source to $HOMEPORT_HOME"
     update_state "FAILED_AT_DEPLOY" "Source sync failed"
     exit 1
 }
 
 log_info "Installing dependencies"
-cd "$SENTINEL_HOME" || { update_state "FAILED_AT_DEPLOY" "Cannot cd to SENTINEL_HOME"; exit 1; }
+cd "$HOMEPORT_HOME" || { update_state "FAILED_AT_DEPLOY" "Cannot cd to HOMEPORT_HOME"; exit 1; }
 set +e
 NPM_OUTPUT=$(npm install --production 2>&1)
 NPM_EXIT=$?
@@ -61,11 +61,11 @@ if [ "$NPM_EXIT" -ne 0 ]; then
     exit 1
 fi
 
-chmod +x "$SENTINEL_HOME/scripts/"*.sh
+chmod +x "$HOMEPORT_HOME/scripts/"*.sh
 
-log_info "Reloading Sentinel via PM2"
+log_info "Reloading Homeport via PM2"
 set +e
-PM2_OUTPUT=$(pm2 reload sentinel --update-env --wait-ready 2>&1)
+PM2_OUTPUT=$(pm2 reload homeport --update-env --wait-ready 2>&1)
 PM2_EXIT=$?
 set -e
 echo "$PM2_OUTPUT" | while IFS= read -r line; do log_info "pm2: $line"; done
@@ -75,12 +75,12 @@ if [ "$PM2_EXIT" -ne 0 ]; then
     exit 1
 fi
 
-log_info "Waiting for new Sentinel to accept connections"
+log_info "Waiting for new Homeport to accept connections"
 sleep 3
 
 update_state "DEPLOYED"
 
-log_info "Verifying new Sentinel health at $HEALTH_URL"
+log_info "Verifying new Homeport health at $HEALTH_URL"
 ./verify.sh "$REPO_NAME" "$DEPLOYMENT_ID" "$HEALTH_URL"
 VERIFY_EXIT=$?
 if [ "$VERIFY_EXIT" -ne 0 ]; then
@@ -89,20 +89,20 @@ if [ "$VERIFY_EXIT" -ne 0 ]; then
 
     if [ -f "$BACKUP_FILE" ]; then
         log_info "Restoring backup from $BACKUP_FILE"
-        tar -xzf "$BACKUP_FILE" -C "$(dirname "$SENTINEL_HOME")" || {
+        tar -xzf "$BACKUP_FILE" -C "$(dirname "$HOMEPORT_HOME")" || {
             log_error "Backup restore failed — manual intervention required"
             update_state "FAILED" "Backup restore failed"
             exit 1
         }
-        cd "$SENTINEL_HOME" || { update_state "FAILED" "Cannot cd to SENTINEL_HOME during rollback"; exit 1; }
+        cd "$HOMEPORT_HOME" || { update_state "FAILED" "Cannot cd to HOMEPORT_HOME during rollback"; exit 1; }
         npm install --production 2>/dev/null || true
-        chmod +x "$SENTINEL_HOME/scripts/"*.sh
-        pm2 reload sentinel --update-env --wait-ready 2>&1 || {
+        chmod +x "$HOMEPORT_HOME/scripts/"*.sh
+        pm2 reload homeport --update-env --wait-ready 2>&1 || {
             log_error "PM2 reload of previous version failed"
             update_state "FAILED" "Rollback PM2 reload failed"
             exit 1
         }
-        log_info "Rollback complete — previous Sentinel restored"
+        log_info "Rollback complete — previous Homeport restored"
         update_state "ROLLED_BACK"
     else
         log_error "No backup available — cannot rollback"
@@ -111,5 +111,5 @@ if [ "$VERIFY_EXIT" -ne 0 ]; then
     exit 1
 fi
 
-log_info "Sentinel self-deploy completed successfully"
+log_info "Homeport self-deploy completed successfully"
 exit 0

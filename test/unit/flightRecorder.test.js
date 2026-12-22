@@ -17,7 +17,7 @@ Object.assign(process.env, {
   DATA_PATH: DATA,
   SCRIPTS_PATH: SCRIPTS,
   GITHUB_WEBHOOK_SECRET: 'x',
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
 });
 
@@ -30,7 +30,7 @@ const dbMod = require('../../src/db');
 const { encrypt } = require('../../src/services/encryption');
 const app = require('../../src/app');
 
-const KEY = process.env.SENTINEL_API_KEY;
+const KEY = process.env.HOMEPORT_API_KEY;
 let base; let server; let failed = 0;
 const results = [];
 function t(name, fn) { results.push([name, fn]); }
@@ -403,7 +403,7 @@ t('GET /apps/:repo/logs/stream streams SSE events and closes cleanly', async () 
   fs.mkdirSync(srcDir, { recursive: true });
   const git = (...args) => cp.execFileSync('git', ['-C', srcDir, ...args], { encoding: 'utf8' }).trim();
   git('init');
-  git('config', 'user.email', 'test@sentinel.local');
+  git('config', 'user.email', 'test@homeport.local');
   git('config', 'user.name', 'Test');
   fs.writeFileSync(path.join(srcDir, 'server.js'), 'console.log("v1");\n');
   git('add', '.');

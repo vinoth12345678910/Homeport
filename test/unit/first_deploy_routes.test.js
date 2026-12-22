@@ -18,7 +18,7 @@ for (const s of ['nginx-config.sh', 'provision-ssl.sh']) {
 }
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: SCRIPTS, GITHUB_WEBHOOK_SECRET: 'x',
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
 });
 delete process.env.BASE_DOMAIN; delete process.env.INTERNAL_NGINX; delete process.env.ROUTING_MODE;
 
@@ -45,7 +45,7 @@ const warns = [];
 const realLog = logger.log;
 logger.log = (repo, level, dep, msg) => { if (level === 'WARN') warns.push(`${repo}: ${msg}`); return realLog(repo, level, dep, msg); };
 
-const KEY = process.env.SENTINEL_API_KEY;
+const KEY = process.env.HOMEPORT_API_KEY;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const scriptCalls = () => (fs.existsSync(SCRIPT_CALLS) ? fs.readFileSync(SCRIPT_CALLS, 'utf8').split('\n').filter(Boolean) : []);
 async function waitFor(fn, ms = 3000) { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(25); } return fn(); }

@@ -7,7 +7,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-reach-'));
 fs.mkdirSync(path.join(TMP, 'repos')); fs.mkdirSync(path.join(TMP, 'data'));
 Object.assign(process.env, {
   REPOS_BASE_PATH: path.join(TMP, 'repos'), DATA_PATH: path.join(TMP, 'data'), SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
 });
 const { waitUntilReachable } = require('../../src/services/tunnelService');

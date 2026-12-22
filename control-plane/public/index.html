@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sentinel account</title>
+<title>Homeport account</title>
 <style>
 body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;color:#111}
 input,button{font:inherit;padding:9px 12px;margin:4px 0;border:2px solid #111;border-radius:8px}
@@ -8,7 +8,7 @@ input{width:100%;box-sizing:border-box}button{background:#FF4F00;color:#fff;curs
 button.ghost{background:#fff;color:#111}.card{border:2px solid #111;border-radius:12px;padding:14px;margin:12px 0}
 .err{color:#b00020}.ok{color:#0a7d33}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 </style></head><body>
-<h1>Sentinel account</h1><p id="msg"></p><div id="app"></div>
+<h1>Homeport account</h1><p id="msg"></p><div id="app"></div>
 <script>
 const $=(s)=>document.querySelector(s), params=new URLSearchParams(location.search);
 const say=(t,c)=>{$('#msg').className=c||'';$('#msg').textContent=t||''};
@@ -26,7 +26,7 @@ async function main(){
   let me;try{me=await api('GET','/api/me')}catch{return loginView()}
   const code=params.get('code')||'';
   $('#app').innerHTML=`<p>Signed in as <b>${esc(me.account.email)}</b> <button class="ghost" id="out">Sign out</button></p>
-  <div class="card"><h3>Link a server</h3><p>Run <code>sentinel link</code> on your server, then enter the code it shows.</p>
+  <div class="card"><h3>Link a server</h3><p>Run <code>homeport link</code> on your server, then enter the code it shows.</p>
   <input id="c" placeholder="XXXX-XXXX" value="${esc(code)}"><button id="pv">Check code</button><div id="pvr"></div></div>
   <h3>Your servers</h3><div id="list"></div>`;
   $('#out').onclick=async()=>{await api('POST','/api/logout');loginView()};

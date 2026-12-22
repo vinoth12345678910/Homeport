@@ -6,16 +6,20 @@ const os = require('os');
 const path = require('path');
 const readline = require('readline');
 
-const CONFIG_DIR = process.env.SENTINEL_CONFIG_DIR || path.join(os.homedir(), '.sentinel');
+// SENTINEL_* variables and ~/.sentinel are from before the rename and still read
+for (const [key, value] of Object.entries(process.env)) if (key.startsWith('SENTINEL_')) process.env[key.replace('SENTINEL_', 'HOMEPORT_')] ??= value;
+const CONFIG_DIR = process.env.HOMEPORT_CONFIG_DIR || path.join(os.homedir(), '.homeport');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
+const OLD_CONFIG_FILE = path.join(os.homedir(), '.sentinel', 'config.json');
 const DEFAULT_URL = 'http://localhost:3000';
 const PKG = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')); } catch { return {}; } })();
 const VERSION = PKG.version || '0.0.0';
-const DEFAULT_IMAGE = process.env.SENTINEL_IMAGE || `sentinel:${VERSION}`;
-const VOLUME = 'sentinel-data';
+const DEFAULT_IMAGE = process.env.HOMEPORT_IMAGE || `homeport:${VERSION}`;
+const VOLUME = 'homeport-data';
 
 function loadConfig() {
-  try { return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')); } catch { return {}; }
+  const old = !process.env.HOMEPORT_CONFIG_DIR && !fs.existsSync(CONFIG_FILE);
+  try { return JSON.parse(fs.readFileSync(old ? OLD_CONFIG_FILE : CONFIG_FILE, 'utf8')); } catch { return {}; }
 }
 
 function saveConfig(patch) {
@@ -86,7 +90,7 @@ function ask(question, hidden = false) {
 }
 
 function serverUrl(flags) {
-  const raw = flags.url || process.env.SENTINEL_URL || loadConfig().url || DEFAULT_URL;
+  const raw = flags.url || process.env.HOMEPORT_URL || loadConfig().url || DEFAULT_URL;
   return raw.replace(/\/+$/, '');
 }
 
@@ -119,10 +123,10 @@ async function api(method, endpoint, { body, flags = {}, auth = true, capture, r
   const headers = {};
   let usingToken = false;
   if (auth) {
-    const key = process.env.SENTINEL_API_KEY || flags['api-key'];
+    const key = process.env.HOMEPORT_API_KEY || flags['api-key'];
     if (key) headers['x-api-key'] = key;
     else if (sess.token) { headers.Authorization = `Bearer ${sess.token}`; usingToken = true; }
-    else throw new Error('Not logged in. Run `sentinel login` or `sentinel signup` first.');
+    else throw new Error('Not logged in. Run `homeport login` or `homeport signup` first.');
   }
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (confirmToken) headers['X-Confirm'] = confirmToken;
@@ -149,7 +153,7 @@ async function api(method, endpoint, { body, flags = {}, auth = true, capture, r
 
 /** Dangerous actions ask for the phone code or the password again. Returns the one-time token to repeat the request with. */
 async function confirmAgain(method, flags) {
-  if (!process.stdin.isTTY) throw new Error('This action has to be confirmed. Run it in a terminal, or use an API key (SENTINEL_API_KEY).');
+  if (!process.stdin.isTTY) throw new Error('This action has to be confirmed. Run it in a terminal, or use an API key (HOMEPORT_API_KEY).');
   const answer = await ask(method === 'code' ? 'Confirm with a code from your authenticator app: ' : 'Confirm with your password: ', method !== 'code');
   return (await api('POST', '/auth/confirm', { body: { [method]: answer }, flags })).token;
 }
@@ -174,14 +178,14 @@ function docker(args, opts = {}) { return cp.spawnSync('docker', args, { encodin
 function requireDocker() {
   const info = docker(['info', '--format', '{{.ServerVersion}}']);
   if (info.error || info.status !== 0) {
-    die('Docker is not running. Install or start Docker Desktop / Docker Engine first, then run `sentinel up` again.');
+    die('Docker is not running. Install or start Docker Desktop / Docker Engine first, then run `homeport up` again.');
   }
 }
 
 function buildImage(image) {
   const ctx = findContext();
-  if (!ctx) die('This install has no server source to build from. Use a ready-made image: `sentinel up --image <name>`.');
-  const prebuilt = fs.existsSync(path.join(ctx, '.sentinel-package')) && fs.existsSync(path.join(ctx, 'frontend', 'out', 'index.html'));
+  if (!ctx) die('This install has no server source to build from. Use a ready-made image: `homeport up --image <name>`.');
+  const prebuilt = fs.existsSync(path.join(ctx, '.homeport-package')) && fs.existsSync(path.join(ctx, 'frontend', 'out', 'index.html'));
   console.log(`Building ${image} from ${ctx} (a few minutes the first time)...`);
   const args = ['build', '-t', image, ...(prebuilt ? ['--build-arg', 'FRONTEND=prebuilt'] : []), ctx];
   if (docker(args, { stdio: 'inherit' }).status !== 0) die('The image build failed. See the output above.');
@@ -189,7 +193,7 @@ function buildImage(image) {
 
 function ensureImage(image, flags) {
   if (docker(['image', 'inspect', image], { stdio: 'ignore' }).status === 0 && !flags.rebuild) return;
-  if (flags.image || process.env.SENTINEL_IMAGE) {
+  if (flags.image || process.env.HOMEPORT_IMAGE) {
     console.log(`Pulling ${image}...`);
     if (docker(['pull', image], { stdio: 'inherit' }).status !== 0) die(`Image "${image}" was not found locally or on its registry.`);
     return;
@@ -201,12 +205,30 @@ const isLocal = (address) => address === '127.0.0.1' || address === '::1';
 // The container cannot see the addresses of the machine it runs on, and the server refuses addresses it does not know.
 const ownAddresses = () => Object.values(os.networkInterfaces()).flat().filter((i) => i.family === 'IPv4' && !i.internal).map((i) => i.address);
 
-function upArgs({ name, image, port, bind, flags }) {
+/** Data from before the rename is in a volume with the old name: go on using it. */
+function dataVolume(flags, volume = VOLUME) {
+  if (flags.volume) return flags.volume;
+  const exists = (v) => docker(['volume', 'inspect', v], { stdio: 'ignore' }).status === 0;
+  const old = volume.replace('homeport', 'sentinel');
+  return !exists(volume) && exists(old) ? old : volume;
+}
+
+/** The container from before the rename would hold the port and the same data. */
+function removeOldContainer(name) {
+  if (name !== 'homeport' && name !== 'homeport-central') return;
+  const old = name.replace('homeport', 'sentinel');
+  const image = docker(['container', 'inspect', '--format', '{{.Config.Image}}', old]);
+  if (image.status !== 0 || !/^sentinel:/.test(image.stdout)) return;
+  console.log(`Replacing the container "${old}" (the name before Homeport). Its data is kept.`);
+  docker(['rm', '-f', old], { stdio: 'ignore' });
+}
+
+function upArgs({ name, image, port, bind, volume, flags }) {
   const args = [
     'run', '-d', '--name', name, '--restart', 'unless-stopped',
     '-p', `${bind}:${port}:3000`,
     '-v', '/var/run/docker.sock:/var/run/docker.sock',
-    '-v', `${flags.volume || VOLUME}:/data`,
+    '-v', `${volume}:/data`,
     '--add-host=host.docker.internal:host-gateway',
   ];
   if (flags['http-port']) args.push('-p', `${bind}:${Number(flags['http-port'])}:8080`);
@@ -220,7 +242,7 @@ function upArgs({ name, image, port, bind, flags }) {
 async function cmdUp(flags) {
   requireDocker();
   const port = Number(flags.port) || 3000;
-  const name = flags.name || 'sentinel';
+  const name = flags.name || 'homeport';
   const image = flags.image || DEFAULT_IMAGE;
   const bind = flags.bind || loadConfig().bind || '127.0.0.1';
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(name)) die('Invalid --name');
@@ -229,14 +251,16 @@ async function cmdUp(flags) {
   if (!/^[0-9a-fA-F:.]+$/.test(bind)) die('Invalid --bind: use an IP address such as 127.0.0.1');
 
   ensureImage(image, flags);
+  const volume = dataVolume(flags);
+  removeOldContainer(name);
   docker(['rm', '-f', name], { stdio: 'ignore' });
-  const run = docker(upArgs({ name, image, port, bind, flags }));
+  const run = docker(upArgs({ name, image, port, bind, volume, flags }));
   if (run.status !== 0) die((run.stderr || run.stdout || 'docker run failed').trim());
 
   const url = `http://localhost:${port}`;
-  saveConfig({ url, containerName: name, volume: flags.volume || VOLUME, bind });
+  saveConfig({ url, containerName: name, volume, bind });
 
-  process.stdout.write(`Starting Sentinel (${name}) on ${url}`);
+  process.stdout.write(`Starting Homeport (${name}) on ${url}`);
   let up = false;
   for (let i = 0; i < 120 && !up; i++) {
     try { up = (await fetch(`${url}/health`)).ok; } catch {}
@@ -244,35 +268,35 @@ async function cmdUp(flags) {
   }
   if (!up) die(`\nIt did not become healthy in a minute. See: docker logs ${name}`);
   console.log(' ready!\n');
-  console.log(`  Dashboard:  ${url}/sentinel`);
+  console.log(`  Dashboard:  ${url}/homeport`);
 
-  if (isLocal(bind)) console.log('  Only this machine can open it. For your network: sentinel up --bind 0.0.0.0');
-  else console.log(`  Your network: ${ownAddresses().map((a) => `http://${a}:${port}/sentinel`).join('  ')}`);
+  if (isLocal(bind)) console.log('  Only this machine can open it. For your network: homeport up --bind 0.0.0.0');
+  else console.log(`  Your network: ${ownAddresses().map((a) => `http://${a}:${port}/homeport`).join('  ')}`);
 
   const first = await needsOwner(url);
   if (first && !flags['no-setup'] && process.stdin.isTTY) {
     console.log('');
     await cmdSetup([url], flags);
   } else if (first) {
-    console.log('  Next:       sentinel setup        (creates the owner account)');
+    console.log('  Next:       homeport setup        (creates the owner account)');
   }
-  console.log('\n  Next steps: sentinel github client-id <id>, then sentinel github login');
-  console.log('              sentinel domain cloudflare yourdomain.com   (a public address per app, with HTTPS)');
-  console.log('              sentinel deploy https://github.com/you/repo');
+  console.log('\n  Next steps: homeport github client-id <id>, then homeport github login');
+  console.log('              homeport domain cloudflare yourdomain.com   (a public address per app, with HTTPS)');
+  console.log('              homeport deploy https://github.com/you/repo');
 }
 
 function cmdBuild(flags) {
   requireDocker();
   if (flags.where) { console.log(findContext() || '(no server source in this install)'); return; }
   buildImage(flags.image || DEFAULT_IMAGE);
-  console.log('Done. Start it with: sentinel up');
+  console.log('Done. Start it with: homeport up');
 }
 
 function cmdDown(flags) {
-  const name = flags.name || loadConfig().containerName || 'sentinel';
+  const name = flags.name || loadConfig().containerName || 'homeport';
   const r = docker(['rm', '-f', name]);
   if (r.status !== 0) die(`Could not stop container "${name}": ${(r.stderr || '').trim()}`);
-  console.log(`Stopped "${name}". Your data is kept in the "${loadConfig().volume || VOLUME}" volume: \`sentinel up\` brings everything back.`);
+  console.log(`Stopped "${name}". Your data is kept in the "${loadConfig().volume || VOLUME}" volume: \`homeport up\` brings everything back.`);
 }
 
 async function cmdStatus(flags) {
@@ -284,12 +308,12 @@ async function cmdStatus(flags) {
     health = r.ok ? 'healthy (200)' : `HTTP ${r.status}`;
   } catch {}
   console.log(`Server:    ${url} (${health})`);
-  console.log(`Dashboard: ${url}/sentinel`);
+  console.log(`Dashboard: ${url}/homeport`);
   console.log(`User:      ${getSession(cfg, url).username || '(not logged in)'}`);
 }
 
 
-const targetUrl = (pos, flags) => (pos[0] || flags.url || process.env.SENTINEL_URL || loadConfig().url || DEFAULT_URL).replace(/\/+$/, '');
+const targetUrl = (pos, flags) => (pos[0] || flags.url || process.env.HOMEPORT_URL || loadConfig().url || DEFAULT_URL).replace(/\/+$/, '');
 async function needsOwner(url) {
   try { return (await (await fetch(`${url}/auth/signup-status`)).json()).first_user === true; } catch { return false; }
 }
@@ -301,10 +325,10 @@ function openBrowser(url) {
 
 async function cmdLogin(pos, flags) {
   const url = targetUrl(pos, flags);
-  if (await needsOwner(url)) die('This server has no owner yet. Run `sentinel setup` first.');
+  if (await needsOwner(url)) die('This server has no owner yet. Run `homeport setup` first.');
   const call = (endpoint, body, capture) => api('POST', endpoint, { body, flags: { ...flags, url }, auth: false, capture });
   const started = await call('/auth/cli/start', { device: os.hostname() });
-  const page = `${url}/sentinel/cli?code=${started.user_code}`;
+  const page = `${url}/homeport/cli?code=${started.user_code}`;
   console.log(`\nOpen this page, check that it shows the same code, and press Allow:\n\n    ${page}\n\n    Code: ${started.user_code}\n`);
   if (!flags['no-browser'] && process.stdout.isTTY) openBrowser(page);
   console.log('Waiting for you...');
@@ -321,7 +345,7 @@ async function cmdLogin(pos, flags) {
       return;
     }
   }
-  die('The code expired. Run `sentinel login` again.');
+  die('The code expired. Run `homeport login` again.');
 }
 
 /** The setup code, when the server runs in Docker on this machine. */
@@ -345,7 +369,7 @@ async function createAccount(url, flags, extra) {
 
 async function cmdSetup(pos, flags) {
   const url = targetUrl(pos, flags);
-  if (!await needsOwner(url)) die('This server already has an owner (or cannot be reached). Sign in with `sentinel login`.');
+  if (!await needsOwner(url)) die('This server already has an owner (or cannot be reached). Sign in with `homeport login`.');
   console.log(`Create the owner account of ${url}`);
   const code = flags.code || localSetupCode() || await ask('Setup code (printed when the server starts, also in setup-code in its data folder): ');
   const user = await createAccount(url, flags, { setup_code: code });
@@ -353,7 +377,7 @@ async function cmdSetup(pos, flags) {
 }
 
 async function cmdSignup(pos, flags) {
-  if (!flags.invite) die('Joining needs an invite: sentinel signup --invite <token>. For a new server use `sentinel setup`.');
+  if (!flags.invite) die('Joining needs an invite: homeport signup --invite <token>. For a new server use `homeport setup`.');
   const url = targetUrl(pos, flags);
   const user = await createAccount(url, flags, { invite: flags.invite });
   console.log(`Signed up as ${user.username} (${user.role}) at ${url}`);
@@ -361,7 +385,7 @@ async function cmdSignup(pos, flags) {
 
 function cmdRotateKey(flags) {
   requireDocker();
-  const name = flags.name || loadConfig().containerName || 'sentinel';
+  const name = flags.name || loadConfig().containerName || 'homeport';
   const r = docker(['exec', name, 'node', 'scripts/rotate-api-key.js']);
   if (r.status !== 0) die((r.stderr || '').trim() || `Container "${name}" is not running`);
   if (docker(['restart', name]).status !== 0) die('The key was changed, but the server did not restart. Restart it yourself.');
@@ -385,7 +409,7 @@ function parseRepoTarget(target, customName) {
 async function cmdApps(flags) {
   const apps = await api('GET', '/apps', { flags });
   if (!Array.isArray(apps) || apps.length === 0) {
-    console.log('No apps yet. Run `sentinel deploy https://github.com/owner/repo --public`');
+    console.log('No apps yet. Run `homeport deploy https://github.com/owner/repo --public`');
     return;
   }
   console.log('NAME'.padEnd(22) + 'STATUS'.padEnd(18) + 'PORT'.padEnd(8) + 'REPO');
@@ -422,7 +446,7 @@ function readEnvFile(file) {
 
 async function cmdDeploy(pos, flags) {
   const target = pos[0];
-  if (!target) die('Usage: sentinel deploy <github-url|app-name> [--name app] [--branch main] [--port 3000] [--env-file .env] [--public]');
+  if (!target) die('Usage: homeport deploy <github-url|app-name> [--name app] [--branch main] [--port 3000] [--env-file .env] [--public]');
   const { isUrl, repoUrl, repoName } = parseRepoTarget(target, flags.name);
   const branch = flags.branch || 'main';
   const containerPort = Number(flags.port) || 3000;
@@ -488,7 +512,7 @@ async function cmdDeploy(pos, flags) {
 
   const appCfg = await api('GET', `/apps/${encodeURIComponent(repoName)}`, { flags }).catch(() => null);
   if (appCfg?.host_port) console.log(`Local URL: http://localhost:${appCfg.host_port}`);
-  console.log(`Dashboard: ${serverUrl(flags)}/sentinel/dashboard/apps/${encodeURIComponent(repoName)}`);
+  console.log(`Dashboard: ${serverUrl(flags)}/homeport/dashboard/apps/${encodeURIComponent(repoName)}`);
 
   if (flags.public) {
     console.log('Opening Cloudflare public tunnel...');
@@ -502,7 +526,7 @@ async function cmdDeploy(pos, flags) {
 
 async function cmdTunnel(pos, flags) {
   const [repoName, action = 'status'] = pos;
-  if (!repoName) die('Usage: sentinel tunnel <app> [status|on|off] [--hours 24] [--token <eyJ...> --public-url https://...]');
+  if (!repoName) die('Usage: homeport tunnel <app> [status|on|off] [--hours 24] [--token <eyJ...> --public-url https://...]');
   if (action === 'status') {
     const s = await api('GET', `/apps/${encodeURIComponent(repoName)}/tunnel`, { flags });
     console.log(JSON.stringify({ status: s.status, mode: s.mode, url: s.url, expires_at: s.expires_at, has_token: s.has_token }, null, 2));
@@ -526,22 +550,23 @@ async function cmdTunnel(pos, flags) {
 
 async function cmdCentral(pos, flags) {
   const [action = 'up'] = pos;
-  const name = flags.name || 'sentinel-central';
+  const name = flags.name || 'homeport-central';
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(name)) die('Invalid --name');
   requireDocker();
   if (action === 'down') {
     const r = docker(['rm', '-f', name]);
     if (r.status !== 0) die(`Could not stop "${name}": ${(r.stderr || '').trim()}`);
-    return console.log(`Stopped "${name}". Accounts are kept in the "${flags.volume || 'sentinel-central-data'}" volume.`);
+    return console.log(`Stopped "${name}". Accounts are kept in the "${flags.volume || 'homeport-central-data'}" volume.`);
   }
-  if (action !== 'up') die('Usage: sentinel central up [--port 4100] [--bind 127.0.0.1] [--public-url https://..] [--no-signup]   |   sentinel central down');
+  if (action !== 'up') die('Usage: homeport central up [--port 4100] [--bind 127.0.0.1] [--public-url https://..] [--no-signup]   |   homeport central down');
   const port = Number(flags.port) || 4100;
   const bind = flags.bind || '127.0.0.1';
   const image = flags.image || DEFAULT_IMAGE;
-  const volume = flags.volume || 'sentinel-central-data';
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(volume)) die('Invalid --volume');
+  if (flags.volume && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(flags.volume)) die('Invalid --volume');
+  const volume = dataVolume(flags, 'homeport-central-data');
   if (!/^[0-9a-fA-F:.]+$/.test(bind)) die('Invalid --bind: use an IP address such as 127.0.0.1');
   ensureImage(image, flags);
+  removeOldContainer(name);
   docker(['rm', '-f', name], { stdio: 'ignore' });
   const args = ['run', '-d', '--name', name, '--restart', 'unless-stopped', '-p', `${bind}:${port}:4100`, '-v', `${volume}:/data`,
     '-e', 'CP_PORT=4100', '-e', 'CP_DATA=/data/control-plane'];
@@ -555,8 +580,8 @@ async function cmdCentral(pos, flags) {
   for (let i = 0; i < 60 && !up; i++) { try { up = (await fetch(`${url}/health`)).ok; } catch {} if (!up) await sleep(500); }
   if (!up) die(`It did not become healthy. See: docker logs ${name}`);
   console.log(`Central account service is running on ${url}`);
-  console.log('Put it behind HTTPS (a Cloudflare tunnel or a reverse proxy), then on each Sentinel server run:');
-  console.log(`  sentinel link --central https://your-account-address`);
+  console.log('Put it behind HTTPS (a Cloudflare tunnel or a reverse proxy), then on each Homeport server run:');
+  console.log(`  homeport link --central https://your-account-address`);
 }
 
 function cmdDesktop(flags) {
@@ -586,25 +611,25 @@ async function cmdLink(pos, flags) {
   while (Date.now() < until) {
     await sleep((f.interval + 0.3) * 1000);
     const r = await api('POST', '/central/link/poll', { flags });
-    if (r.state === 'linked') return console.log('Linked. People can now use "Sign in with your Sentinel account" (connect it under Admin, Central account).');
+    if (r.state === 'linked') return console.log('Linked. People can now use "Sign in with your Homeport account" (connect it under Admin, Central account).');
     if (r.state === 'expired') break;
   }
-  die('The code expired. Run `sentinel link` again.');
+  die('The code expired. Run `homeport link` again.');
 }
 
 async function cmdGithub(pos, flags) {
   const [action = 'status', a] = pos;
   if (action === 'status') {
     const s = await api('GET', '/github/status', { flags });
-    console.log(`GitHub sign-in set up: ${s.device_flow ? 'yes (device code)' : s.web_flow ? 'yes (redirect)' : 'no  (an owner runs: sentinel github client-id <id>)'}`);
-    console.log(`You are connected:     ${s.connected ? `yes (${s.username})` : s.needs_reconnect ? `NO: GitHub rejected the saved token for ${s.username}. Run: sentinel github login` : 'no  (run: sentinel github login)'}`);
-    console.log(`GitHub can reach us:   ${s.webhook_ready ? `yes (${s.public_url})` : 'no  (connect a domain: sentinel domain cloudflare <domain>)'}`);
+    console.log(`GitHub sign-in set up: ${s.device_flow ? 'yes (device code)' : s.web_flow ? 'yes (redirect)' : 'no  (an owner runs: homeport github client-id <id>)'}`);
+    console.log(`You are connected:     ${s.connected ? `yes (${s.username})` : s.needs_reconnect ? `NO: GitHub rejected the saved token for ${s.username}. Run: homeport github login` : 'no  (run: homeport github login)'}`);
+    console.log(`GitHub can reach us:   ${s.webhook_ready ? `yes (${s.public_url})` : 'no  (connect a domain: homeport domain cloudflare <domain>)'}`);
     return;
   }
   if (action === 'client-id') {
-    if (!a) die('Usage: sentinel github client-id <GitHub OAuth app Client ID>   (enable "Device Flow" on that app)');
+    if (!a) die('Usage: homeport github client-id <GitHub OAuth app Client ID>   (enable "Device Flow" on that app)');
     await api('PUT', '/settings/github', { body: { client_id: a }, flags });
-    console.log('Saved. Everyone can now run: sentinel github login');
+    console.log('Saved. Everyone can now run: homeport github login');
     return;
   }
   if (action === 'login') {
@@ -618,13 +643,13 @@ async function cmdGithub(pos, flags) {
       const r = await api('POST', '/github/device/poll', { body: { session: f.session }, flags });
       if (r.status === 'connected') return console.log(`Connected to GitHub as ${r.username}.`);
       if (r.status === 'denied') die('You declined the request on GitHub.');
-      if (r.status === 'expired') die('The code expired. Run `sentinel github login` again.');
+      if (r.status === 'expired') die('The code expired. Run `homeport github login` again.');
       wait = r.interval || wait;
     }
-    die('The code expired. Run `sentinel github login` again.');
+    die('The code expired. Run `homeport github login` again.');
   }
   if (action === 'webhook') {
-    if (!a) die('Usage: sentinel github webhook <app>');
+    if (!a) die('Usage: homeport github webhook <app>');
     const r = await api('POST', `/apps/${encodeURIComponent(a)}/webhook`, { flags }).catch((e) => { throw new Error(e.message); });
     return console.log(`Webhook registered: ${r.url}`);
   }
@@ -645,11 +670,11 @@ async function cmdDomain(pos, flags) {
   };
   if (action === 'status') return show(await api('GET', '/settings/domain', { flags }));
   if (action === 'set') {
-    if (!a) die('Usage: sentinel domain set <domain>');
+    if (!a) die('Usage: homeport domain set <domain>');
     return show(await api('PUT', '/settings/domain', { body: { base_domain: a }, flags }));
   }
   if (action === 'cloudflare') {
-    if (!a) die('Usage: sentinel domain cloudflare <domain> [--token <cloudflare api token>]   (or CLOUDFLARE_API_TOKEN)');
+    if (!a) die('Usage: homeport domain cloudflare <domain> [--token <cloudflare api token>]   (or CLOUDFLARE_API_TOKEN)');
     const token = flags.token || process.env.CLOUDFLARE_API_TOKEN || await ask('Cloudflare API token (Tunnel: Edit, DNS: Edit): ', true);
     console.log('Connecting to Cloudflare...');
     return show(await api('POST', '/settings/cloudflare', { body: { api_token: token, base_domain: a }, flags }));
@@ -658,16 +683,16 @@ async function cmdDomain(pos, flags) {
     return show(await api('DELETE', `/settings/cloudflare${flags.cleanup ? '?cleanup=1' : ''}`, { flags }));
   }
   if (action === 'add') {
-    if (!a || !b) die('Usage: sentinel domain add <app> <domain>');
+    if (!a || !b) die('Usage: homeport domain add <app> <domain>');
     const d = await api('POST', `/apps/${encodeURIComponent(a)}/domains`, { body: { domain: b }, flags });
     if (d.verified) return console.log(`${d.domain} added and routed.`);
-    console.log(`${d.domain} added. Prove it is yours by publishing this DNS record, then run: sentinel domain verify ${a} ${d.domain}`);
+    console.log(`${d.domain} added. Prove it is yours by publishing this DNS record, then run: homeport domain verify ${a} ${d.domain}`);
     console.log(`  ${d.challenge.type}  ${d.challenge.name}  ${d.challenge.value}`);
     if (d.points_to) console.log(`  and point the domain at it:  ${d.points_to.type}  ${d.domain}  ${d.points_to.value}`);
     return;
   }
   if (action === 'verify') {
-    if (!a || !b) die('Usage: sentinel domain verify <app> <domain>');
+    if (!a || !b) die('Usage: homeport domain verify <app> <domain>');
     const d = await api('POST', `/apps/${encodeURIComponent(a)}/domains/${encodeURIComponent(b)}/verify`, { flags });
     return console.log(`${d.domain} is verified and routed.`);
   }
@@ -676,7 +701,7 @@ async function cmdDomain(pos, flags) {
 
 async function cmdLogs(pos, flags) {
   const repoName = pos[0];
-  if (!repoName) die('Usage: sentinel logs <app> [--tail 100] [-f]');
+  if (!repoName) die('Usage: homeport logs <app> [--tail 100] [-f]');
   const tail = Number(flags.tail) || 100;
   const r = await api('GET', `/apps/${encodeURIComponent(repoName)}/logs?tail=${tail}`, { flags });
   for (const line of r.logs || []) console.log(line);
@@ -685,7 +710,7 @@ async function cmdLogs(pos, flags) {
   const url = serverUrl(flags);
   const streamHeaders = () => {
     const h = {};
-    const key = process.env.SENTINEL_API_KEY || flags['api-key'];
+    const key = process.env.HOMEPORT_API_KEY || flags['api-key'];
     if (key) h['x-api-key'] = key;
     else {
       const sess = getSession(loadConfig(), url);
@@ -721,18 +746,18 @@ async function cmdLogs(pos, flags) {
 
 async function cmdEnv(pos, flags) {
   const [repoName, action = 'list', arg] = pos;
-  if (!repoName) die('Usage: sentinel env <app> [list | set KEY=VALUE | del KEY]');
+  if (!repoName) die('Usage: homeport env <app> [list | set KEY=VALUE | del KEY]');
   if (action === 'list') {
     const list = await api('GET', `/apps/${encodeURIComponent(repoName)}/env`, { flags });
     if (!list.length) { console.log('No environment variables set.'); return; }
     for (const v of list) console.log(`${v.key}=${v.value || '••••••••'}`);
   } else if (action === 'set') {
     const eq = (arg || '').indexOf('=');
-    if (eq <= 0) die('Usage: sentinel env <app> set KEY=VALUE');
+    if (eq <= 0) die('Usage: homeport env <app> set KEY=VALUE');
     await api('POST', `/apps/${encodeURIComponent(repoName)}/env`, { body: { key: arg.slice(0, eq), value: arg.slice(eq + 1) }, flags });
     console.log(`Saved ${arg.slice(0, eq)} on ${repoName}.`);
   } else if (action === 'del' || action === 'delete') {
-    if (!arg) die('Usage: sentinel env <app> del KEY');
+    if (!arg) die('Usage: homeport env <app> del KEY');
     await api('DELETE', `/apps/${encodeURIComponent(repoName)}/env/${encodeURIComponent(arg)}`, { flags });
     console.log(`Deleted ${arg} from ${repoName}.`);
   } else {
@@ -742,7 +767,7 @@ async function cmdEnv(pos, flags) {
 
 async function cmdAutopsies(pos, flags) {
   const repoName = pos[0];
-  if (!repoName) die('Usage: sentinel autopsies <app>');
+  if (!repoName) die('Usage: homeport autopsies <app>');
   const list = await api('GET', `/apps/${encodeURIComponent(repoName)}/autopsies`, { flags });
   if (!list.length) { console.log('No crash autopsies recorded.'); return; }
   for (const a of list) {
@@ -753,7 +778,7 @@ async function cmdAutopsies(pos, flags) {
 
 async function cmdRollback(pos, flags) {
   const [repoName, depId] = pos;
-  if (!repoName) die('Usage: sentinel rollback <app> [deploymentId]');
+  if (!repoName) die('Usage: homeport rollback <app> [deploymentId]');
   const endpoint = depId
     ? `/apps/${encodeURIComponent(repoName)}/deployments/${encodeURIComponent(depId)}/rollback`
     : `/apps/${encodeURIComponent(repoName)}/rollback`;
@@ -762,34 +787,34 @@ async function cmdRollback(pos, flags) {
 }
 
 function showHelp() {
-  console.log(`sentinel-cloud — Self-hosted mini-cloud CLI
+  console.log(`homeport — Self-hosted mini-cloud CLI
 
 Usage:
-  sentinel up [--port 3000] [--bind 127.0.0.1] [--volume name] [--public-url https://..] [--http-port 80] [--no-setup]
-                                                       Start Sentinel in Docker (builds the image the first time)
-  sentinel link [--central https://..] [--name n] [--url https://..]   Link this server to your Sentinel account (status: sentinel link status)
-  sentinel central up|down [--port 4100] [--public-url https://..] [--no-signup]   Run the central account service (same image)
-  sentinel desktop [--where]                           Where the desktop app is and how to start it
-  sentinel unlink                                      Remove that link
-  sentinel build [--rebuild]                           Build the Docker image from the source in this package
-  sentinel down                                        Stop Sentinel (your data is kept)
-  sentinel status                                      Show server health and login status
+  homeport up [--port 3000] [--bind 127.0.0.1] [--volume name] [--public-url https://..] [--http-port 80] [--no-setup]
+                                                       Start Homeport in Docker (builds the image the first time)
+  homeport link [--central https://..] [--name n] [--url https://..]   Link this server to your Homeport account (status: homeport link status)
+  homeport central up|down [--port 4100] [--public-url https://..] [--no-signup]   Run the central account service (same image)
+  homeport desktop [--where]                           Where the desktop app is and how to start it
+  homeport unlink                                      Remove that link
+  homeport build [--rebuild]                           Build the Docker image from the source in this package
+  homeport down                                        Stop Homeport (your data is kept)
+  homeport status                                      Show server health and login status
 
-  sentinel setup  [url] [--code <setup code>]          Create the owner account of a new server
-  sentinel login  [url] [--no-browser]                 Sign in through the browser
-  sentinel signup [url] --invite <token>               Join a server you were invited to
-  sentinel rotate-key                                  Replace the server's API key
+  homeport setup  [url] [--code <setup code>]          Create the owner account of a new server
+  homeport login  [url] [--no-browser]                 Sign in through the browser
+  homeport signup [url] --invite <token>               Join a server you were invited to
+  homeport rotate-key                                  Replace the server's API key
 
-  sentinel apps                                        List your apps
-  sentinel deploy <github-url|app> [--branch main] [--port 3000] [--env-file .env] [--public]
-  sentinel logs <app> [--tail 100] [-f]                Show or stream redacted runtime logs
-  sentinel tunnel <app> [status|on|off] [--token <eyJ...> --public-url https://...]
-  sentinel github [login | client-id <id> | webhook <app>]   Connect your GitHub account (device code) and webhooks
-  sentinel domain [set <domain> | cloudflare <domain> | disconnect | add <app> <domain> | verify <app> <domain>]
+  homeport apps                                        List your apps
+  homeport deploy <github-url|app> [--branch main] [--port 3000] [--env-file .env] [--public]
+  homeport logs <app> [--tail 100] [-f]                Show or stream redacted runtime logs
+  homeport tunnel <app> [status|on|off] [--token <eyJ...> --public-url https://...]
+  homeport github [login | client-id <id> | webhook <app>]   Connect your GitHub account (device code) and webhooks
+  homeport domain [set <domain> | cloudflare <domain> | disconnect | add <app> <domain> | verify <app> <domain>]
                                                        Base domain, Cloudflare tunnel and per-app domains
-  sentinel env <app> [list | set KEY=VAL | del KEY]    Manage encrypted env vars
-  sentinel autopsies <app>                             List crash autopsies + Failure Playbooks
-  sentinel rollback <app> [deploymentId]               Roll back to previous or specific version
+  homeport env <app> [list | set KEY=VAL | del KEY]    Manage encrypted env vars
+  homeport autopsies <app>                             List crash autopsies + Failure Playbooks
+  homeport rollback <app> [deploymentId]               Roll back to previous or specific version
 `);
 }
 
@@ -822,7 +847,7 @@ async function main() {
     case 'env': return await cmdEnv(rest, flags);
     case 'autopsies': return await cmdAutopsies(rest, flags);
     case 'rollback': return await cmdRollback(rest, flags);
-    default: die(`Unknown command "${cmd}". Run \`sentinel --help\`.`);
+    default: die(`Unknown command "${cmd}". Run \`homeport --help\`.`);
   }
 }
 

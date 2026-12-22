@@ -4,7 +4,7 @@ const bcrypt = require('bcrypt');
 const { getDb } = require('../db');
 
 const COMMON = new Set(['password', 'passw0rd', 'letmein', 'welcome', 'qwerty', 'qwertyuiop', 'qwertyui', 'iloveyou', 'admin', 'administrator',
-  'sentinel', 'changeme', 'football', 'baseball', 'dragon', 'monkey', 'sunshine', 'princess', 'superman', 'trustno1', 'abcdefgh', 'asdfghjkl', 'zxcvbnm']);
+  'homeport', 'changeme', 'football', 'baseball', 'dragon', 'monkey', 'sunshine', 'princess', 'superman', 'trustno1', 'abcdefgh', 'asdfghjkl', 'zxcvbnm']);
 
 /** What is wrong with a new password, or null when it is fine. `names` are words it must not be built from (username, email). */
 function passwordProblem(password, names = []) {

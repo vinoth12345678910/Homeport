@@ -351,7 +351,7 @@ async function startAll() {
       continue;
     }
     const hoursLeft = (new Date(s.expires_at).getTime() - Date.now()) / 3600000;
-    if (!(hoursLeft > 0)) { await stop(repo, { reason: 'Time limit reached while Sentinel was off' }).catch(() => {}); continue; }
+    if (!(hoursLeft > 0)) { await stop(repo, { reason: 'Time limit reached while Homeport was off' }).catch(() => {}); continue; }
     try { await start(repo, { mode: 'quick', hours: Math.max(1, Math.ceil(hoursLeft)), user: null }); } catch (err) {
       logger.log(repo, 'WARN', '-', `Public tunnel could not be restarted: ${err.message}`);
     }

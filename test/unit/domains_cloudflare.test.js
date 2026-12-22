@@ -21,7 +21,7 @@ exec sleep 300
 const GOOD_TOKEN = 'cf-good-token-0123456789abcdef0123456789';
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', PORT: '3999',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', PORT: '3999',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef', CLOUDFLARED_BIN: FAKE_BIN,
 });
 delete process.env.BASE_DOMAIN; delete process.env.ROUTING_MODE; delete process.env.ALLOWED_HOSTS;
@@ -125,7 +125,7 @@ t('no base domain yet: the old hardcoded domain is gone and only local hosts are
   assert.strictEqual(require('../../src/config').BASE_DOMAIN, '');
   assert.strictEqual(await withHost('localhost:3000'), 200);
   assert.strictEqual(await withHost('127.0.0.1'), 200);
-  for (const h of ['vinoth-sntl.uk', 'api.vinoth-sntl.uk', 'sentinel.mycompany.com', 'evil.example', '1.2.3.4.evil.example']) assert.strictEqual(await withHost(h), 400, h);
+  for (const h of ['vinoth-sntl.uk', 'api.vinoth-sntl.uk', 'homeport.mycompany.com', 'evil.example', '1.2.3.4.evil.example']) assert.strictEqual(await withHost(h), 400, h);
   assert.strictEqual(await withHost('203.0.113.50:3000'), 400, 'an address that is not this machine\'s needs ALLOWED_HOSTS');
   assert.strictEqual(await withHost('[2001:db8::1]:3000'), 400, 'and an IPv6 literal');
 });
@@ -148,7 +148,7 @@ t('a base domain is validated, saved, and then its names are accepted as the Hos
   }
   const ok = await j(await call('PUT', '/settings/domain', { as: people.olivia, body: { base_domain: 'Apps.MyCompany.com.' } }));
   assert.deepStrictEqual([ok.status, ok.body.base_domain, ok.body.routing], [200, 'apps.mycompany.com', 'nginx']);
-  assert.strictEqual(await withHost('sentinel.apps.mycompany.com'), 200, 'the dashboard host works once the domain is set');
+  assert.strictEqual(await withHost('homeport.apps.mycompany.com'), 200, 'the dashboard host works once the domain is set');
   assert.strictEqual(await withHost('apps.mycompany.com'), 200);
   assert.strictEqual(await withHost('evil.apps.mycompany.com'), 400, 'only the two named hosts, not every subdomain');
   assert.strictEqual(await withHost('evil.example'), 400);
@@ -197,7 +197,7 @@ t('connect: finds the parent zone, creates one tunnel, one wildcard record, star
   assert.strictEqual(r.status, 201, JSON.stringify(r.body));
   const c = r.body.cloudflare;
   assert.deepStrictEqual([r.body.routing, c.connected, c.zone, c.wildcard_dns], ['tunnel', true, 'mycompany.com', true]);
-  assert.strictEqual(c.dashboard_url, 'https://sentinel.apps.mycompany.com');
+  assert.strictEqual(c.dashboard_url, 'https://homeport.apps.mycompany.com');
   const zoneLookups = cfState.calls.slice(mark).filter((x) => x.path === '/zones').map((x) => x.query.name);
   assert.deepStrictEqual(zoneLookups, ['apps.mycompany.com', 'mycompany.com'], 'it walks up to the zone');
   assert.strictEqual(cfState.tunnels.size, 1);
@@ -250,7 +250,7 @@ t('routes: the dashboard, production domains and previews are routed; unfinished
   assert.strictEqual(putCalls().length, before + 1);
   const ing = lastIngress();
   const byHost = Object.fromEntries(ing.filter((r) => r.hostname).map((r) => [r.hostname, r.service]));
-  assert.strictEqual(byHost['sentinel.apps.mycompany.com'], 'http://localhost:3999', 'the dashboard');
+  assert.strictEqual(byHost['homeport.apps.mycompany.com'], 'http://localhost:3999', 'the dashboard');
   assert.strictEqual(byHost['web.apps.mycompany.com'], 'http://localhost:4100');
   assert.strictEqual(byHost['feat-x--web.apps.mycompany.com'], 'http://localhost:4300', 'a preview');
   assert.strictEqual(byHost['shop.example.org'], 'http://localhost:4100', 'a verified custom domain');
@@ -286,7 +286,7 @@ t('PATCH /apps/:app/domain only accepts real, unclaimed hostnames and can be cle
   const patch = (name, domain) => call('PATCH', `/apps/${name}/domain`, { as: people.olivia, body: { domain } });
   for (const bad of ['x', 'evil.com;id', 'a b.com', '*.apps.mycompany.com', 'https://a.com', 123, '']) assert.strictEqual((await patch('api', bad)).status, 400, String(bad));
   assert.strictEqual((await patch('api', 'web.apps.mycompany.com')).status, 409, 'another app\'s address');
-  assert.strictEqual((await patch('api', 'sentinel.apps.mycompany.com')).status, 409, 'the dashboard\'s address');
+  assert.strictEqual((await patch('api', 'homeport.apps.mycompany.com')).status, 409, 'the dashboard\'s address');
   const cleared = await j(await patch('noport', null));
   assert.deepStrictEqual([cleared.status, cleared.body.domain], [200, null]);
 });
@@ -296,7 +296,7 @@ t('custom domains: bad names are refused, names are unique across apps, the dash
   for (const bad of ['*.example.org', 'x', 'localhost', 'http://a.example.org', 'a.example.org:8080', 'a b.example.org', 'evil.com;id', '']) {
     assert.strictEqual((await add('web', bad)).status, 400, bad);
   }
-  assert.strictEqual((await add('web', 'sentinel.apps.mycompany.com')).status, 409, 'reserved');
+  assert.strictEqual((await add('web', 'homeport.apps.mycompany.com')).status, 409, 'reserved');
   const first = await j(await add('web', 'blog.example.org'));
   assert.deepStrictEqual([first.status, first.body.verified], [201, false]);
   assert.strictEqual((await add('web', 'blog.example.org')).status, 409, 'twice on one app');
@@ -353,16 +353,16 @@ t('a custom domain is not routed until its DNS proof is published, then it is', 
   const list = (await j(await call('GET', '/apps/web/domains', { as: people.vic }))).body;
   const blog = list.find((d) => d.domain === 'blog.example.org');
   assert.deepStrictEqual([blog.kind, blog.verified], ['custom', false]);
-  assert.strictEqual(blog.challenge.name, '_sentinel.blog.example.org');
-  assert(/^sentinel-verify=[a-f0-9]{32}$/.test(blog.challenge.value));
+  assert.strictEqual(blog.challenge.name, '_homeport.blog.example.org');
+  assert(/^homeport-verify=[a-f0-9]{32}$/.test(blog.challenge.value));
   assert.deepStrictEqual(blog.points_to, { type: 'CNAME', value: 'tun-1.cfargotunnel.com' }, 'tells the user where to point it');
   assert(!hostsOf().includes('blog.example.org'));
 
   domainService.setResolver({ resolveTxt: async () => { throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }); } });
   const no = await j(await call('POST', '/apps/web/domains/blog.example.org/verify', { as: people.olivia }));
   assert.strictEqual(no.status, 409);
-  assert(no.body.message.includes('_sentinel.blog.example.org') && no.body.message.includes(blog.challenge.value), 'the message says exactly what to publish');
-  domainService.setResolver({ resolveTxt: async () => [['sentinel-verify=00000000000000000000000000000000']] });
+  assert(no.body.message.includes('_homeport.blog.example.org') && no.body.message.includes(blog.challenge.value), 'the message says exactly what to publish');
+  domainService.setResolver({ resolveTxt: async () => [['homeport-verify=00000000000000000000000000000000']] });
   assert.strictEqual(await status('POST', '/apps/web/domains/blog.example.org/verify', { as: people.olivia }), 409, 'a wrong code does not verify');
 
   const n = putCalls().length;
@@ -403,7 +403,7 @@ const dropCustom = (app, ...names) => {
   appConfigService.updateAppConfig(app, { custom_domains: custom });
 };
 async function routedNow() { await cloudflareService.syncRoutes({ force: true }); return hostsOf(); }
-// The main domain itself (what "vinoth.example" is to "shop.vinoth.example"): only sentinel.<base> belongs to the dashboard.
+// The main domain itself (what "vinoth.example" is to "shop.vinoth.example"): only homeport.<base> belongs to the dashboard.
 const recordsFor = (name) => cfState.records.filter((r) => r.name === name);
 const addTo = (app, domain, as = people.olivia) => call('POST', `/apps/${app}/domains`, { as, body: { domain } }).then(j);
 const verifyOn = (app, domain, as = people.olivia) => call('POST', `/apps/${app}/domains/${domain}/verify`, { as }).then(j);
@@ -414,7 +414,7 @@ t('main domain: an app can use it; its DNS record is made, and removed again wit
   assert.deepStrictEqual(recordsFor('apps.mycompany.com').map((x) => [x.type, x.proxied]), [['CNAME', true]], 'the wildcard record does not cover the bare name');
   assert(await waitFor(() => hostsOf().includes('apps.mycompany.com')));
   assert.strictEqual(lastIngress().find((x) => x.hostname === 'apps.mycompany.com').service, 'http://localhost:4100');
-  assert.strictEqual(lastIngress().find((x) => x.hostname === 'sentinel.apps.mycompany.com').service, 'http://localhost:3999', 'the dashboard keeps its own name');
+  assert.strictEqual(lastIngress().find((x) => x.hostname === 'homeport.apps.mycompany.com').service, 'http://localhost:3999', 'the dashboard keeps its own name');
   assert.strictEqual(await withHost('apps.mycompany.com'), 400, 'the dashboard no longer answers on the app\'s name');
   assert.strictEqual((await addTo('api', 'apps.mycompany.com')).status, 409, 'one app only');
   assert.strictEqual(await status('DELETE', '/apps/web/domains/apps.mycompany.com', { as: people.olivia }), 200);
@@ -437,8 +437,8 @@ t('main domain: a record that somebody else made is never replaced; the app says
   cfState.records = cfState.records.filter((x) => x.id !== 'rec-mail');
 });
 
-t('main domain: records of another Sentinel, or that a person re-pointed, are left alone', async () => {
-  cfState.records.push({ id: 'rec-other', type: 'CNAME', name: 'apps.mycompany.com', content: 'other.cfargotunnel.com', comment: 'Managed by Sentinel (another-server)' });
+t('main domain: records of another Homeport, or that a person re-pointed, are left alone', async () => {
+  cfState.records.push({ id: 'rec-other', type: 'CNAME', name: 'apps.mycompany.com', content: 'other.cfargotunnel.com', comment: 'Managed by Homeport (another-server)' });
   assert(/already points to/.test((await addTo('web', 'apps.mycompany.com')).body.dns_error));
   assert.strictEqual(recordsFor('apps.mycompany.com')[0].content, 'other.cfargotunnel.com');
   cfState.records = cfState.records.filter((x) => x.id !== 'rec-other');
@@ -509,7 +509,7 @@ t('main domain: in a team only an owner can hand it out', async () => {
     assert.deepStrictEqual([r.status, r.body.verified], [201, false]);
     assert.strictEqual((await verifyOn('web', 'apps.mycompany.com', people.dave)).status, 409);
     assert.strictEqual(recordsFor('apps.mycompany.com').length, 0);
-    assert.strictEqual((await addTo('web', 'sentinel.apps.mycompany.com')).status, 409, 'the dashboard\'s own name stays reserved');
+    assert.strictEqual((await addTo('web', 'homeport.apps.mycompany.com')).status, 409, 'the dashboard\'s own name stays reserved');
   } finally { teamService.setMode('solo'); dropCustom('web', 'apps.mycompany.com'); }
 });
 
@@ -545,7 +545,7 @@ t('T2: apps and previews deployed before the domain was set get their addresses 
 
 t('TM5: an invite link uses the public address, whatever address the dashboard is open at', async () => {
   const r = await j(await call('POST', '/invites', { as: people.olivia, body: { role: 'viewer' } }));
-  assert.strictEqual(r.body.url, `https://sentinel.apps.mycompany.com/sentinel/invite/${r.body.token}`);
+  assert.strictEqual(r.body.url, `https://homeport.apps.mycompany.com/homeport/invite/${r.body.token}`);
   teamService.setMode('solo');
 });
 
@@ -559,7 +559,7 @@ t('B5 Z1/Z2: team mode, a developer\'s name inside the zone is added as pending 
   await inTeamMode(async () => {
     const r = await j(await call('POST', '/apps/web/domains', { as: people.dave, body: { domain: 'x1.apps.mycompany.com' } }));
     assert.deepStrictEqual([r.status, r.body && r.body.verified], [201, false], 'new route');
-    assert.strictEqual(r.body.challenge.name, '_sentinel.x1.apps.mycompany.com', 'shows the TXT challenge');
+    assert.strictEqual(r.body.challenge.name, '_homeport.x1.apps.mycompany.com', 'shows the TXT challenge');
     const legacy = await j(await call('POST', '/apps/web/custom-domains/x2.apps.mycompany.com', { as: people.dave }));
     assert.deepStrictEqual([legacy.status, legacy.body && legacy.body.verified], [201, false], 'legacy route');
     const hosts = await routedNow();
@@ -573,7 +573,7 @@ t('B5 Z3: team mode, the developer cannot approve it themselves without the TXT 
     const r = await j(await call('POST', '/apps/web/domains/x1.apps.mycompany.com/verify', { as: people.dave }));
     assert.strictEqual(r.status, 409);
     assert(/ask an owner/.test(r.body.message), r.body.message);
-    assert(r.body.message.includes('_sentinel.x1.apps.mycompany.com'), 'still says what to publish');
+    assert(r.body.message.includes('_homeport.x1.apps.mycompany.com'), 'still says what to publish');
     assert.strictEqual(customOf('web', 'x1.apps.mycompany.com').verified, false);
   });
 });
@@ -615,7 +615,7 @@ t('B5 Z6/Z7: team mode, only an owner or the API key may change an app\'s addres
     }
     assert.strictEqual((await patch(people.olivia, before)).status, 200, 'owner');
     const key = await fetch(`${base}/apps/web/domain`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.SENTINEL_API_KEY },
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.HOMEPORT_API_KEY },
       body: JSON.stringify({ domain: before, skip_routing: true }),
     });
     assert.strictEqual(key.status, 200, 'the pipeline (API key)');
@@ -663,7 +663,7 @@ t('B5 Z10: team mode, only an owner or the API key may register a preview (a dev
       assert(!(await routedNow()).includes('login.apps.mycompany.com'), 'not routed');
       assert.strictEqual((await put(people.olivia, 'own1', 'own1--web.apps.mycompany.com')).status, 200, 'owner');
       const key = await fetch(`${base}/apps/web/previews/own2`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.SENTINEL_API_KEY },
+        method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.HOMEPORT_API_KEY },
         body: JSON.stringify({ host_port: 4100, domain: 'own2--web.apps.mycompany.com', deployment_id: 'd-own2' }),
       });
       assert.strictEqual(key.status, 200, 'the pipeline (API key)');
@@ -761,7 +761,7 @@ t('disconnect with cleanup removes the record and tunnel we made, stops cloudfla
 });
 
 t('reconnecting after a disconnect that left our record behind adopts it instead of refusing', async () => {
-  cfState.records.push({ id: 'rec-old', type: 'CNAME', name: '*.apps.mycompany.com', content: 'tun-gone.cfargotunnel.com', proxied: true, comment: 'Managed by Sentinel' });
+  cfState.records.push({ id: 'rec-old', type: 'CNAME', name: '*.apps.mycompany.com', content: 'tun-gone.cfargotunnel.com', proxied: true, comment: 'Managed by Homeport' });
   const r = await j(await call('POST', '/settings/cloudflare', { as: people.olivia, body: { api_token: GOOD_TOKEN, base_domain: 'apps.mycompany.com' } }));
   assert.strictEqual(r.status, 201, JSON.stringify(r.body));
   assert.strictEqual(cfState.records.length, 1, 'no duplicate record');

@@ -22,7 +22,7 @@ function readiness(repoName) {
   let confPath = '';
   try { confPath = fs.readFileSync(path.join(config.REPOS_BASE_PATH, repoName, 'nginx_conf.txt'), 'utf8').trim(); } catch {}
   if (!confPath) return { ok: false, reason: 'This app has no domain yet. Canary splits traffic through nginx, so deploy it once with a domain first.' };
-  if (!trafficService.inspectConfig(confPath)) return { ok: false, reason: 'The nginx configuration is from an older version of Sentinel. Deploy once more and it will be regenerated.' };
+  if (!trafficService.inspectConfig(confPath)) return { ok: false, reason: 'The nginx configuration is from an older version of Homeport. Deploy once more and it will be regenerated.' };
   return { ok: true, reason: null };
 }
 

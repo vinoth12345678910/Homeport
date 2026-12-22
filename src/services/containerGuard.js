@@ -1,11 +1,12 @@
-// App names become Docker container names, and this server may run containers that are not Sentinel's. These checks keep an
+// App names become Docker container names, and this server may run containers that are not Homeport's. These checks keep an
 // app from taking over (or a delete from removing) somebody else's container. scripts/common.sh has the same rule in shell.
 
 const { execFile } = require('child_process');
+const { SELF_NAMES } = require('./legacyNames');
 
 const FORMAT = '{{index .Config.Labels "sentinel.managed"}}|{{.Config.Image}}';
 
-/** 'none' (no such container), 'ours' (built by Sentinel), 'foreign', or 'unknown' when Docker does not answer. A helper container
+/** 'none' (no such container), 'ours' (built by Homeport), 'foreign', or 'unknown' when Docker does not answer. A helper container
  *  (a preview) runs the image of its app: name that app too. */
 function owner(name, app = name) {
   return new Promise((resolve) => {
@@ -38,11 +39,12 @@ async function removeApp(app) {
   if (images.length) await docker(['rmi', ...images]);
 }
 
-function isSentinelName(name) { return String(name).toLowerCase() === 'sentinel'; }
+/** An app with the product's name (also the old one) stands for this server itself: its deploys update it. */
+function isHomeportName(name) { return SELF_NAMES.includes(String(name).toLowerCase()); }
 
 /** Why this app name cannot be used, or null. "-canary", "-candidate" and "-pv-" name the helper containers of another app. */
 function nameProblem(name) {
-  return /-(canary|candidate)$|-pv-/i.test(name) ? 'App names cannot end in -canary or -candidate, or contain -pv- (Sentinel uses those for its own containers)' : null;
+  return /-(canary|candidate)$|-pv-/i.test(name) ? 'App names cannot end in -canary or -candidate, or contain -pv- (Homeport uses those for its own containers)' : null;
 }
 
-module.exports = { owner, removePreview, removeApp, isSentinelName, nameProblem };
+module.exports = { owner, removePreview, removeApp, isHomeportName, nameProblem };

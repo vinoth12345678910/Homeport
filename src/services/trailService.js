@@ -155,12 +155,12 @@ function exportTrail(filters = {}, format = 'csv') {
   const rows = db.prepare(`SELECT * FROM audit_log ${w.sql} ORDER BY id DESC LIMIT ?`).all(...w.params, EXPORT_MAX).map(toEntry);
   const stamp = new Date().toISOString().slice(0, 10);
   if (format === 'json') {
-    return { filename: `sentinel-trail-${stamp}.json`, type: 'application/json', body: JSON.stringify(rows, null, 2), count: rows.length };
+    return { filename: `homeport-trail-${stamp}.json`, type: 'application/json', body: JSON.stringify(rows, null, 2), count: rows.length };
   }
   const head = ['time_utc', 'user', 'action', 'app', 'result', 'ip', 'user_agent', 'details'];
   const lines = [head.join(',')].concat(rows.map((e) => [e.time, e.user, e.action, e.app, e.result, e.ip, e.user_agent,
     e.details ? JSON.stringify(e.details) : ''].map(csvCell).join(',')));
-  return { filename: `sentinel-trail-${stamp}.csv`, type: 'text/csv; charset=utf-8', body: `${lines.join('\r\n')}\r\n`, count: rows.length };
+  return { filename: `homeport-trail-${stamp}.csv`, type: 'text/csv; charset=utf-8', body: `${lines.join('\r\n')}\r\n`, count: rows.length };
 }
 
 module.exports = { record, middleware, list, exportTrail, currentIp, markAudited, clientIp, EXPORT_MAX };

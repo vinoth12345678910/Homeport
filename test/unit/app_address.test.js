@@ -17,7 +17,7 @@ for (const s of ['nginx-config.sh', 'provision-ssl.sh']) {
 fs.writeFileSync(path.join(SCRIPTS, 'pipeline.sh'), `#!/bin/bash\necho "$1=\${APP_DOMAIN-unset}" >> "${TMP}/pipeline.log"\n`, { mode: 0o755 });
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: dir('data'), SCRIPTS_PATH: SCRIPTS, GITHUB_WEBHOOK_SECRET: 'hook-secret',
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', WEBHOOK_RATE_LIMIT_MAX: '100000',
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', WEBHOOK_RATE_LIMIT_MAX: '100000',
   BASE_DOMAIN: 'example.com', ROUTING_MODE: 'tunnel',
   NGINX_SITES_AVAILABLE: AVAILABLE, NGINX_SITES_ENABLED: ENABLED, NGINX_RELOAD_CMD: 'true',
 });
@@ -64,7 +64,7 @@ function newApp(repo, extra = {}) {
 }
 async function patch(repo, body, as) {
   const headers = { 'Content-Type': 'application/json' };
-  if (as) headers.Authorization = `Bearer ${as.token}`; else headers['x-api-key'] = process.env.SENTINEL_API_KEY;
+  if (as) headers.Authorization = `Bearer ${as.token}`; else headers['x-api-key'] = process.env.HOMEPORT_API_KEY;
   const r = await fetch(`${base}/apps/${repo}/domain`, { method: 'PATCH', headers, body: JSON.stringify(body) });
   return { status: r.status, body: await r.json().catch(() => null) };
 }
@@ -120,7 +120,7 @@ t('O8: bad and taken names are refused and change nothing', async () => {
   for (const bad of ['', 'a.b', '-x', 'x-', 'x--y', 'a b', 'a;b', 'x'.repeat(64), 5, {}, []]) {
     assert.strictEqual((await rename('mine', bad)).status, 400, JSON.stringify(bad));
   }
-  for (const taken of ['sentinel', 'other', 'blog', 'wait', 'waiting', 'extra']) {
+  for (const taken of ['homeport', 'other', 'blog', 'wait', 'waiting', 'extra']) {
     assert.strictEqual((await rename('mine', taken)).status, 409, taken);
   }
   assert.deepStrictEqual([cfg('mine').domain, cfg('mine').subdomain], ['mine.example.com', null]);

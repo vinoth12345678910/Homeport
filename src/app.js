@@ -65,10 +65,12 @@ app.use('/', webhookRoutes);
 app.use(express.json({ limit: '1mb' }));
 
 app.use((req, res, next) => {
-  if (req.url === '/sentinel' || req.url.startsWith('/sentinel/') || req.url.startsWith('/sentinel?')) {
-    req.url = req.url.slice('/sentinel'.length) || '/';
-  }
-  next();
+  const [, prefix, rest] = /^(\/homeport|\/sentinel)(?=[/?]|$)(.*)$/s.exec(req.url) || [];
+  if (!prefix) return next();
+  req.url = rest.startsWith('/') ? rest : `/${rest}`;
+  // Links from before the rename (invites, bookmarks) land on the page under its new address
+  if (prefix === '/sentinel' && enforcePolicy.isPageRequest(req)) return res.redirect(301, `/homeport${rest}`);
+  return next();
 });
 
 app.use(enforcePolicy);
@@ -113,7 +115,7 @@ app.use('/styles', express.static(path.join(frontendOut, 'styles')));
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 app.get('/tailwind.css',(req, res) => res.sendFile(path.join(frontendOut, 'tailwind.css')));
 
-// Pages are never kept by the browser: one served again from its cache keeps the security headers of an older Sentinel (Safari
+// Pages are never kept by the browser: one served again from its cache keeps the security headers of an older Homeport (Safari
 // stayed without styles that way). The scripts and styles they load have their own names per version and are cached.
 app.use((req, res, next) => {
   if (enforcePolicy.isPageRequest(req)) res.set('Cache-Control', 'no-store');

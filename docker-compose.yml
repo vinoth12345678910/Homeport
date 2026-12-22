@@ -1,15 +1,15 @@
-# Sentinel with Docker Compose (the same thing `sentinel up` does).
+# Homeport with Docker Compose (the same thing `homeport up` does).
 #
 #   docker compose up -d --build
-#   open http://localhost:3000/sentinel     the first account you create becomes the Owner
+#   open http://localhost:3000/homeport     the first account you create becomes the Owner
 #
-# All state lives in the "sentinel-data" volume. Secrets are generated on the first start and kept there.
-# Sentinel controls this machine's Docker through the socket: that is how it builds and runs your apps.
+# All state lives in the "homeport-data" volume. Secrets are generated on the first start and kept there.
+# Homeport controls this machine's Docker through the socket: that is how it builds and runs your apps.
 services:
-  sentinel:
+  homeport:
     build: .
-    image: sentinel:latest
-    container_name: sentinel
+    image: homeport:latest
+    container_name: homeport
     restart: unless-stopped
     mem_limit: 1g
     cpus: "1.0"
@@ -17,12 +17,12 @@ services:
       - "127.0.0.1:3000:3000"   # "3000:3000" opens it to your network (then also set ALLOWED_HOSTS)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - sentinel-data:/data
+      - homeport-data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # environment:
-    #   PUBLIC_URL: https://sentinel.example.com      # an address GitHub can reach (a connected domain sets this itself)
-    #   ALLOWED_HOSTS: sentinel.example.com           # extra host names and addresses, comma-separated
+    #   PUBLIC_URL: https://homeport.example.com      # an address GitHub can reach (a connected domain sets this itself)
+    #   ALLOWED_HOSTS: homeport.example.com           # extra host names and addresses, comma-separated
 
 volumes:
-  sentinel-data:
+  homeport-data:

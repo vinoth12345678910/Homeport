@@ -64,13 +64,13 @@ recovered_crash() {
 report_crash() {
     local reason="$1" exit_code="$2" oom_killed="$3" recovered="${4:-false}"
     load_api_key || true
-    if [ -n "${BACKEND_URL:-}" ] && [ -n "${SENTINEL_API_KEY:-}" ]; then
+    if [ -n "${BACKEND_URL:-}" ] && [ -n "${HOMEPORT_API_KEY:-}" ]; then
         local payload="{\"reason\":\"$reason\",\"exit_code\":$exit_code,\"oom_killed\":$oom_killed,\"recovered\":$recovered}"
         local code
         code=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 --max-time 10 \
             -X POST "$BACKEND_URL/apps/$REPO_NAME/crashes" \
             -H "Content-Type: application/json" \
-            -H "x-api-key: $SENTINEL_API_KEY" \
+            -H "x-api-key: $HOMEPORT_API_KEY" \
             -d "$payload" 2>/dev/null || echo "000")
         if [ "$code" = "201" ]; then
             log_info "Reported crash ($reason) to Flight Recorder"

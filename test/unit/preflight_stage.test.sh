@@ -51,12 +51,12 @@ check "unknown mode falls back to warn (exit 0)" "$RC" "0"
 run_stage leaky X=1
 check "default mode (unset) is warn: exit 0" "$RC" "0"
 
-make_repo Sentinel secret
-run_stage Sentinel GUARD_MODE=block
-check "Sentinel self-deploy is never blocked" "$RC" "0"
-rm -f "$REPOS/Sentinel/source/Dockerfile"
-run_stage Sentinel GUARD_MODE=block
-case "$OUT" in *no-dockerfile*) echo "FAIL Sentinel must not be told it lacks a Dockerfile"; FAIL=1;; *) echo "ok   Sentinel self-deploy skips the Dockerfile check";; esac
+make_repo Homeport secret
+run_stage Homeport GUARD_MODE=block
+check "Homeport self-deploy is never blocked" "$RC" "0"
+rm -f "$REPOS/Homeport/source/Dockerfile"
+run_stage Homeport GUARD_MODE=block
+case "$OUT" in *no-dockerfile*) echo "FAIL Homeport must not be told it lacks a Dockerfile"; FAIL=1;; *) echo "ok   Homeport self-deploy skips the Dockerfile check";; esac
 
 mkdir -p "$REPOS/nosource"
 run_stage nosource GUARD_MODE=block

@@ -10,7 +10,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-tm3-'));
 const dir = (name) => { const d = path.join(TMP, name); fs.mkdirSync(d); return d; };
 Object.assign(process.env, {
   REPOS_BASE_PATH: dir('repos'), DATA_PATH: dir('data'), SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', API_RATE_LIMIT_MAX: '100000',
 });
 delete process.env.BASE_DOMAIN;

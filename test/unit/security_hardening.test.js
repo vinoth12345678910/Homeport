@@ -10,7 +10,7 @@ const path = require('path');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-sec-'));
 const dir = (name) => { const d = path.join(TMP, name); fs.mkdirSync(d); return d; };
 const BIN = dir('bin'); const DOCKER_LOG = path.join(TMP, 'docker.log');
-// "customer-db" is somebody else's container; "mine" was built by Sentinel (label inherited from its image).
+// "customer-db" is somebody else's container; "mine" was built by Homeport (label inherited from its image).
 fs.writeFileSync(path.join(BIN, 'docker'), `#!/bin/bash
 echo "$*" >> "${DOCKER_LOG}"
 name="\${!#}"
@@ -22,7 +22,7 @@ exit 0
 process.env.PATH = `${BIN}:${process.env.PATH}`;
 Object.assign(process.env, {
   REPOS_BASE_PATH: dir('repos'), DATA_PATH: dir('data'), SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'hook-secret', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
+  GITHUB_WEBHOOK_SECRET: 'hook-secret', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
   WEBHOOK_RATE_LIMIT_MAX: '100000', ROUTING_MODE: 'none', ACCOUNT_FAILED_LOGIN_MAX: '5',
 });
 delete process.env.BASE_DOMAIN; delete process.env.OPEN_SIGNUP;
@@ -85,13 +85,13 @@ t('TM4: a developer cannot move an app to another port; an owner can, but not on
   assert.strictEqual((await set(people.olivia, { host_port: 4500 })).status, 200, 'its own port again');
 });
 
-t('an app called "sentinel" (its deploys run outside Docker, on the server itself) is for owners only', async () => {
-  for (const name of ['sentinel', 'Sentinel', 'SENTINEL']) assert.strictEqual((await imp(people.dave, name, 'evil')).status, 403, name);
-  assert.strictEqual(await push('sentinel', 'feature'), 202, 'a push cannot create it');
+t('an app called "homeport" (its deploys run outside Docker, on the server itself) is for owners only', async () => {
+  for (const name of ['homeport', 'Homeport', 'HOMEPORT']) assert.strictEqual((await imp(people.dave, name, 'evil')).status, 403, name);
+  assert.strictEqual(await push('homeport', 'feature'), 202, 'a push cannot create it');
   teamService.setMode('solo');
-  try { assert.strictEqual(await push('sentinel'), 202, 'not in solo mode either: a connected repository can be renamed to it'); } finally { teamService.setMode('team'); }
-  assert.strictEqual(appConfigService.getAppConfig('sentinel'), null);
-  assert(!triggered.some((n) => /sentinel/i.test(n)), triggered.join());
+  try { assert.strictEqual(await push('homeport'), 202, 'not in solo mode either: a connected repository can be renamed to it'); } finally { teamService.setMode('team'); }
+  assert.strictEqual(appConfigService.getAppConfig('homeport'), null);
+  assert(!triggered.some((n) => /homeport/i.test(n)), triggered.join());
 });
 
 t('app names that would share a container with another app are refused', async () => {
@@ -114,7 +114,7 @@ t('somebody else\'s container is never taken over or removed', async () => {
 });
 
 t('deleting an app that does not exist is a 404, also with the API key', async () => {
-  assert.strictEqual((await call('DELETE', '/apps/ghost', { headers: { 'x-api-key': process.env.SENTINEL_API_KEY } })).status, 404);
+  assert.strictEqual((await call('DELETE', '/apps/ghost', { headers: { 'x-api-key': process.env.HOMEPORT_API_KEY } })).status, 404);
 });
 
 t('an owner who is demoted loses the fork that only their role gave them', async () => {

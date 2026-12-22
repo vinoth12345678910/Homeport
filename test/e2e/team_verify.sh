@@ -1,5 +1,5 @@
 #!/bin/bash
-SP=/private/tmp/claude-501/s/951314466720/scratchpad; CLI="node /Users/vinothanandgani/Dev/sentinl/cli/bin/sentinel.js"
+SP=/private/tmp/claude-501/s/951314466720/scratchpad; CLI="node /Users/vinothanandgani/Dev/sentinl/cli/bin/homeport.js"
 APP=Team; REPO=https://github.com/vinoth12345678910/Team; FULL=vinoth12345678910/Team; PW='correct-horse-staple-9'
 PASS=0; FAIL=0; FAILED=()
 ok()  { PASS=$((PASS+1)); echo "  PASS  $1"; }
@@ -7,7 +7,7 @@ no()  { FAIL=$((FAIL+1)); FAILED+=("$1"); echo "  FAIL  $1   <- $2"; }
 chk() { if eval "$2"; then ok "$1"; else no "$1" "$3"; fi; }
 hdr() { echo; echo "=== $1"; }
 jq_() { python3 -c "import sys,json;d=json.load(sys.stdin);print(eval(sys.argv[1]))" "$1" 2>/dev/null; }
-otok() { python3 -c "import json;print(json.load(open('/Users/vinothanandgani/.sentinel/config.json'))['token'])"; }
+otok() { python3 -c "import json;print(json.load(open('/Users/vinothanandgani/.homeport/config.json'))['token'])"; }
 utok() { local u=$1 f=$SP/tok.$1; if [ -f $f ] && [ $(( $(date +%s) - $(stat -f %m $f) )) -lt 480 ]; then cat $f; else
   curl -s -m 15 -X POST -H 'content-type: application/json' -d "{\"username\":\"$u\",\"password\":\"$PW\"}" http://localhost:3100/auth/login | jq_ "d['accessToken']" | tee $f; fi; }
 sx() { local who=$1 m=$2 p=$3 d=$4 code t H
@@ -20,7 +20,7 @@ sx() { local who=$1 m=$2 p=$3 d=$4 code t H
   if [ "$code" = 429 ]; then sleep 25; code=$(req); fi
   echo "$code" > $SP/sx.code; cat $SP/sx.out; }
 code() { cat $SP/sx.code; }
-WHS=$(docker exec sentinel python3 -c "import json;print(json.load(open('/data/data/secrets.json'))['GITHUB_WEBHOOK_SECRET'])" 2>/dev/null); export WHS
+WHS=$(docker exec homeport python3 -c "import json;print(json.load(open('/data/data/secrets.json'))['GITHUB_WEBHOOK_SECRET'])" 2>/dev/null); export WHS
 wh() { node $SP/wh_team.js "$@"; }
 ndeps() { sx owner GET /apps/$APP/deployments | jq_ "len(d)"; }
 newest() { sx owner GET /apps/$APP/deployments | jq_ "sorted(d,key=lambda x:x['created_at'])[-1]['$1']"; }

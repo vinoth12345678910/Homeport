@@ -20,7 +20,7 @@ esac
 Object.assign(process.env, {
   PATH: `${BIN}:${process.env.PATH}`,
   REPOS_BASE_PATH: path.join(TMP, 'repos'), DATA_PATH: path.join(TMP, 'data'), SCRIPTS_PATH: path.join(ROOT, 'scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', ROUTING_MODE: 'none',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', ROUTING_MODE: 'none',
 });
 const { getDb } = require('../../src/db');
 const app = require('../../src/app');
@@ -29,7 +29,7 @@ const twoFactor = require('../../src/services/twoFactorService');
 
 let base; const tests = []; const t = (name, fn) => tests.push([name, fn]);
 const PASSWORD = 'purple-tractor-81';
-const KEY = { 'x-api-key': process.env.SENTINEL_API_KEY };
+const KEY = { 'x-api-key': process.env.HOMEPORT_API_KEY };
 const SETUP_FILE = path.join(TMP, 'data', 'setup-code');
 
 async function call(method, url, { as, body, headers = {}, ip = '192.0.2.10' } = {}) {
@@ -194,14 +194,14 @@ t('F14: the server key has its own name in the activity log, which nobody can re
   const { token } = (await call('POST', '/invites', { headers: KEY, body: { role: 'viewer' } })).body;
   for (const name of ['server-key', 'Server-Key', 'system']) assert.strictEqual((await call('POST', '/auth/register', { body: person(name, { invite: token }) })).status, 400, name);
   const dir = fs.mkdtempSync(path.join(TMP, 'rot-')); const file = path.join(dir, 'secrets.json');
-  fs.writeFileSync(file, JSON.stringify({ SENTINEL_API_KEY: 'a'.repeat(64), JWT_ACCESS_SECRET: 'b'.repeat(64) }));
+  fs.writeFileSync(file, JSON.stringify({ HOMEPORT_API_KEY: 'a'.repeat(64), JWT_ACCESS_SECRET: 'b'.repeat(64) }));
   const env = { PATH: process.env.PATH, DATA_PATH: dir };
   const run = (extra) => execFileSync(process.execPath, [path.join(ROOT, 'scripts/rotate-api-key.js')], { cwd: dir, env: { ...env, ...extra }, encoding: 'utf8', stdio: 'pipe' });
   const out = run();
   const after = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.match(after.SENTINEL_API_KEY, /^(?!a{64})[0-9a-f]{64}$/); assert.strictEqual(after.JWT_ACCESS_SECRET, 'b'.repeat(64));
-  assert.ok(!out.includes(after.SENTINEL_API_KEY));
-  assert.throws(() => run({ SENTINEL_API_KEY: 'from-env' }));
+  assert.match(after.HOMEPORT_API_KEY, /^(?!a{64})[0-9a-f]{64}$/); assert.strictEqual(after.JWT_ACCESS_SECRET, 'b'.repeat(64));
+  assert.ok(!out.includes(after.HOMEPORT_API_KEY));
+  assert.throws(() => run({ HOMEPORT_API_KEY: 'from-env' }));
 });
 
 t('F1: the server listens on this machine only, unless HOST says otherwise', async () => {

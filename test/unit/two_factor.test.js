@@ -10,7 +10,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-2fa-'));
 fs.mkdirSync(path.join(TMP, 'repos')); fs.mkdirSync(path.join(TMP, 'data'));
 Object.assign(process.env, {
   REPOS_BASE_PATH: path.join(TMP, 'repos'), DATA_PATH: path.join(TMP, 'data'), SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', ROUTING_MODE: 'none',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', ROUTING_MODE: 'none',
 });
 const bcrypt = require('bcrypt');
 const { getDb } = require('../../src/db');
@@ -64,7 +64,7 @@ t('B1, B7, B11: turning it on needs the password and a right code, ends other se
   assert.strictEqual((await call('POST', '/auth/2fa/enable', { as, body: { code: '123456' } })).status, 400, 'before setup');
   assert.strictEqual((await call('POST', '/auth/2fa/setup', { as, body: { password: 'wrong-one-1' } })).status, 400);
   const setup = await call('POST', '/auth/2fa/setup', { as, body: { password: PASSWORD } });
-  assert.match(setup.body.uri, new RegExp(`^otpauth://totp/Sentinel%3Aolivia\\?secret=${setup.body.secret}&issuer=Sentinel$`));
+  assert.match(setup.body.uri, new RegExp(`^otpauth://totp/Homeport%3Aolivia\\?secret=${setup.body.secret}&issuer=Homeport$`));
   assert.match(setup.body.secret, /^[A-Z2-7]{32}$/);
   assert((await signIn('olivia')).body.accessToken, 'an unfinished setup locks nobody out');
   assert.strictEqual((await call('POST', '/auth/2fa/enable', { as, body: { code: wrongFor('olivia') } })).status, 400);
@@ -177,7 +177,7 @@ t('B9, B10: an owner turns it off for somebody else, never for themselves; a dev
   assert((await signIn('dave')).body.accessToken);
   assert.strictEqual((await call('DELETE', `/members/${ids.dave}/2fa`, { as: owner })).status, 409);
   for (const id of ['999', 'x', '0']) assert.strictEqual((await call('DELETE', `/members/${id}/2fa`, { as: owner })).status, 404, id);
-  assert.strictEqual((await call('POST', '/auth/2fa/setup', { headers: { 'x-api-key': process.env.SENTINEL_API_KEY }, body: { password: 'x' } })).status, 400, 'the server key has no phone');
+  assert.strictEqual((await call('POST', '/auth/2fa/setup', { headers: { 'x-api-key': process.env.HOMEPORT_API_KEY }, body: { password: 'x' } })).status, 400, 'the server key has no phone');
 });
 
 t('B8: the central account does not go around it', async () => {

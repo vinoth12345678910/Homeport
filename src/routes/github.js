@@ -219,7 +219,7 @@ router.post('/apps/import', authMiddleware, apiRateLimiter, async (req, res) => 
     const fullName = teamService.fullNameFromUrl(repo_url);
     if (!fullName) return res.status(400).json({ message: 'The repository URL must be a link like https://github.com/owner/repo' });
     if (build_command || start_command) {
-      return res.status(400).json({ message: 'Sentinel builds from your repository\'s Dockerfile, so build and start commands are not used. Put them in the Dockerfile.' });
+      return res.status(400).json({ message: 'Homeport builds from your repository\'s Dockerfile, so build and start commands are not used. Put them in the Dockerfile.' });
     }
     if (branch !== undefined && !validBranch(branch)) {
       return res.status(400).json({ message: 'Invalid branch name' });
@@ -234,14 +234,14 @@ router.post('/apps/import', authMiddleware, apiRateLimiter, async (req, res) => 
 
     const nameProblem = containerGuard.nameProblem(repo_name);
     if (nameProblem) return res.status(400).json({ message: nameProblem });
-    // Deploys of an app called "sentinel" update Sentinel itself: they run on the server, not in a container
-    if (containerGuard.isSentinelName(repo_name) && !accessService.can(req.user, 'settings.manage')) {
-      return res.status(403).json({ message: 'Only an owner can create an app called "sentinel": its deploys replace Sentinel itself' });
+    // Deploys of an app called "homeport" update Homeport itself: they run on the server, not in a container
+    if (containerGuard.isHomeportName(repo_name) && !accessService.can(req.user, 'settings.manage')) {
+      return res.status(403).json({ message: 'Only an owner can create an app called "homeport": its deploys replace Homeport itself' });
     }
     // Compared without case: images and addresses are lower case, so "Shop" and "shop" would share both
     const taken = appConfigService.getAllAppConfigs().find((a) => a.repo_name.toLowerCase() === repo_name.toLowerCase());
     if (!taken && await containerGuard.owner(repo_name) === 'foreign') {
-      return res.status(409).json({ message: `This server already runs a container called "${repo_name}" that Sentinel did not make. Pick another app name.` });
+      return res.status(409).json({ message: `This server already runs a container called "${repo_name}" that Homeport did not make. Pick another app name.` });
     }
     if (taken) return res.status(409).json({ message: 'App already registered' });
     const claimed = teamService.findSource(fullName);

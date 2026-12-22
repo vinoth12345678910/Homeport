@@ -8,7 +8,7 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   API_RATE_LIMIT_MAX: '100000',
 });
@@ -20,7 +20,7 @@ const authService = require('../../src/services/authService');
 require('./_confirmed');
 const app = require('../../src/app');
 
-const ADMIN_KEY = process.env.SENTINEL_API_KEY;
+const ADMIN_KEY = process.env.HOMEPORT_API_KEY;
 let base; let server;
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);

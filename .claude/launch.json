@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "sentinel",
+      "name": "homeport",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
         "run",
@@ -22,7 +22,7 @@
       "port": 3001
     },
     {
-      "name": "sentinel-clean",
+      "name": "homeport-clean",
       "runtimeExecutable": "env",
       "runtimeArgs": [
         "ADMIN_USERNAME=",

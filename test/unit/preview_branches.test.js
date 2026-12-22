@@ -17,7 +17,7 @@ fs.writeFileSync(path.join(BIN, 'docker'), '#!/bin/bash\nexit 0\n', { mode: 0o75
 const SECRET = 'webhook-secret-for-tests';
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'), GITHUB_WEBHOOK_SECRET: SECRET,
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', PATH: `${BIN}:${process.env.PATH}`,
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000', PATH: `${BIN}:${process.env.PATH}`,
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef', ROUTING_MODE: 'none',
 });
 delete process.env.BASE_DOMAIN;
@@ -30,7 +30,7 @@ const appConfigService = require('../../src/services/appConfigService');
 const deploymentService = require('../../src/services/deploymentService');
 const app = require('../../src/app');
 
-const KEY = process.env.SENTINEL_API_KEY;
+const KEY = process.env.HOMEPORT_API_KEY;
 const APP = 'webapp';
 const results = [];
 function t(name, fn) { results.push([name, fn]); }

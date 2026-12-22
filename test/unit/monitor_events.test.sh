@@ -55,7 +55,7 @@ loop() { # <docker status> -> what the monitor wrote to its rollback log
 #!/bin/bash
 case "\$1 \$3" in events*) ;; "inspect {{.State.Running}}"*) echo "false false 137 $1";; inspect*) echo "cid123 $1";; esac
 D
-  ( cd "$d/scripts" && PATH="$TMP/bin:$PATH" REPOS_DIR="$d/repos" DATA_PATH= BACKEND_URL= SENTINEL_API_KEY= MONITOR_POLL_SECONDS=1 ROLLBACK_SETTLE_SECONDS=30 \
+  ( cd "$d/scripts" && PATH="$TMP/bin:$PATH" REPOS_DIR="$d/repos" DATA_PATH= BACKEND_URL= HOMEPORT_API_KEY= MONITOR_POLL_SECONDS=1 ROLLBACK_SETTLE_SECONDS=30 \
       exec bash ./monitor.sh app http://127.0.0.1:9/health >/dev/null 2>&1 ) & local pid=$!
   sleep 4; pkill -P $pid 2>/dev/null; kill $pid 2>/dev/null; wait $pid 2>/dev/null; cat "$d/rollbacks" 2>/dev/null
 }

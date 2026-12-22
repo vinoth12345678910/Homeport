@@ -9,7 +9,7 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', BASE_URL: 'https://sentinel.example',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', BASE_URL: 'https://homeport.example',
 });
 
 const posts = [];
@@ -62,9 +62,9 @@ t('crash -> autopsy -> rollback -> Slack alert with the autopsy link and a worki
   assert.ok(text.startsWith('[CRASH] myapp crashed'), text);
   assert.ok(text.includes('Rolling back to deploy-myapp-1 now'), text);
   assert.ok(text.includes('Likely cause: Database unreachable'), 'the playbook diagnosis is in the alert');
-  assert.ok(text.includes(`https://sentinel.example/dashboard/apps/myapp/autopsy?id=${saved.id}`));
+  assert.ok(text.includes(`https://homeport.example/dashboard/apps/myapp/autopsy?id=${saved.id}`));
 
-  const link = text.match(/https:\/\/sentinel\.example\/rollback\/(\S+)/);
+  const link = text.match(/https:\/\/homeport\.example\/rollback\/(\S+)/);
   assert.ok(link, 'one-click rollback link present');
   assert.deepStrictEqual(
     { repo: safeRollout.verifyRollbackToken(link[1]).repo_name, dep: safeRollout.verifyRollbackToken(link[1]).deployment_id },

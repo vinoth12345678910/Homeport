@@ -11,7 +11,7 @@ const SCRIPTS = path.join(TMP, 'scripts'); fs.mkdirSync(SCRIPTS);
 fs.writeFileSync(path.join(SCRIPTS, 'rollback.sh'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: SCRIPTS,
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
 });
 

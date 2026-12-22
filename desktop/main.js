@@ -9,7 +9,7 @@ const open = new Map();
 function openServer(item) {
   if (open.has(item.id)) { open.get(item.id).focus(); return; }
   const w = new BrowserWindow({
-    width: 1280, height: 860, title: `Sentinel: ${item.name}`,
+    width: 1280, height: 860, title: `Homeport: ${item.name}`,
     webPreferences: { partition: `persist:server-${item.id}`, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   open.set(item.id, w);
@@ -51,7 +51,7 @@ function openServer(item) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 520, height: 640, title: 'Sentinel',
+    width: 520, height: 640, title: 'Homeport',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -73,9 +73,9 @@ app.whenReady().then(() => {
   createWindow();
   const trayIcon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAH0lEQVR42mP8z8DwnwEKRg0Y1QBqgFEGgwwGAQAA//8DAPsGA/6V5q5HAAAAAElFTkSuQmCC');
   tray = new Tray(trayIcon);
-  tray.setToolTip('Sentinel');
+  tray.setToolTip('Homeport');
   const rebuild = () => tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Sentinel servers…', click: () => (win ? win.focus() : createWindow()) },
+    { label: 'Homeport servers…', click: () => (win ? win.focus() : createWindow()) },
     ...inst.load(file()).map((i) => ({ label: `Open ${i.name}`, click: () => openServer(i) })),
     { type: 'separator' }, { role: 'quit' },
   ]));

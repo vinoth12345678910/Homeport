@@ -3,7 +3,7 @@ const { execSync } = childProcess;
 const os = require('os');
 const config = require('../config');
 
-const METRICS_PREFIX = 'sentinel_';
+const METRICS_PREFIX = 'homeport_';
 
 // macOS keeps memory full of cache it can reclaim at once, so os.freemem() (only the completely unused pages) makes
 // the memory gauge look critical. Count free + inactive + speculative + purgeable pages as available instead,

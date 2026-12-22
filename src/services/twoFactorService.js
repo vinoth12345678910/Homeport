@@ -46,8 +46,8 @@ function propose(userId) {
   const secret = base32(crypto.randomBytes(20));
   const r = getDb().prepare('UPDATE users SET totp_secret_encrypted = ?, totp_last_step = 0 WHERE id = ? AND totp_enabled_at IS NULL').run(encrypt(secret), userId);
   if (!r.changes) return null;
-  const label = encodeURIComponent(`Sentinel:${load(userId).username}`);
-  return { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Sentinel` };
+  const label = encodeURIComponent(`Homeport:${load(userId).username}`);
+  return { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Homeport` };
 }
 
 // Each code works once: the step it belongs to is remembered, and only later ones are accepted.

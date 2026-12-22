@@ -11,7 +11,7 @@ const BIN = path.join(TMP, 'bin'); fs.mkdirSync(BIN);
 const DOCKER_LOG = path.join(TMP, 'docker.log');
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', DOCKER_LOG,
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', DOCKER_LOG,
 });
 process.env.PATH = `${BIN}:${process.env.PATH}`;
 fs.writeFileSync(path.join(BIN, 'docker'), `#!/bin/bash
@@ -33,7 +33,7 @@ const appConfigService = require('../../src/services/appConfigService');
 const { getDb } = require('../../src/db');
 const app = require('../../src/app');
 
-const ADMIN_KEY = process.env.SENTINEL_API_KEY;
+const ADMIN_KEY = process.env.HOMEPORT_API_KEY;
 let base; let server;
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);

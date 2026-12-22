@@ -5,7 +5,7 @@ const path = require('path');
 const config = require('../src/config');
 const { getDb } = require('../src/db');
 
-const MARKER = '.sentinel-demo';
+const MARKER = '.homeport-demo';
 const repoDir = (name) => path.join(config.REPOS_BASE_PATH, name);
 
 const PROJECTS = [

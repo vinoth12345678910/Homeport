@@ -30,7 +30,7 @@ function startMonitors() {
     DATA_PATH: config.DATA_PATH,
     SCRIPTS_PATH: config.SCRIPTS_PATH,
     BACKEND_URL: config.BACKEND_URL,
-    SENTINEL_API_KEY: config.SENTINEL_API_KEY,
+    HOMEPORT_API_KEY: config.HOMEPORT_API_KEY,
   };
   try {
     monitorChild = spawn(bashBin, ['./start-monitors.sh'], {
@@ -109,6 +109,7 @@ function start() {
   // Docker install: give apps deployed before nginx was in the image their server block, then start the tunnel
   require('./src/services/domainService').reconcileNginx().catch(() => []).then(() => require('./src/services/cloudflareService').startOnBoot()).catch(() => {});
   try { require('./src/services/centralService').startHeartbeat(); } catch {}
+  try { require('./src/services/legacyNames').adoptLogs(config.REPOS_BASE_PATH); } catch (err) { console.warn(`Old logs not renamed: ${err.message}`); }
   require('./src/services/nodeLogService').startCollector();
 
   try { require('./src/services/quarantineService').reapplyAll(); } catch {}
@@ -120,7 +121,7 @@ function start() {
       console.error(`FATAL: Failed to start server on port ${config.PORT} - ${err.message}`);
       process.exit(1);
     }
-    console.log(`Sentinel backend running on ${config.HOST}:${config.PORT}`);
+    console.log(`Homeport backend running on ${config.HOST}:${config.PORT}`);
     const code = require('./src/services/setupCode').current();
     if (code) console.log(`Setup code for the owner account: ${code}`);
     if (process.send) process.send('ready');

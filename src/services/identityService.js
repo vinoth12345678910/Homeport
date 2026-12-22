@@ -21,7 +21,7 @@ function authenticate(req) {
 
   if (apiKey) {
     const keyBuf = Buffer.from(String(apiKey));
-    const adminKeyBuf = Buffer.from(config.SENTINEL_API_KEY);
+    const adminKeyBuf = Buffer.from(config.HOMEPORT_API_KEY);
     if (keyBuf.length === adminKeyBuf.length && crypto.timingSafeEqual(keyBuf, adminKeyBuf)) {
       return { user: { id: 0, username: 'server-key', role: 'owner', org_id: accessService.orgId() } };
     }

@@ -1,8 +1,8 @@
 {
-  "name": "sentinel-backend",
+  "name": "homeport-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Sentinel deployment control plane",
+  "description": "Homeport deployment control plane",
   "main": "server.js",
   "engines": {
     "node": ">=18.0.0"
@@ -13,11 +13,11 @@
     "dev:frontend": "npm run dev --prefix frontend",
     "build:frontend": "npm run build --prefix frontend",
     "pack:npm": "bash scripts/pack-npm.sh",
-    "docker:build": "docker build -t sentinel .",
+    "docker:build": "docker build -t homeport .",
     "prod": "pm2 start ecosystem.config.js",
-    "prod:stop": "pm2 stop sentinel",
-    "prod:restart": "pm2 restart sentinel",
-    "prod:logs": "pm2 logs sentinel",
+    "prod:stop": "pm2 stop homeport",
+    "prod:restart": "pm2 restart homeport",
+    "prod:logs": "pm2 logs homeport",
     "prod:status": "pm2 status"
   },
   "dependencies": {

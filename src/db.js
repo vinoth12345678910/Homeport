@@ -1,4 +1,3 @@
-const path = require('path');
 const config = require('./config');
 
 let db = null;
@@ -6,7 +5,7 @@ let db = null;
 function getDb() {
   if (db) return db;
   const Database = require('better-sqlite3');
-  const dbPath = path.join(config.DATA_PATH, 'sentinel.db');
+  const dbPath = require('./services/legacyNames').databaseFile(config.DATA_PATH);
   db = new Database(dbPath);
   try { require('fs').chmodSync(dbPath, 0o600); } catch {}
   db.pragma('journal_mode = WAL');
@@ -306,6 +305,15 @@ function runMigrations() {
         if (!cols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
       }
       db.prepare('INSERT INTO _schema_version (version) VALUES (17)').run();
+    })();
+  }
+
+  if (version < 18) {
+    // The server's own lines in Server logs carry the product name (services/legacyNames.js renames the files)
+    db.transaction(() => {
+      db.prepare("UPDATE node_logs SET source = 'homeport' WHERE source = 'sentinel'").run();
+      db.prepare("UPDATE OR REPLACE node_log_cursors SET name = 'homeport:' || substr(name, 10) WHERE name LIKE 'sentinel:%'").run();
+      db.prepare('INSERT INTO _schema_version (version) VALUES (18)').run();
     })();
   }
 }

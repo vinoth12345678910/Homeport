@@ -9,10 +9,10 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-traffic-'));
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
 
-const CONF = `# Sentinel - myapp
+const CONF = `# Homeport - myapp
 # Generated on today
 ${traffic.BEGIN}
-upstream sentinel_myapp_example_com {
+upstream homeport_myapp_example_com {
     server 127.0.0.1:8080;
 }
 ${traffic.END}
@@ -21,7 +21,7 @@ server {
     listen 80;
     server_name myapp.example.com;
     location / {
-        proxy_pass http://sentinel_myapp_example_com;
+        proxy_pass http://homeport_myapp_example_com;
     }
 }
 `;
@@ -42,7 +42,7 @@ function fakeNginx({ testOk = true, reloadOk = true } = {}) {
 const SPLIT = { stablePort: 8080, canaryPort: 20111 };
 
 t('the upstream block: stable only, weighted split, canary only', () => {
-  const r = (p) => traffic.renderUpstream({ name: 'sentinel_x', ...SPLIT, canaryPercent: p });
+  const r = (p) => traffic.renderUpstream({ name: 'homeport_x', ...SPLIT, canaryPercent: p });
   assert.ok(r(0).includes('server 127.0.0.1:8080;') && !r(0).includes('20111'));
   assert.ok(r(10).includes('server 127.0.0.1:8080 weight=90;') && r(10).includes('server 127.0.0.1:20111 weight=10;'));
   assert.ok(r(50).includes('weight=50;'));
@@ -60,7 +60,7 @@ t('the upstream block refuses anything that could inject nginx config', () => {
 });
 
 t('inspectConfig finds the upstream name, and says no for configs without the markers', () => {
-  assert.strictEqual(traffic.inspectConfig(confFile()).upstream, 'sentinel_myapp_example_com');
+  assert.strictEqual(traffic.inspectConfig(confFile()).upstream, 'homeport_myapp_example_com');
   assert.strictEqual(traffic.inspectConfig(confFile('server { listen 80; }')), null);
   assert.strictEqual(traffic.inspectConfig(confFile(`${traffic.END}\n${traffic.BEGIN}\n`)), null, 'markers in the wrong order');
   assert.strictEqual(traffic.inspectConfig(path.join(TMP, 'does-not-exist.conf')), null);

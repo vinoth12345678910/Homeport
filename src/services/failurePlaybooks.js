@@ -70,7 +70,7 @@ const RULES = [
       const expected = getExpectedPort(a);
       const listened = extractListeningPort(text);
       if (listened !== null && listened !== expected) {
-        return `Your app listens on port ${listened}, but Sentinel expects container port ${expected}.`;
+        return `Your app listens on port ${listened}, but Homeport expects container port ${expected}.`;
       }
       return `Port ${expected} is already in use (EADDRINUSE) inside the container.`;
     },
@@ -120,7 +120,7 @@ const RULES = [
     id: 'permission_denied',
     title: 'Permission denied',
     test: (a) => PERM_RE.test(logText(a)),
-    explain: () => 'Sentinel runs containers as non-root uid 1000. Write temporary files to /tmp or grant uid 1000 ownership in the Dockerfile.',
+    explain: () => 'Homeport runs containers as non-root uid 1000. Write temporary files to /tmp or grant uid 1000 ownership in the Dockerfile.',
     action: () => null,
   },
 ];

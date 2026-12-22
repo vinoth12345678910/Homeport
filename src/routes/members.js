@@ -120,7 +120,7 @@ router.get('/invites', authMiddleware, apiRateLimiter, (req, res) => {
 /** The full link on this server's public address, so it works on any machine. null when there is none (the page then uses its own). */
 function inviteUrl(token) {
   const base = require('../services/domainService').publicUrl();
-  return base ? `${base}/sentinel/invite/${token}` : null;
+  return base ? `${base}/homeport/invite/${token}` : null;
 }
 
 router.post('/invites', authMiddleware, apiRateLimiter, (req, res) => {

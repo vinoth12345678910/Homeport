@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'sentinel',
+      name: 'homeport',
       script: 'server.js',
       instances: 1,
       autorestart: true,
@@ -14,13 +14,13 @@ module.exports = {
         NODE_ENV: 'production',
         ENABLE_MONITORS: '0',
       },
-      error_file: './logs/sentinel-error.log',
-      out_file: './logs/sentinel-out.log',
+      error_file: './logs/homeport-error.log',
+      out_file: './logs/homeport-out.log',
       log_date_format: 'YYYY-MM-DD HH:mm:ss',
       merge_logs: true,
     },
     {
-      name: 'sentinel-monitors',
+      name: 'homeport-monitors',
       script: 'scripts/start-monitors.sh',
       interpreter: 'bash',
       instances: 1,

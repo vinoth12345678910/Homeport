@@ -20,10 +20,10 @@ case "$GUARD_MODE" in
         ;;
 esac
 
-if [ "$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')" = "sentinel" ]; then
+if [[ "$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')" =~ ^(homeport|sentinel)$ ]]; then
     export GUARD_REQUIRE_DOCKERFILE=0
     if [ "$GUARD_MODE" = "block" ]; then
-        log_info "Sentinel self-deploy: Pre-flight Guard runs in warn mode"
+        log_info "Homeport self-deploy: Pre-flight Guard runs in warn mode"
         GUARD_MODE="warn"
     fi
 fi

@@ -22,7 +22,7 @@ fi
 # Before any container is stopped or started: a bad bind address must never cost the running version its uptime.
 app_bind_host >/dev/null || { update_state "FAILED_AT_DEPLOY" "APP_BIND_HOST must be an IP address like 127.0.0.1"; exit 1; }
 if ! container_is_ours "$REPO_NAME"; then
-    log_error "A container called $REPO_NAME already runs on this server and is not Sentinel's: it is left alone"
+    log_error "A container called $REPO_NAME already runs on this server and is not Homeport's: it is left alone"
     update_state "FAILED_AT_DEPLOY" "This server already runs another container called $REPO_NAME. Rename the app."
     exit 1
 fi
@@ -79,7 +79,7 @@ if { [ "$DEPLOY_STRATEGY" = "canary" ] || [ "$DEPLOY_STRATEGY" = "bluegreen" ]; 
         if grep -qE '"status": *"(running|promoting|promote_failed)"' "$REPO_DIR/canary/state.json" 2>/dev/null; then
             log_warn "Canary: aborting earlier canary rollout before starting new canary"
             curl -s -o /dev/null -X POST "$BACKEND_URL/apps/$REPO_NAME/canary/abort" \
-                -H "Content-Type: application/json" -H "x-api-key: $SENTINEL_API_KEY" \
+                -H "Content-Type: application/json" -H "x-api-key: $HOMEPORT_API_KEY" \
                 -d '{"reason":"Replaced by a newer canary deployment"}' 2>/dev/null || true
         fi
         CANARY_PORT=$(find_free_port || true)
@@ -116,11 +116,11 @@ sys.stdout.write(json.dumps({
             CANARY_HTTP="000"
             if [ -n "$CANARY_BODY" ]; then
                 CANARY_HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BACKEND_URL/apps/$REPO_NAME/canary/begin" \
-                    -H "Content-Type: application/json" -H "x-api-key: $SENTINEL_API_KEY" -d "$CANARY_BODY" 2>/dev/null || echo "000")
+                    -H "Content-Type: application/json" -H "x-api-key: $HOMEPORT_API_KEY" -d "$CANARY_BODY" 2>/dev/null || echo "000")
             fi
             if [ "$CANARY_HTTP" = "201" ]; then
                 update_state "CANARY"
-                log_info "Canary started: Sentinel now widens it step by step and promotes or aborts it"
+                log_info "Canary started: Homeport now widens it step by step and promotes or aborts it"
                 exit 21
             fi
             log_warn "Canary could not be started (HTTP $CANARY_HTTP) — deploying normally"
@@ -132,7 +132,7 @@ fi
 if [ "${CANARY_PROMOTE:-0}" != "1" ] && grep -qE '"status": *"(running|promoting|promote_failed)"' "$REPO_DIR/canary/state.json" 2>/dev/null; then
     log_warn "A canary rollout is still running: aborting it before this deployment replaces the stable version"
     curl -s -o /dev/null -X POST "$BACKEND_URL/apps/$REPO_NAME/canary/abort" \
-        -H "Content-Type: application/json" -H "x-api-key: $SENTINEL_API_KEY" \
+        -H "Content-Type: application/json" -H "x-api-key: $HOMEPORT_API_KEY" \
         -d '{"reason":"Replaced by a standard deployment"}' 2>/dev/null || true
 fi
 

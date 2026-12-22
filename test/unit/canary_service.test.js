@@ -8,7 +8,7 @@ const REPOS = path.join(TMP, 'repos'); fs.mkdirSync(REPOS);
 const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
 });
 delete process.env.ALERT_WEBHOOK_URL;
 
@@ -236,7 +236,7 @@ t('abort: nginx cannot widen the canary -> abort rather than leave a half-applie
   assert.deepStrictEqual(weights(), [50, 0], 'tried 50, then put everything back on stable');
 });
 
-t('after Sentinel was down, the silent time does not count as healthy time (the step restarts)', async () => {
+t('after Homeport was down, the silent time does not count as healthy time (the step restarts)', async () => {
   const repo = newApp();
   const { base } = await start(repo);
   await canary.tick(repo, sec(base, 2));

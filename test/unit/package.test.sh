@@ -13,15 +13,15 @@ hasnt(){ if grep -qE "$2" <<<"$1"; then bad "$3 (found: $(grep -E "$2" <<<"$1" |
 mkdir -p "$TMP/out/_next" && echo "<html>stub</html>" > "$TMP/out/index.html" && echo "x" > "$TMP/out/_next/a.js"
 VERSION="$(node -p "require('$ROOT/package.json').version")"
 ( cd "$ROOT" && SKIP_FRONTEND_BUILD=1 FRONTEND_OUT="$TMP/out" OUT_DIR="$TMP/dist" bash scripts/pack-npm.sh >"$TMP/pack.log" 2>&1 ); check "pack-npm.sh exits 0" "$?" "0"
-TGZ="$TMP/dist/sentinel-cloud-$VERSION.tgz"
-[ -f "$TGZ" ] && ok "writes sentinel-cloud-$VERSION.tgz" || { bad "no tarball: $(cat "$TMP/pack.log")"; exit 1; }
+TGZ="$TMP/dist/homeport-$VERSION.tgz"
+[ -f "$TGZ" ] && ok "writes homeport-$VERSION.tgz" || { bad "no tarball: $(cat "$TMP/pack.log")"; exit 1; }
 LIST="$(tar -tzf "$TGZ")"
 
-for f in package/package.json package/README.md package/bin/sentinel.js package/app/server.js package/app/package.json package/app/package-lock.json \
+for f in package/package.json package/README.md package/bin/homeport.js package/app/server.js package/app/package.json package/app/package-lock.json \
          package/app/src/app.js package/app/src/services/defaults.js package/app/scripts/pipeline.sh package/app/scripts/clone_pull.sh \
          package/app/control-plane/server.js package/app/control-plane/public/index.html package/app/src/services/centralToken.js \
          package/desktop/package.json package/desktop/main.js package/desktop/preload.js package/desktop/lib/instances.js package/desktop/renderer/index.html \
-         package/app/Dockerfile package/app/.dockerignore package/app/docker/entrypoint.sh package/app/.sentinel-package package/app/frontend/out/index.html; do
+         package/app/Dockerfile package/app/.dockerignore package/app/docker/entrypoint.sh package/app/.homeport-package package/app/frontend/out/index.html; do
   has "$LIST" "^$f\$" "ships $f"
 done
 hasnt "$LIST" '(^|/)\.env' "no .env of any kind"
@@ -32,31 +32,31 @@ hasnt "$LIST" '(^|/)\.git(/|$)|\.claude|\.sqlite|\.db$|keyring|secrets\.json' "n
 hasnt "$LIST" 'frontend/(pages|components|lib|styles)/' "no dashboard source (only the build)"
 
 PJ="$(tar -xzOf "$TGZ" package/package.json)"
-check "package name" "$(node -p "JSON.parse(process.argv[1]).name" "$PJ")" "sentinel-cloud"
+check "package name" "$(node -p "JSON.parse(process.argv[1]).name" "$PJ")" "homeport"
 check "package version follows the server" "$(node -p "JSON.parse(process.argv[1]).version" "$PJ")" "$VERSION"
-check "bin: sentinel" "$(node -p "JSON.parse(process.argv[1]).bin.sentinel" "$PJ")" "./bin/sentinel.js"
+check "bin: homeport" "$(node -p "JSON.parse(process.argv[1]).bin.homeport" "$PJ")" "./bin/homeport.js"
 check "files list limits what is published" "$(node -p "JSON.parse(process.argv[1]).files.join(',')" "$PJ")" "bin/,app/,desktop/,README.md,LICENSE"
 hasnt "$LIST" 'control-plane/data|desktop/node_modules|desktop/test' "no central service data, no desktop node_modules or tests"
 check "engines" "$(node -p "JSON.parse(process.argv[1]).engines.node" "$PJ")" ">=18.0.0"
 check "no install scripts (nothing runs on npm install)" "$(node -p "const s=JSON.parse(process.argv[1]).scripts||{}; ['preinstall','install','postinstall','prepare'].filter(k=>s[k]).length" "$PJ")" "0"
 
 npm install -g --prefix "$TMP/prefix" --no-audit --no-fund "$TGZ" >"$TMP/install.log" 2>&1; check "npm install -g of the package" "$?" "0"
-SENT="$TMP/prefix/bin/sentinel"
-check "sentinel --version" "$("$SENT" --version 2>&1)" "$VERSION"
+SENT="$TMP/prefix/bin/homeport"
+check "homeport --version" "$("$SENT" --version 2>&1)" "$VERSION"
 WHERE="$("$SENT" build --where 2>&1)"
-case "$WHERE" in */sentinel-cloud/app) ok "the installed CLI finds the server source it ships";; *) bad "build --where: $WHERE";; esac
-[ -f "$WHERE/Dockerfile" ] && [ -f "$WHERE/server.js" ] && [ -f "$WHERE/.sentinel-package" ] && ok "and that folder has the Dockerfile, the server and the marker" || bad "incomplete app folder"
-has "$("$SENT" --help 2>&1)" "sentinel up" "--help documents sentinel up"
+case "$WHERE" in */homeport/app) ok "the installed CLI finds the server source it ships";; *) bad "build --where: $WHERE";; esac
+[ -f "$WHERE/Dockerfile" ] && [ -f "$WHERE/server.js" ] && [ -f "$WHERE/.homeport-package" ] && ok "and that folder has the Dockerfile, the server and the marker" || bad "incomplete app folder"
+has "$("$SENT" --help 2>&1)" "homeport up" "--help documents homeport up"
 DESK="$("$SENT" desktop --where 2>&1)"
-case "$DESK" in */sentinel-cloud/desktop) [ -f "$DESK/main.js" ] && ok "sentinel desktop finds the shipped desktop app" || bad "desktop folder has no main.js";; *) bad "desktop --where: $DESK";; esac
-has "$("$SENT" --help 2>&1)" "sentinel central up" "--help documents sentinel central"
-has "$("$SENT" --help 2>&1)" "sentinel build" "--help documents sentinel build"
+case "$DESK" in */homeport/desktop) [ -f "$DESK/main.js" ] && ok "homeport desktop finds the shipped desktop app" || bad "desktop folder has no main.js";; *) bad "desktop --where: $DESK";; esac
+has "$("$SENT" --help 2>&1)" "homeport central up" "--help documents homeport central"
+has "$("$SENT" --help 2>&1)" "homeport build" "--help documents homeport build"
 
 DF="$(cat "$ROOT/Dockerfile")"
-has "$DF" '^ENTRYPOINT \["sentinel-entrypoint"\]' "starts through the entrypoint"
+has "$DF" '^ENTRYPOINT \["homeport-entrypoint"\]' "starts through the entrypoint"
 has "$DF" '^VOLUME /data' "all state is in one volume: /data"
 has "$DF" '^HEALTHCHECK' "has a health check"
-has "$DF" 'usermod -l sentinel .* node' "runs as an unprivileged user named sentinel (the base image's uid 1000 user, renamed)"
+has "$DF" 'usermod -l homeport .* node' "runs as an unprivileged user named homeport (the base image's uid 1000 user, renamed)"
 has "$DF" 'REPOS_BASE_PATH=/data/repos' "repos live in the volume"
 has "$DF" 'DATA_PATH=/data/data' "the database and keys live in the volume"
 has "$DF" 'FROM frontend-\$\{FRONTEND\} AS frontend-final' "the dashboard is built in the image, or taken prebuilt (the package)"
@@ -65,7 +65,7 @@ has "$DF" 'cloudflare/cloudflared:\$\{CLOUDFLARED_VERSION\} AS cloudflared' "clo
 has "$DF" '^ARG CLOUDFLARED_VERSION=[0-9]+\.[0-9]+\.[0-9]+' "with a concrete version"
 hasnt "$DF" ':latest' "no :latest anywhere in the image recipe"
 EP="$(cat "$ROOT/docker/entrypoint.sh")"
-has "$EP" 'exec gosu sentinel' "the entrypoint drops root before running the server"
+has "$EP" 'exec gosu homeport' "the entrypoint drops root before running the server"
 has "$EP" 'stat -c .%g. /var/run/docker.sock' "and gives the user the docker socket's group"
 bash -n "$ROOT/docker/entrypoint.sh" && ok "entrypoint.sh is valid bash" || bad "entrypoint.sh has a syntax error"
 OUT="$(cd "$TMP" && bash "$ROOT/docker/entrypoint.sh" echo started-as-user 2>&1)"; check "entrypoint runs the command as is when not root" "$OUT" "started-as-user"

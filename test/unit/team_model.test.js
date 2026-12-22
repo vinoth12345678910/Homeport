@@ -17,7 +17,7 @@ exit 0
 const SECRET = 'team-test-secret';
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: SCRIPTS, STUB_LOG: LOG,
-  GITHUB_WEBHOOK_SECRET: SECRET, SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
+  GITHUB_WEBHOOK_SECRET: SECRET, HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
 });
 

@@ -2,8 +2,9 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const legacyNames = require('./legacyNames');
 
-const GENERATED_SECRETS = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'AUDIT_CHAIN_KEY', 'SENTINEL_API_KEY', 'GITHUB_WEBHOOK_SECRET'];
+const GENERATED_SECRETS = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'AUDIT_CHAIN_KEY', 'HOMEPORT_API_KEY', 'GITHUB_WEBHOOK_SECRET'];
 const SAFE_DEFAULTS = { SAFE_ROLLOUT: '1', AUDIT_CHAIN: '1', GUARD_MODE: 'block', GUARD_ENV_DRIFT: '1' };
 
 function secretsFile(dataPath) { return path.join(dataPath, 'secrets.json'); }
@@ -26,18 +27,18 @@ function applyDefaults({ dataPath, env = process.env } = {}) {
   const dir = dataPath || env.DATA_PATH || path.join(__dirname, '..', '..', 'data');
   const file = secretsFile(dir);
   const generated = [];
-  let store = null;
+  const store = readStore(file);
+  const adopted = legacyNames.adoptSecrets(store);
 
   for (const name of GENERATED_SECRETS) {
     if (env[name]) continue;
-    if (!store) store = readStore(file);
     if (typeof store[name] !== 'string' || store[name].length < 32) {
       store[name] = crypto.randomBytes(32).toString('hex');
       generated.push(name);
     }
     env[name] = store[name];
   }
-  if (generated.length) {
+  if (generated.length || adopted) {
     try { writeStore(file, store); } catch (err) {
       console.error(`WARN: could not save generated secrets to ${file}: ${err.message}`);
     }

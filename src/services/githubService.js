@@ -5,7 +5,7 @@ const { getDb } = require('../db');
 const apiBase = () => (process.env.GITHUB_API_BASE || 'https://api.github.com').replace(/\/+$/, '');
 const webBase = () => (process.env.GITHUB_WEB_BASE || 'https://github.com').replace(/\/+$/, '');
 const SCOPES = 'repo admin:repo_hook';
-const UA = { 'User-Agent': 'Sentinel', Accept: 'application/vnd.github+json' };
+const UA = { 'User-Agent': 'Homeport', Accept: 'application/vnd.github+json' };
 
 class GithubError extends Error {
   constructor(code, message, status) { super(message); this.name = 'GithubError'; this.code = code; this.status = status; }
@@ -132,7 +132,8 @@ async function findExistingWebhook(token, repoFullName, webhookUrl) {
   const res = await gh(token, `/repos/${repoFullName}/hooks?per_page=100`);
   if (!res.ok) return null;
   const hooks = await res.json();
-  return hooks.find((h) => h.config && h.config.url === webhookUrl) || null;
+  const before = webhookUrl.replace('://homeport.', '://sentinel.'); // registered before the rename: still delivered here
+  return hooks.find((h) => h.config && [webhookUrl, before].includes(h.config.url)) || null;
 }
 
 async function registerWebhook(token, repoFullName, webhookUrl, secret) {
@@ -173,7 +174,7 @@ async function tokenState(userId, { force = false } = {}) {
   if (!force && hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.state;
   let state = 'unknown';
   try {
-    const r = await fetch(`${apiBase()}/user`, { headers: { authorization: `Bearer ${token}`, 'user-agent': 'sentinel', accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(6000) });
+    const r = await fetch(`${apiBase()}/user`, { headers: { authorization: `Bearer ${token}`, 'user-agent': 'homeport', accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(6000) });
     state = r.status === 401 ? 'rejected' : (r.ok ? 'valid' : 'unknown');
   } catch { state = 'unknown'; }
   tokenChecks.set(userId, { at: Date.now(), state });

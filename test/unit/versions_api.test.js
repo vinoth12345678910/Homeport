@@ -11,13 +11,13 @@ const STUB_OUT = path.join(TMP, 'rollback-calls.log');
 fs.writeFileSync(path.join(SCRIPTS, 'rollback.sh'), '#!/bin/bash\necho "target=[${ROLLBACK_TARGET_IMAGE:-}] args=$*" >> "$STUB_OUT"\n', { mode: 0o755 });
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: SCRIPTS, STUB_OUT,
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
 });
 
 const appConfigService = require('../../src/services/appConfigService');
 const app = require('../../src/app');
 
-const KEY = process.env.SENTINEL_API_KEY;
+const KEY = process.env.HOMEPORT_API_KEY;
 let base; let server; let failed = 0;
 const results = [];
 function t(name, fn) { results.push([name, fn]); }

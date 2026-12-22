@@ -11,7 +11,7 @@ const DOCKER_LOG = path.join(TMP, 'docker.log');
 const INSPECT = path.join(TMP, 'inspect.json');
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', DOCKER_LOG, FAKE_INSPECT: INSPECT,
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', DOCKER_LOG, FAKE_INSPECT: INSPECT,
 });
 process.env.PATH = `${BIN}:${process.env.PATH}`;
 

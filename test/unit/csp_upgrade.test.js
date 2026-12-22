@@ -8,7 +8,7 @@ const path = require('path');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-csp-'));
 Object.assign(process.env, {
   REPOS_BASE_PATH: path.join(TMP, 'repos'), DATA_PATH: path.join(TMP, 'data'), SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '10000',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '10000',
 });
 delete process.env.TRUST_PROXY;
 fs.mkdirSync(process.env.REPOS_BASE_PATH); fs.mkdirSync(process.env.DATA_PATH);
@@ -35,7 +35,7 @@ async function test(name, fn) {
 
   try {
     await test('U1 plain HTTP login page: no upgrade-insecure-requests', async () => {
-      const csp = (await get('/sentinel/login')).headers.get('content-security-policy');
+      const csp = (await get('/homeport/login')).headers.get('content-security-policy');
       assert.ok(csp && !csp.includes('upgrade-insecure-requests'), csp);
     });
 
@@ -45,7 +45,7 @@ async function test(name, fn) {
     });
 
     await test('U3 HTTPS reported by a trusted (loopback) proxy keeps upgrade-insecure-requests', async () => {
-      const csp = (await get('/sentinel/login', https)).headers.get('content-security-policy');
+      const csp = (await get('/homeport/login', https)).headers.get('content-security-policy');
       assert.ok(csp.endsWith(';upgrade-insecure-requests'), csp);
     });
 
@@ -53,7 +53,7 @@ async function test(name, fn) {
       const saved = app.get('trust proxy');
       app.set('trust proxy', false);
       try {
-        const csp = (await get('/sentinel/login', https)).headers.get('content-security-policy');
+        const csp = (await get('/homeport/login', https)).headers.get('content-security-policy');
         assert.ok(csp && !csp.includes('upgrade-insecure-requests'), csp);
       } finally {
         app.set('trust proxy', saved);
@@ -61,13 +61,13 @@ async function test(name, fn) {
     });
 
     await test('U5 every other directive is unchanged, in the same order', async () => {
-      assert.strictEqual((await get('/sentinel/login')).headers.get('content-security-policy'), HTTP_CSP);
-      assert.strictEqual((await get('/sentinel/login', https)).headers.get('content-security-policy'), HTTPS_CSP);
+      assert.strictEqual((await get('/homeport/login')).headers.get('content-security-policy'), HTTP_CSP);
+      assert.strictEqual((await get('/homeport/login', https)).headers.get('content-security-policy'), HTTPS_CSP);
     });
 
     await test('U6 the other helmet headers are the same over HTTP and HTTPS; no COEP', async () => {
-      const plain = (await get('/sentinel/login')).headers;
-      const secure = (await get('/sentinel/login', https)).headers;
+      const plain = (await get('/homeport/login')).headers;
+      const secure = (await get('/homeport/login', https)).headers;
       for (const h of OTHER_HEADERS) {
         assert.ok(plain.get(h), `${h} missing`);
         assert.strictEqual(plain.get(h), secure.get(h), h);

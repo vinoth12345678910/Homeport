@@ -125,7 +125,7 @@ router.post('/apps/:repoName/config', authMiddleware, apiRateLimiter, (req, res)
   // preview (or anything else on this server) behind a live domain. Nobody may point it at a port that is taken.
   if (host_port !== undefined && Number(host_port) !== appConfigService.getAppConfig(repoName).host_port) {
     if (!domainService.canClaimZoneNames(req.user)) return res.status(403).json({ message: "Only an owner can change an app's port" });
-    if (reservedPorts(repoName).has(Number(host_port))) return res.status(409).json({ message: 'That port is already used by Sentinel, another app or a preview' });
+    if (reservedPorts(repoName).has(Number(host_port))) return res.status(409).json({ message: 'That port is already used by Homeport, another app or a preview' });
   }
 
   if (folder !== undefined) {
@@ -212,7 +212,7 @@ router.patch('/apps/:repoName/domain', authMiddleware, apiRateLimiter, async (re
   if (!requireAppOwnership(repoName, req.user.id)) return res.status(404).json({ message: 'App not found' });
   if (!domainService.canClaimZoneNames(req.user)) return res.status(403).json({ message: "Only an owner can change an app's address" });
 
-  // The pipeline (API key + skip_routing) reports the address it used. Sentinel's own answer wins: the name may have been
+  // The pipeline (API key + skip_routing) reports the address it used. Homeport's own answer wins: the name may have been
   // changed, or even given to another app, while that deploy was running.
   const fromPipeline = !!req.user && req.user.id === 0 && req.body.skip_routing === true;
   const ownAnswer = fromPipeline && !!config.BASE_DOMAIN;
@@ -220,7 +220,7 @@ router.patch('/apps/:repoName/domain', authMiddleware, apiRateLimiter, async (re
   if (clean && !ownAnswer) {
     if (holder && holder !== repoName) return res.status(409).json({ message: 'That domain is already used by another app' });
     if (clean === config.BASE_DOMAIN) return res.status(409).json({ message: 'Add the main domain under Domains instead (POST /apps/:app/domains): that also makes its DNS record' });
-    if (domainService.reserved().includes(clean)) return res.status(409).json({ message: 'That name is reserved for the Sentinel dashboard' });
+    if (domainService.reserved().includes(clean)) return res.status(409).json({ message: 'That name is reserved for the Homeport dashboard' });
   }
   const address = ownAnswer ? domainService.automaticDomain(repoName) : clean;
   const update = { domain: address };

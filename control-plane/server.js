@@ -241,7 +241,7 @@ function createApp({ dataDir = process.env.CP_DATA || path.join(__dirname, 'data
 
 if (require.main === module) {
   const port = Number(process.env.CP_PORT) || 4100;
-  createApp().listen(port, () => console.log(`Sentinel central account service on :${port}`));
+  createApp().listen(port, () => console.log(`Homeport central account service on :${port}`));
 }
 
 module.exports = { createApp };

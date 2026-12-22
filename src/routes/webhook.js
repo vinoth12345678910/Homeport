@@ -80,9 +80,9 @@ router.post('/webhook', webhookRateLimiter, express.raw({ type: 'application/jso
     logger.log(repoName, 'WARN', '-', `Ignored a push from ${fullName}: it is not a connected source of this app`);
     return res.status(202).json({ message: 'Ignored: this repository is not connected to the app' });
   }
-  // "sentinel" runs on the server itself, the others are names of helper containers (see routes/github.js)
+  // "homeport" runs on the server itself, the others are names of helper containers (see routes/github.js)
   // An app that differs only in upper and lower case would share the first one's images and address.
-  if (source.status === 'new' && (containerGuard.nameProblem(repoName) || containerGuard.isSentinelName(repoName)
+  if (source.status === 'new' && (containerGuard.nameProblem(repoName) || containerGuard.isHomeportName(repoName)
     || appConfigService.getAllAppConfigs().some((a) => a.repo_name.toLowerCase() === repoName.toLowerCase()))) {
     logger.log(repoName, 'WARN', '-', `Ignored a push from ${fullName}: an app cannot be created with this name by a push`);
     return res.status(202).json({ message: 'Ignored: an app with this name cannot be created by a push' });
@@ -176,7 +176,7 @@ async function handlePush(appName, { payload, repoName, branch, fullName, source
     if (isProd) {
       // An app gets its address (its name, or the one an owner chose) only when a base domain is set up (Admin, Domain). Otherwise it keeps its port.
       if (config.BASE_DOMAIN) appConfigService.updateAppConfig(appName, { domain: domainService.automaticDomain(appName) });
-      if (appName.toLowerCase() === 'sentinel') {
+      if (containerGuard.isHomeportName(appName)) {
         appConfigService.updateAppConfig(appName, { is_sentinel: true, container_port: null });
       }
     }

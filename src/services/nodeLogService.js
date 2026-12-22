@@ -7,7 +7,7 @@ const { getDb } = require('../db');
 const { redactLine } = require('./logRedaction');
 const { validateRepoName } = require('../middleware/validateInput');
 
-const SOURCES = ['sentinel', 'pipeline', 'nginx', 'docker', 'container', 'process'];
+const SOURCES = ['homeport', 'pipeline', 'nginx', 'docker', 'container', 'process'];
 const LEVELS = ['error', 'warn', 'info'];
 const FIRST_READ_BYTES = 256 * 1024;
 const MAX_READ_BYTES = 2 * 1024 * 1024;
@@ -50,7 +50,7 @@ function nginxAccessLevel(line) {
   return 'info';
 }
 
-function sentinelLine(line) {
+function homeportLine(line) {
   const m = /^\[([^\]]+)\]\s\[(\w+)\]\s/.exec(line);
   if (!m) return { at: null, level: guessLevel(line) };
   const lv = m[2].toLowerCase();
@@ -101,15 +101,15 @@ function collectAppFiles(rows, status) {
   const { getAppSecretValues } = require('./runtimeLogService');
   for (const app of appDirs()) {
     const secrets = getAppSecretValues(app);
-    for (const [source, file] of [['sentinel', 'sentinel.log'], ['pipeline', 'pipeline.log']]) {
+    for (const [source, file] of [['homeport', 'homeport.log'], ['pipeline', 'pipeline.log']]) {
       const { lines } = readNewLines(path.join(config.REPOS_BASE_PATH, app, 'logs', file), `${source}:${app}`);
       for (const l of lines) {
-        const p = source === 'sentinel' ? sentinelLine(l) : { at: null, level: guessLevel(l) };
+        const p = source === 'homeport' ? homeportLine(l) : { at: null, level: guessLevel(l) };
         rows.push({ at: isoOr(p.at), source, level: p.level, app, message: clean(l, secrets) });
       }
     }
   }
-  status.sentinel = { ok: true }; status.pipeline = { ok: true };
+  status.homeport = { ok: true }; status.pipeline = { ok: true };
 }
 
 function collectFile(rows, status, source, file, levelFn, label) {
@@ -184,7 +184,7 @@ async function collect() {
     collectAppFiles(rows, status);
     collectFile(rows, status, 'nginx', env('NGINX_ACCESS_LOG', '/var/log/nginx/access.log'), nginxAccessLevel, 'nginx_access');
     collectFile(rows, status, 'nginx', env('NGINX_ERROR_LOG', '/var/log/nginx/error.log'), (l) => (/\[(warn|notice)\]/.test(l) ? 'warn' : /\[(error|crit|alert|emerg)\]/.test(l) ? 'error' : guessLevel(l)), 'nginx_error');
-    if (process.env.SENTINEL_PROCESS_LOG) collectFile(rows, status, 'process', process.env.SENTINEL_PROCESS_LOG, guessLevel);
+    if (process.env.HOMEPORT_PROCESS_LOG) collectFile(rows, status, 'process', process.env.HOMEPORT_PROCESS_LOG, guessLevel);
     if (env('NODE_LOG_DOCKER', '1') !== '0') {
       await collectDocker(rows, status);
       await collectContainers(rows, status);

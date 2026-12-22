@@ -9,7 +9,7 @@ const DATA = path.join(TMP, 'data'); fs.mkdirSync(DATA);
 const BIN = path.join(TMP, 'bin'); fs.mkdirSync(BIN);
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
 });
 const config = require('../../src/config');
 const safeRollout = require('../../src/services/safeRollout');
@@ -47,9 +47,9 @@ t('expired token is rejected', () => {
 
 t('token signed with a different key is rejected', () => {
   const { token } = safeRollout.createRollbackToken('my-app', 'deploy-my-app-1');
-  const original = config.SENTINEL_API_KEY;
-  config.SENTINEL_API_KEY = 'a-completely-different-key';
-  try { assert.strictEqual(safeRollout.verifyRollbackToken(token), null); } finally { config.SENTINEL_API_KEY = original; }
+  const original = config.HOMEPORT_API_KEY;
+  config.HOMEPORT_API_KEY = 'a-completely-different-key';
+  try { assert.strictEqual(safeRollout.verifyRollbackToken(token), null); } finally { config.HOMEPORT_API_KEY = original; }
 });
 
 t('garbage input never throws and is rejected', () => {

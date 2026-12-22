@@ -12,7 +12,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sntl-mem-'));
 const KEY = 'test-key-aaaaaaaaaaaaaaaa';
 Object.assign(process.env, {
   REPOS_BASE_PATH: path.join(TMP, 'repos'), DATA_PATH: path.join(TMP, 'data'), SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: KEY, API_RATE_LIMIT_MAX: '10000',
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: KEY, API_RATE_LIMIT_MAX: '10000',
 });
 fs.mkdirSync(process.env.REPOS_BASE_PATH); fs.mkdirSync(process.env.DATA_PATH);
 
@@ -129,8 +129,8 @@ t('M7 Prometheus: the free-memory gauge uses the same figure, and its help text 
   stub({ platform: 'darwin', vmStat: VM_STAT_16K });
   try {
     const text = monitoringService.generatePrometheusMetrics();
-    assert.ok(text.includes(`sentinel_system_memory_bytes{type="free"} ${AVAILABLE_16K}`), 'free gauge value');
-    assert.ok(/HELP sentinel_system_memory_bytes .*macOS/.test(text), 'help text notes macOS');
+    assert.ok(text.includes(`homeport_system_memory_bytes{type="free"} ${AVAILABLE_16K}`), 'free gauge value');
+    assert.ok(/HELP homeport_system_memory_bytes .*macOS/.test(text), 'help text notes macOS');
   } finally { restore(); }
 });
 

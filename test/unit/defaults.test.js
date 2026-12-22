@@ -13,9 +13,9 @@ const t = (name, fn) => { try { fn(); console.log(`ok   ${name}`); } catch (e) {
 t('first start generates every required secret and stores them privately', () => {
   const dir = path.join(TMP, 'a'); const env = {};
   const r = applyDefaults({ dataPath: dir, env });
-  assert.deepStrictEqual(r.generated.sort(), ['AUDIT_CHAIN_KEY', 'GITHUB_WEBHOOK_SECRET', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'SENTINEL_API_KEY']);
-  for (const k of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'AUDIT_CHAIN_KEY', 'SENTINEL_API_KEY', 'GITHUB_WEBHOOK_SECRET']) assert(/^[a-f0-9]{64}$/.test(env[k]), k);
-  assert.strictEqual(new Set(['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'AUDIT_CHAIN_KEY', 'SENTINEL_API_KEY', 'GITHUB_WEBHOOK_SECRET'].map((k) => env[k])).size, 5, 'all different');
+  assert.deepStrictEqual(r.generated.sort(), ['AUDIT_CHAIN_KEY', 'GITHUB_WEBHOOK_SECRET', 'HOMEPORT_API_KEY', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET']);
+  for (const k of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'AUDIT_CHAIN_KEY', 'HOMEPORT_API_KEY', 'GITHUB_WEBHOOK_SECRET']) assert(/^[a-f0-9]{64}$/.test(env[k]), k);
+  assert.strictEqual(new Set(['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'AUDIT_CHAIN_KEY', 'HOMEPORT_API_KEY', 'GITHUB_WEBHOOK_SECRET'].map((k) => env[k])).size, 5, 'all different');
   assert.notStrictEqual(env.JWT_ACCESS_SECRET, env.JWT_REFRESH_SECRET);
   assert.strictEqual(fs.statSync(path.join(dir, 'secrets.json')).mode & 0o777, 0o600);
 });
@@ -36,7 +36,7 @@ t('values set by the operator always win and are not written to the file', () =>
   assert.strictEqual(env.JWT_ACCESS_SECRET, 'operator-access-secret-0123456789abcdef');
   assert.strictEqual(env.AUDIT_CHAIN_KEY, 'operator-chain-key-0123456789');
   const stored = JSON.parse(fs.readFileSync(path.join(dir, 'secrets.json'), 'utf8'));
-  assert.deepStrictEqual(Object.keys(stored).sort(), ['GITHUB_WEBHOOK_SECRET', 'JWT_REFRESH_SECRET', 'SENTINEL_API_KEY']);
+  assert.deepStrictEqual(Object.keys(stored).sort(), ['GITHUB_WEBHOOK_SECRET', 'HOMEPORT_API_KEY', 'JWT_REFRESH_SECRET']);
 });
 
 t('safety switches are on by default', () => {
@@ -72,7 +72,7 @@ t('REAL restart: a token signed before a restart still verifies after it', () =>
   const repos = path.join(TMP, 'g-repos'); fs.mkdirSync(repos);
   const env = {
     PATH: process.env.PATH, DATA_PATH: dir, REPOS_BASE_PATH: repos, SCRIPTS_PATH: path.join(ROOT, 'scripts'),
-    GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
+    GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
   };
   const sign = `const a=require('${ROOT}/src/services/authService');process.stdout.write(a.generateAccessToken({id:7,username:'u',role:'owner'}))`;
   const verify = `const a=require('${ROOT}/src/services/authService');const d=a.verifyAccessToken(process.argv[1]);process.stdout.write(d?String(d.id):'INVALID')`;
@@ -85,7 +85,7 @@ t('REAL start with an empty environment: the server comes up on its own secrets 
   const dir = path.join(TMP, 'h'); fs.mkdirSync(dir, { recursive: true });
   const repos = path.join(TMP, 'h-repos'); fs.mkdirSync(repos);
   const env = { PATH: process.env.PATH, DATA_PATH: dir, REPOS_BASE_PATH: repos, SCRIPTS_PATH: path.join(ROOT, 'scripts') };
-  const probe = `const c=require('${ROOT}/src/config');process.stdout.write([c.GITHUB_WEBHOOK_SECRET.length,c.SENTINEL_API_KEY.length,c.SENTINEL_API_KEY].join(' '))`;
+  const probe = `const c=require('${ROOT}/src/config');process.stdout.write([c.GITHUB_WEBHOOK_SECRET.length,c.HOMEPORT_API_KEY.length,c.HOMEPORT_API_KEY].join(' '))`;
   const a = execFileSync(process.execPath, ['-e', probe], { env, cwd: dir }).toString().split(' ');
   const b = execFileSync(process.execPath, ['-e', probe], { env, cwd: dir }).toString().split(' ');
   assert.deepStrictEqual([a[0], a[1]], ['64', '64']);
@@ -97,8 +97,8 @@ t('the database file is created readable by its owner only (it holds password ha
   const repos = path.join(TMP, 'i-repos'); fs.mkdirSync(repos);
   const env = { PATH: process.env.PATH, DATA_PATH: dir, REPOS_BASE_PATH: repos, SCRIPTS_PATH: path.join(ROOT, 'scripts') };
   execFileSync(process.execPath, ['-e', `require('${ROOT}/src/db').getDb().prepare('select 1').get()`], { env, cwd: dir });
-  assert.strictEqual(fs.statSync(path.join(dir, 'sentinel.db')).mode & 0o777, 0o600);
-  for (const f of ['sentinel.db-wal', 'sentinel.db-shm']) if (fs.existsSync(path.join(dir, f))) assert.strictEqual(fs.statSync(path.join(dir, f)).mode & 0o777, 0o600, f);
+  assert.strictEqual(fs.statSync(path.join(dir, 'homeport.db')).mode & 0o777, 0o600);
+  for (const f of ['homeport.db-wal', 'homeport.db-shm']) if (fs.existsSync(path.join(dir, f))) assert.strictEqual(fs.statSync(path.join(dir, f)).mode & 0o777, 0o600, f);
 });
 
 fs.rmSync(TMP, { recursive: true, force: true });

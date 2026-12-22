@@ -16,7 +16,7 @@ router.get('/nodelogs/summary', apiRateLimiter, (req, res) => {
 router.get('/nodelogs/download', apiRateLimiter, (req, res) => {
   try {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="sentinel-node-logs-${new Date().toISOString().slice(0, 10)}.log"`);
+    res.setHeader('Content-Disposition', `attachment; filename="homeport-node-logs-${new Date().toISOString().slice(0, 10)}.log"`);
     res.setHeader('Cache-Control', 'no-store');
     res.send(nodeLogService.download(req.query));
   } catch (err) { res.status(500).json({ message: 'Failed to export node logs' }); }

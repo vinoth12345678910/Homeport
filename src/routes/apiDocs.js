@@ -3,7 +3,7 @@ const express = require('express');
 const router = express.Router();
 
 const docs = {
-  name: 'Sentinel API',
+  name: 'Homeport API',
   version: '1.0.0',
   description: 'Self-hosted deployment platform API',
   base_url: '/',

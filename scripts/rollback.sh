@@ -57,7 +57,7 @@ if [ ! -f "$ACTIVE_CONTAINER_FILE" ]; then
 fi
 BROKEN_CONTAINER=$(cat "$ACTIVE_CONTAINER_FILE")
 if ! container_is_ours "$BROKEN_CONTAINER" "$REPO_NAME"; then
-    log_error "The container $BROKEN_CONTAINER is not Sentinel's: it is left alone"
+    log_error "The container $BROKEN_CONTAINER is not Homeport's: it is left alone"
     update_state "FAILED" "This server runs another container called $BROKEN_CONTAINER"
     exit 1
 fi

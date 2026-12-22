@@ -28,7 +28,7 @@ exit 0
 const SECRET = 'gh-test-secret';
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: SCRIPTS, STUB_LOG: LOG,
-  GITHUB_WEBHOOK_SECRET: SECRET, SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
+  GITHUB_WEBHOOK_SECRET: SECRET, HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa', API_RATE_LIMIT_MAX: '100000',
   ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef',
 });
 for (const k of ['GITHUB_OAUTH_CLIENT_ID', 'GITHUB_OAUTH_CLIENT_SECRET', 'PUBLIC_URL', 'BASE_DOMAIN']) delete process.env[k];
@@ -251,7 +251,7 @@ t('repositories: own, shared and organization repos across pages, forks included
   appConfigService.deleteAppConfigFile('web');
 });
 
-t('a revoked GitHub token is a clear 409, never a 401 (that would sign the person out of Sentinel)', async () => {
+t('a revoked GitHub token is a clear 409, never a 401 (that would sign the person out of Homeport)', async () => {
   githubService.storeUserToken(people.dave.id, '2', 'tok-revoked', 'dave-gh');
   const r = await j(await call('GET', '/github/repos', { as: people.dave }));
   assert.strictEqual(r.status, 409);
@@ -336,11 +336,11 @@ t('the same repository cannot be imported twice, under any name', async () => {
 });
 
 t('webhook: with a public address GitHub gets a push hook with the secret; a repeat finds the existing one', async () => {
-  process.env.PUBLIC_URL = 'https://sentinel.acme.test';
+  process.env.PUBLIC_URL = 'https://homeport.acme.test';
   const r = await j(await call('POST', '/apps/web/webhook', { as: people.olivia }));
-  assert.deepStrictEqual([r.status, r.body.registered, r.body.url], [200, true, 'https://sentinel.acme.test/webhook']);
+  assert.deepStrictEqual([r.status, r.body.registered, r.body.url], [200, true, 'https://homeport.acme.test/webhook']);
   const hook = gh.hooks['acme/web'][0];
-  assert.deepStrictEqual([hook.events, hook.config.url, hook.config.content_type], [['push'], 'https://sentinel.acme.test/webhook', 'json']);
+  assert.deepStrictEqual([hook.events, hook.config.url, hook.config.content_type], [['push'], 'https://homeport.acme.test/webhook', 'json']);
   assert.strictEqual(hook.config.secret, SECRET);
   const again = await j(await call('POST', '/apps/web/webhook', { as: people.olivia }));
   assert.strictEqual(again.body.registered, true);
@@ -348,7 +348,7 @@ t('webhook: with a public address GitHub gets a push hook with the secret; a rep
   assert.strictEqual((await j(await call('GET', '/github/status', { as: people.olivia }))).body.webhook_ready, true);
   process.env.PUBLIC_URL = 'http://localhost:3000';
   assert.strictEqual((await j(await call('POST', '/apps/web/webhook', { as: people.olivia }))).body.reason, 'no_public_url', 'localhost is never a public address');
-  process.env.PUBLIC_URL = 'https://sentinel.acme.test';
+  process.env.PUBLIC_URL = 'https://homeport.acme.test';
 });
 
 t('webhook problems are reported with a reason, not swallowed', async () => {
@@ -429,7 +429,7 @@ t('clone_pull.sh turns git failures into reasons a person can act on', async () 
     fs.writeFileSync(states, '');
     const r = await run('bash', ['./clone_pull.sh', repo, url, 'HEAD', 'dep-1', branch], {
       cwd: path.resolve(__dirname, '../../scripts'),
-      env: { PATH: `${bin}:${process.env.PATH}`, HOME: TMP, REPOS_DIR: path.join(TMP, 'crepos'), BACKEND_URL: 'http://127.0.0.1:9', SENTINEL_API_KEY: 'k', DEPLOYMENT_ID: 'dep-1', GIT_CONFIG_GLOBAL: cfg, GIT_TERMINAL_PROMPT: '0', ...extra },
+      env: { PATH: `${bin}:${process.env.PATH}`, HOME: TMP, REPOS_DIR: path.join(TMP, 'crepos'), BACKEND_URL: 'http://127.0.0.1:9', HOMEPORT_API_KEY: 'k', DEPLOYMENT_ID: 'dep-1', GIT_CONFIG_GLOBAL: cfg, GIT_TERMINAL_PROMPT: '0', ...extra },
     });
     const reasons = fs.readFileSync(states, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((s) => s.state === 'FAILED_AT_CLONE').map((s) => s.failure_reason);
     return { rc: r.status, reasons, out: r.stderr + r.stdout };

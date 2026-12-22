@@ -213,7 +213,7 @@ const defaultOps = {
       } catch {}
       const out = fs.openSync(path.join(logDir, 'pipeline.log'), 'a');
       const env = Object.assign({}, process.env, {
-        BACKEND_URL: config.BACKEND_URL, SENTINEL_API_KEY: config.SENTINEL_API_KEY, REPOS_DIR: config.REPOS_BASE_PATH,
+        BACKEND_URL: config.BACKEND_URL, HOMEPORT_API_KEY: config.HOMEPORT_API_KEY, REPOS_DIR: config.REPOS_BASE_PATH,
         CANARY_PROMOTE: '1', PROMOTE_IMAGE: state.image, SAFE_ROLLOUT: '0',
       });
       const bashBin = process.platform === 'win32' ? (process.env.BASH_BIN || 'bash') : 'bash';
@@ -446,7 +446,7 @@ async function tick(repo, nowMs = Date.now()) {
     const gap = nowMs - new Date(state.last_tick_at).getTime();
     if (gap > Math.max(30000, state.step_seconds * 250)) {
       state.step_started_at = new Date(nowMs).toISOString();
-      addEvent(state, 'resumed', 'Sentinel was not watching for a while: the current step starts again');
+      addEvent(state, 'resumed', 'Homeport was not watching for a while: the current step starts again');
     }
     state.last_tick_at = new Date(nowMs).toISOString();
 

@@ -13,10 +13,10 @@ printf '%s\\n' '{"Name":"/shop","Config":{"User":""},"HostConfig":{"PortBindings
 printf '%s\\n' '{"Name":"/web","Config":{"User":"node"},"HostConfig":{"PortBindings":{"3000/tcp":[{"HostIp":"127.0.0.1","HostPort":"8081"}]}}}'
 `, { mode: 0o755 });
 
-const ENV = ['OPEN_SIGNUP', 'AUDIT_CHAIN', 'AUDIT_CHAIN_KEY', 'GUARD_MODE', 'GUARD_CVE', 'ALERT_WEBHOOK_URL', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'ENCRYPTION_KEY', 'SENTINEL_BACKUP_DIR'];
+const ENV = ['OPEN_SIGNUP', 'AUDIT_CHAIN', 'AUDIT_CHAIN_KEY', 'GUARD_MODE', 'GUARD_CVE', 'ALERT_WEBHOOK_URL', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'ENCRYPTION_KEY', 'HOMEPORT_BACKUP_DIR'];
 Object.assign(process.env, {
   REPOS_BASE_PATH: REPOS, DATA_PATH: DATA, SCRIPTS_PATH: path.resolve(__dirname, '../../scripts'),
-  GITHUB_WEBHOOK_SECRET: 'x', SENTINEL_API_KEY: 'short-key-1234', API_RATE_LIMIT_MAX: '100000', DOCKER_BIN: DOCKER,
+  GITHUB_WEBHOOK_SECRET: 'x', HOMEPORT_API_KEY: 'short-key-1234', API_RATE_LIMIT_MAX: '100000', DOCKER_BIN: DOCKER,
 });
 
 const { getDb } = require('../../src/db');
@@ -68,17 +68,17 @@ t('a badly set up server: each problem is found, with a fix, worst first', async
 
 t('fixing the problems raises the score; nothing is changed by the scan itself', async () => {
   Object.assign(process.env, {
-    SENTINEL_API_KEY: 'a'.repeat(40), GUARD_MODE: 'block', GUARD_CVE: '1', ALERT_WEBHOOK_URL: 'https://hooks.example.test/x',
+    HOMEPORT_API_KEY: 'a'.repeat(40), GUARD_MODE: 'block', GUARD_CVE: '1', ALERT_WEBHOOK_URL: 'https://hooks.example.test/x',
     JWT_ACCESS_SECRET: 'b'.repeat(64), JWT_REFRESH_SECRET: 'c'.repeat(64), AUDIT_CHAIN: '1', AUDIT_CHAIN_KEY: 'd'.repeat(32),
   });
   delete process.env.OPEN_SIGNUP;
   fs.mkdirSync(path.join(DATA, 'backups'), { recursive: true });
-  fs.writeFileSync(path.join(DATA, 'backups', 'sentinel-today.db'), 'x');
+  fs.writeFileSync(path.join(DATA, 'backups', 'homeport-today.db'), 'x');
   getDb().prepare("UPDATE app_configs SET ssl = 1 WHERE repo_name = 'shop'").run();
   // Switching the chain on takes a restart and a sign-in; that first entry also chains the older ones
   require('../../src/services/auditLogService').log(people.olivia, 'auth.login', 'user', people.olivia.id);
   const second = await (await call('POST', '/audit-scan', people.olivia)).json();
-  process.env.SENTINEL_API_KEY = 'test-key-aaaaaaaaaaaaaaaa';
+  process.env.HOMEPORT_API_KEY = 'test-key-aaaaaaaaaaaaaaaa';
   for (const id of ['auth.signup', 'guard.mode', 'ops.alerts', 'ops.backup', 'auth.jwt', 'trail.chain', 'trail.intact']) {
     assert.strictEqual(by(second, id).status, 'pass', `${id}: ${JSON.stringify(by(second, id))}`);
   }

@@ -16,18 +16,18 @@ Object.assign(process.env, {
   DATA_PATH: DATA,
   SCRIPTS_PATH: SCRIPTS,
   GITHUB_WEBHOOK_SECRET: 'x',
-  SENTINEL_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
+  HOMEPORT_API_KEY: 'test-key-aaaaaaaaaaaaaaaa',
   API_RATE_LIMIT_MAX: '100000',
 });
 
-const { parseArgs, parseRepoTarget, parseEnv } = require('../../cli/bin/sentinel');
+const { parseArgs, parseRepoTarget, parseEnv } = require('../../cli/bin/homeport');
 const appConfigService = require('../../src/services/appConfigService');
 const flightRecorder = require('../../src/services/flightRecorder');
 const db = require('../../src/db');
 require('./_confirmed');
 const app = require('../../src/app');
 
-const CLI = path.resolve(__dirname, '../../cli/bin/sentinel.js');
+const CLI = path.resolve(__dirname, '../../cli/bin/homeport.js');
 let base; let server; let failed = 0;
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
@@ -36,7 +36,7 @@ function runCli(args, extraEnv = {}) {
   return new Promise((resolve) => {
     cp.execFile(process.execPath, [CLI, ...args], {
       encoding: 'utf8',
-      env: { ...process.env, SENTINEL_CONFIG_DIR: CFG_DIR, SENTINEL_API_KEY: '', ...extraEnv },
+      env: { ...process.env, HOMEPORT_CONFIG_DIR: CFG_DIR, HOMEPORT_API_KEY: '', ...extraEnv },
       timeout: 10000,
     }, (err, stdout, stderr) => {
       resolve({ status: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: stdout || '', stderr: stderr || '' });
@@ -74,7 +74,7 @@ t('parseRepoTarget derives repo name from GitHub URLs and leaves plain names int
 t('CLI --help prints usage and exits 0', async () => {
   const r = await runCli(['--help']);
   assert.strictEqual(r.status, 0);
-  assert.ok(r.stdout.includes('sentinel up') && r.stdout.includes('sentinel deploy'));
+  assert.ok(r.stdout.includes('homeport up') && r.stdout.includes('homeport deploy'));
 });
 
 t('parseEnv reads quotes, export, comments and = in values, and names the line it cannot read', () => {
@@ -119,7 +119,7 @@ t('CLI login: the code is allowed in the browser; no password in the terminal; D
   const headers = { Authorization: `Bearer ${startSession({ id: 1, username: 'founder', role: 'owner' }).accessToken}`, 'Content-Type': 'application/json' };
   const answer = (allow, seen) => new Promise((resolve) => {
     const dir = path.join(TMP, `cfg-login-${allow}`);
-    const child = cp.spawn(process.execPath, [CLI, 'login', base], { env: { ...process.env, SENTINEL_CONFIG_DIR: dir, SENTINEL_API_KEY: '' } });
+    const child = cp.spawn(process.execPath, [CLI, 'login', base], { env: { ...process.env, HOMEPORT_CONFIG_DIR: dir, HOMEPORT_API_KEY: '' } });
     let out = ''; let sent = false;
     child.stderr.on('data', (d) => { out += d; });
     child.stdout.on('data', async (d) => {
@@ -139,7 +139,7 @@ t('CLI login: the code is allowed in the browser; no password in the terminal; D
   assert.ok(/Logged in as founder \(owner\)/.test(yes.out) && !/assword/.test(yes.out), yes.out);
   assert.strictEqual(seenYes[0].device, os.hostname().slice(0, 60));
   assert.deepStrictEqual(seenYes.slice(1), [401, 200, 404]);
-  assert.strictEqual((await runCli(['apps'], { SENTINEL_CONFIG_DIR: yes.dir })).status, 0);
+  assert.strictEqual((await runCli(['apps'], { HOMEPORT_CONFIG_DIR: yes.dir })).status, 0);
   assert.ok(no.status !== 0 && /refused/.test(no.out), no.out);
 });
 
@@ -172,10 +172,10 @@ t('CLI signup --invite sends the invite the API expects', async () => {
   assert.strictEqual(inv.status, 201, 'invite creation');
   const { token } = await inv.json();
   const dir2 = path.join(TMP, 'cfg2');
-  const su = await runCli(['signup', base, '--username', 'invitee', '--email', 'i@example.test', '--password', 'river-table-49', '--invite', token], { SENTINEL_CONFIG_DIR: dir2 });
+  const su = await runCli(['signup', base, '--username', 'invitee', '--email', 'i@example.test', '--password', 'river-table-49', '--invite', token], { HOMEPORT_CONFIG_DIR: dir2 });
   assert.strictEqual(su.status, 0, su.stderr);
   assert.ok(su.stdout.includes('viewer'), su.stdout);
-  const none = await runCli(['signup', base, '--username', 'noinvite', '--email', 'n@example.test', '--password', 'river-table-49'], { SENTINEL_CONFIG_DIR: path.join(TMP, 'cfg3') });
+  const none = await runCli(['signup', base, '--username', 'noinvite', '--email', 'n@example.test', '--password', 'river-table-49'], { HOMEPORT_CONFIG_DIR: path.join(TMP, 'cfg3') });
   assert.notStrictEqual(none.status, 0, 'signup without an invite must still be refused');
 });
 
@@ -194,26 +194,26 @@ esac
 exit 0
 `, { mode: 0o755 });
   // its own settings folder: `up` saves the address it started as the default, and the later tests use the session from signup
-  return { env: { PATH: `${bin}:${process.env.PATH}`, SENTINEL_CONFIG_DIR: path.join(TMP, 'cfg-docker') }, lines: () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean), has };
+  return { env: { PATH: `${bin}:${process.env.PATH}`, HOMEPORT_CONFIG_DIR: path.join(TMP, 'cfg-docker') }, lines: () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean), has };
 }
 
 t('CLI up: builds the image from the bundled source the first time, starts it with ONE data volume and no secrets on the command line', async () => {
   const d = fakeDocker();
   const port = new URL(base).port;
-  const out = await runCli(['up', '--port', port, '--no-setup', '--name', 'sentinel-t'], d.env);
+  const out = await runCli(['up', '--port', port, '--no-setup', '--name', 'homeport-t'], d.env);
   assert.strictEqual(out.status, 0, out.stderr + out.stdout);
   const lines = d.lines();
   const build = lines.find((l) => l.startsWith('build '));
-  assert(build && /-t sentinel:\d/.test(build), `no build: ${lines.join(' | ')}`);
+  assert(build && /-t homeport:\d/.test(build), `no build: ${lines.join(' | ')}`);
   assert(!/--build-arg/.test(build), 'from a checkout the dashboard is built inside the image');
   const run = lines.find((l) => l.startsWith('run '));
-  assert(/--restart unless-stopped/.test(run) && /-v sentinel-data:\/data/.test(run) && /-v \/var\/run\/docker\.sock:\/var\/run\/docker\.sock/.test(run), run);
+  assert(/--restart unless-stopped/.test(run) && /-v homeport-data:\/data/.test(run) && /-v \/var\/run\/docker\.sock:\/var\/run\/docker\.sock/.test(run), run);
   assert(/--add-host=host\.docker\.internal:host-gateway/.test(run), 'the server must be able to reach the apps it starts');
   assert(new RegExp(`-p 127\\.0\\.0\\.1:${port}:3000`).test(run), run);
-  assert(!/SENTINEL_API_KEY|WEBHOOK_SECRET|JWT_|PASSWORD/.test(run), 'secrets are generated inside the container, never passed on a command line');
+  assert(!/HOMEPORT_API_KEY|WEBHOOK_SECRET|JWT_|PASSWORD/.test(run), 'secrets are generated inside the container, never passed on a command line');
   assert(lines.indexOf(build) < lines.indexOf(run), 'built before started');
-  assert(out.stdout.includes('ready!') && out.stdout.includes('/sentinel'), out.stdout);
-  assert(out.stdout.includes('sentinel github client-id') && out.stdout.includes('sentinel domain cloudflare'), 'tells what to do next');
+  assert(out.stdout.includes('ready!') && out.stdout.includes('/homeport'), out.stdout);
+  assert(out.stdout.includes('homeport github client-id') && out.stdout.includes('homeport domain cloudflare'), 'tells what to do next');
 });
 
 t('CLI up: an image that already exists is not rebuilt; --rebuild forces it; --image pulls instead of building; --bind and --volume are honoured', async () => {
@@ -229,8 +229,8 @@ t('CLI up: an image that already exists is not rebuilt; --rebuild forces it; --i
   await runCli(['up', '--port', port, '--no-setup', '--rebuild'], d2.env);
   assert(d2.lines().some((l) => l.startsWith('build ')), '--rebuild builds again');
   const d3 = fakeDocker();
-  await runCli(['up', '--port', port, '--no-setup', '--image', 'ghcr.io/acme/sentinel:1'], d3.env);
-  assert(d3.lines().some((l) => l === 'pull ghcr.io/acme/sentinel:1'), 'an explicit image is pulled');
+  await runCli(['up', '--port', port, '--no-setup', '--image', 'ghcr.io/acme/homeport:1'], d3.env);
+  assert(d3.lines().some((l) => l === 'pull ghcr.io/acme/homeport:1'), 'an explicit image is pulled');
   assert(!d3.lines().some((l) => l.startsWith('build ')));
 });
 
@@ -241,12 +241,12 @@ t('CLI central up/down: the central account service runs from the same image, wi
   assert.strictEqual(out.status, 0, out.stderr + out.stdout);
   const run = d.lines().find((l) => l.startsWith('run '));
   assert(run, `docker run not called: ${d.lines().join(' | ')}`);
-  assert(/--name sentinel-central/.test(run) && new RegExp(`-p 127\\.0\\.0\\.1:${port}:4100`).test(run) && /-v sentinel-central-data:\/data/.test(run), run);
+  assert(/--name homeport-central/.test(run) && new RegExp(`-p 127\\.0\\.0\\.1:${port}:4100`).test(run) && /-v homeport-central-data:\/data/.test(run), run);
   assert(/CP_DATA=\/data\/control-plane/.test(run) && /CP_PUBLIC_URL=https:\/\/account\.example\.test/.test(run) && /CP_OPEN_SIGNUP=0/.test(run), run);
   assert(/ node control-plane\/server\.js$/.test(run), run);
   assert(!/-v \/var\/run\/docker\.sock/.test(run), 'the account service never gets the Docker socket');
   const down = await runCli(['central', 'down'], d.env);
-  assert(d.lines().some((l) => l === 'rm -f sentinel-central') && down.stdout.includes('sentinel-central-data'), down.stdout);
+  assert(d.lines().some((l) => l === 'rm -f homeport-central') && down.stdout.includes('homeport-central-data'), down.stdout);
   assert.notStrictEqual((await runCli(['central', 'up', '--volume', '../x'], d.env)).status, 0);
 });
 
@@ -259,14 +259,14 @@ t('CLI up/down: bad names are refused before docker is touched; down says the da
   assert(!d.lines().some((l) => l.startsWith('run ')), 'docker run must not have been called');
   const down = await runCli(['down'], d.env);
   assert.strictEqual(down.status, 0, down.stderr);
-  assert(down.stdout.includes('data is kept') && down.stdout.includes('sentinel-data'), down.stdout);
+  assert(down.stdout.includes('data is kept') && down.stdout.includes('homeport-data'), down.stdout);
   assert((await runCli(['--version'])).stdout.trim().match(/^\d+\.\d+\.\d+$/));
 });
 
 t('CLI github: status says what is missing, an owner saves the Client ID, and a bad one is refused', async () => {
   const s1 = await runCli(['github']);
   assert.strictEqual(s1.status, 0, s1.stderr);
-  assert(s1.stdout.includes('sign-in set up: no') && s1.stdout.includes('sentinel github client-id'), s1.stdout);
+  assert(s1.stdout.includes('sign-in set up: no') && s1.stdout.includes('homeport github client-id'), s1.stdout);
   assert(s1.stdout.includes('GitHub can reach us:   no'), s1.stdout);
   assert.notStrictEqual((await runCli(['github', 'client-id', 'x'])).status, 0, 'does not look like a Client ID');
   assert.strictEqual((await runCli(['github', 'client-id', 'Iv1.testclientid01'])).status, 0);
@@ -295,10 +295,10 @@ t('CLI domain: set the base domain, see the status, add a custom domain and get 
   assert(set.stdout.includes('Base domain: apps.example.test') && set.stdout.includes('https://my-app.apps.example.test'), set.stdout);
   const add = await runCli(['domain', 'add', 'demo', 'docs.example.org']);
   assert.strictEqual(add.status, 0, add.stderr);
-  assert(/TXT\s+_sentinel\.docs\.example\.org\s+sentinel-verify=[a-f0-9]{32}/.test(add.stdout), add.stdout);
+  assert(/TXT\s+_homeport\.docs\.example\.org\s+homeport-verify=[a-f0-9]{32}/.test(add.stdout), add.stdout);
   const verify = await runCli(['domain', 'verify', 'demo', 'docs.example.org']);
   assert.notStrictEqual(verify.status, 0, 'not published yet: must not verify');
-  assert(verify.stderr.includes('_sentinel.docs.example.org'), verify.stderr);
+  assert(verify.stderr.includes('_homeport.docs.example.org'), verify.stderr);
   assert.notStrictEqual((await runCli(['domain', 'add', 'demo', 'not a domain'])).status, 0);
   assert.notStrictEqual((await runCli(['domain', 'cloudflare'])).status, 0, 'needs a domain');
   assert.notStrictEqual((await runCli(['domain', 'frobnicate'])).status, 0);

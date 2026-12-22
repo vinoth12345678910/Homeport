@@ -9,11 +9,11 @@ data/apps/*.json
 data/secrets.json
 data/*.tmp*
 data/backups/
-data/sentinel.db
+data/homeport.db
 data/master.key
 data/keyring.json
-data/sentinel.db-shm
-data/sentinel.db-wal
+data/homeport.db-shm
+data/homeport.db-wal
 repos/
 logs/*.log
 *.tar.gz

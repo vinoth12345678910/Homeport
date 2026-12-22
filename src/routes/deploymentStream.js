@@ -19,7 +19,7 @@ const clients = new Map();
 function getLogPaths(repoName) {
   const logDir = path.join(config.REPOS_BASE_PATH, repoName, 'logs');
   return [
-    path.join(logDir, 'sentinel.log'),
+    path.join(logDir, 'homeport.log'),
     path.join(logDir, 'pipeline.log'),
     path.join(logDir, 'rollback.log'),
   ];
