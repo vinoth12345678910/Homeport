@@ -22,12 +22,12 @@ const STATUS = {
 
 function Guide({ repoName, serviceHint }) {
   return (
-    <div className="grid gap-3 rounded-lg border bg-muted/40 p-4 text-sm">
+    <div className="grid gap-3 rounded-lg border bg-muted p-4 text-sm">
       <div>
         <div className="font-medium">Why a named tunnel?</div>
         <p className="text-muted-foreground">
           Quick tunnels give a random <code className="font-mono">*.trycloudflare.com</code> link that changes on every restart. A named tunnel gives a permanent HTTPS
-          domain (like <code className="font-mono">{repoName}.yourdomain.com</code>) that survives restarts and needs no open router ports. Sentinel stores the token encrypted.
+          domain (like <code className="font-mono">{repoName}.yourdomain.com</code>) that survives restarts and needs no open router ports. Homeport stores the token encrypted.
         </p>
       </div>
       <div>
@@ -36,7 +36,7 @@ function Guide({ repoName, serviceHint }) {
           <li>Add your domain to a free Cloudflare account, then open Cloudflare Zero Trust (<code className="font-mono">one.dash.cloudflare.com</code>), Networks, Tunnels, Create a tunnel, Cloudflared.</li>
           <li>Copy only the long token after <code className="font-mono">--token</code> (starts with <code className="font-mono">eyJ</code>), paste it in step 1 and press Verify and connect.</li>
           <li>Back in Cloudflare press Next and add a Public Hostname pointing to <code className="font-mono">{serviceHint}</code> (type HTTP).</li>
-          <li>Paste that <code className="font-mono">https://</code> address into Sentinel and press Save URL.</li>
+          <li>Paste that <code className="font-mono">https://</code> address into Homeport and press Save URL.</li>
         </ol>
       </div>
     </div>
@@ -121,10 +121,10 @@ export default function PublicUrl({ repoName }) {
 
       <CardContent className="grid gap-4">
         {!s.available ? (
-          <Alert className="border-warning/30 bg-warning-soft text-warning">
+          <Alert variant="warning">
             <TriangleAlert />
             <AlertTitle>cloudflared is not installed on this server</AlertTitle>
-            <AlertDescription className="text-warning [overflow-wrap:anywhere]">{s.install_help}</AlertDescription>
+            <AlertDescription className="[overflow-wrap:anywhere]">{s.install_help}</AlertDescription>
           </Alert>
         ) : on ? (
           <div className="grid gap-3">
@@ -170,7 +170,7 @@ export default function PublicUrl({ repoName }) {
 
         {s.available && !on && canSwitch && (
           <Tabs value={mode} onValueChange={setMode}>
-            <TabsList>
+            <TabsList className="h-auto! max-w-full flex-wrap justify-start *:h-7 *:flex-none">
               <TabsTrigger value="quick">Quick tunnel (no account)</TabsTrigger>
               <TabsTrigger value="named">Named tunnel (your domain)</TabsTrigger>
             </TabsList>

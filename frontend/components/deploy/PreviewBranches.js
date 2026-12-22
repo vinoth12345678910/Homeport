@@ -84,11 +84,11 @@ export default function PreviewBranches({ repoName, knownBranches, productionBra
         </RadioGroup>
 
         {mode === 'chosen' && (
-          <div className="grid gap-3 border-l-2 pl-4">
+          <div className="grid gap-3 border-l pl-4">
             <div className="flex flex-wrap gap-2">
               {rules.length === 0 && <span className="text-sm text-muted-foreground">No branch chosen yet.</span>}
               {rules.map(r => (
-                <Badge key={r} variant="outline" className="gap-1 font-mono">
+                <Badge key={r} variant="tag">
                   {r}
                   {canEdit && <button type="button" className="rounded-sm hover:text-destructive" aria-label={`Remove ${r}`} onClick={() => setRules(rules.filter(x => x !== r))}><X className="size-3" /></button>}
                 </Badge>

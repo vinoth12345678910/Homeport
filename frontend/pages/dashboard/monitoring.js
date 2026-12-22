@@ -5,7 +5,7 @@ import {
   RefreshCw, Cpu, MemoryStick, HardDrive, CircleCheck, TriangleAlert, CircleX, LoaderCircle, Container, Boxes, Siren,
 } from 'lucide-react'
 import AppShell from '@/components/shell/AppShell'
-import { PageLoading, StatusBadge, Empty } from '@/components/shell/parts'
+import { ErrorAlert, NoAccess, PageHeader, PageLoading, StatusBadge, Empty } from '@/components/shell/parts'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -13,16 +13,25 @@ import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/cn'
 import api from '@/lib/api'
-import { useGuard } from '@/lib/AuthContext'
+import { useAuth, useGuard } from '@/lib/AuthContext'
 import { formatDate, timeAgo } from '@/lib/utils'
 
 const EVERY = 10000
 const HISTORY = 60
 const UP = ['up', 'running', 'healthy']
 
-const level = (p) => (p >= 90 ? ['critical', 'text-destructive', '#FF6A4D', '[&>[data-slot=progress-indicator]]:bg-destructive', CircleX]
-  : p >= 75 ? ['high', 'text-warning', '#E0A030', '[&>[data-slot=progress-indicator]]:bg-warning', TriangleAlert]
-    : ['normal', 'text-success', '#3DBE7A', '[&>[data-slot=progress-indicator]]:bg-success', CircleCheck])
+const LEVELS = {
+  critical: { text: 'text-destructive', ring: 'stroke-destructive', bar: '[&>[data-slot=progress-indicator]]:bg-destructive', icon: CircleX },
+  high: { text: 'text-warning', ring: 'stroke-warning', bar: '[&>[data-slot=progress-indicator]]:bg-warning', icon: TriangleAlert },
+  normal: { text: 'text-success', ring: 'stroke-success', bar: '', icon: CircleCheck },
+}
+const level = (percent) => (percent >= 90 ? 'critical' : percent >= 75 ? 'high' : 'normal')
+
+function Level({ percent }) {
+  const word = level(percent)
+  const { text, icon: Icon } = LEVELS[word]
+  return <span className="inline-flex items-center gap-1.5 text-xs"><Icon className={cn('size-3.5', text)} /> {word}</span>
+}
 
 const gb = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`
 const duration = (s) => {
@@ -32,24 +41,22 @@ const duration = (s) => {
 }
 
 function Gauge({ icon: Icon, label, percent, sub }) {
-  const [word, , ring] = level(percent)
+  const word = level(percent)
   const r = 34; const c = 2 * Math.PI * r
   return (
-    <div className="flex flex-col items-center gap-1.5 text-center">
-      <div className="relative size-24">
-        <svg viewBox="0 0 80 80" className="absolute inset-0 -rotate-90" role="img" aria-label={`${label} ${Math.round(percent)} percent, ${word}`}>
-          <circle cx="40" cy="40" r={r} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="6" />
-          <circle cx="40" cy="40" r={r} fill="none" stroke={ring} strokeWidth="6" strokeLinecap="round"
-            strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, percent) / 100)} className="transition-all duration-700" />
+    <div className="flex items-center gap-4">
+      <div className="relative size-20 shrink-0">
+        <svg viewBox="0 0 80 80" className="absolute inset-0 -rotate-90 fill-none" strokeWidth="6" role="img" aria-label={`${label} ${Math.round(percent)} percent, ${word}`}>
+          <circle cx="40" cy="40" r={r} className="stroke-secondary" />
+          <circle cx="40" cy="40" r={r} className={LEVELS[word].ring} strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, percent) / 100)} />
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="font-display text-xl font-bold text-white tabular-nums">{Math.round(percent)}%</span>
-          <Icon className="size-3.5 text-white/40" />
-        </div>
+        <span className="absolute inset-0 flex items-center justify-center font-mono text-sm font-semibold tabular-nums">{Math.round(percent)}%</span>
       </div>
-      <div className="text-sm font-medium text-white">{label}</div>
-      <div className="text-[11px] text-white/50">{sub}</div>
-      <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase" style={{ color: ring, background: `${ring}22` }}>{word}</span>
+      <div className="grid gap-1">
+        <span className="flex items-center gap-1.5 text-sm font-medium"><Icon className="size-4 text-muted-foreground" /> {label}</span>
+        <span className="stamp text-muted-foreground">{sub}</span>
+        <Level percent={percent} />
+      </div>
     </div>
   )
 }
@@ -65,25 +72,24 @@ function HistoryChart({ label, icon: Icon, points, unit = '%' }) {
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')
   const h = hover != null ? pts[hover] : null
   const latest = points[points.length - 1]
-  const [word, text] = level(latest.v)
   const span = points.length > 1 ? Math.round((points[points.length - 1].t - points[0].t) / 60000) : 0
   return (
     <div className="grid gap-2">
       <div className="flex items-baseline justify-between gap-2">
         <span className="flex items-center gap-2 text-sm font-medium"><Icon className="size-4 text-muted-foreground" /> {label}</span>
-        <span className="text-sm"><span className="font-semibold tabular-nums">{latest.v.toFixed(1)}{unit}</span> <span className={cn('text-xs', text)}>{word}</span></span>
+        <span className="flex items-center gap-3"><span className="font-mono text-sm font-semibold tabular-nums">{latest.v.toFixed(1)}{unit}</span> <Level percent={latest.v} /></span>
       </div>
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-28 w-full" role="img" aria-label={`${label} over the last ${points.length} readings`}
           onMouseLeave={() => setHover(null)}
           onMouseMove={e => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width) * (n - 1))))) }}>
           {[25, 50, 75].map(g => <line key={g} x1="0" x2={W} y1={y(g)} y2={y(g)} className="stroke-border" strokeDasharray={g === 75 ? '4 4' : undefined} vectorEffect="non-scaling-stroke" />)}
-          <path d={`${d} L${W},${H} L0,${H} Z`} className="fill-primary/10" />
-          <path d={d} className="stroke-primary" fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-          {h && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} className="stroke-foreground/30" vectorEffect="non-scaling-stroke" />}
+          <path d={`${d} L${W},${H} L0,${H} Z`} className="fill-accent" />
+          <path d={d} className="stroke-success" fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          {h && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} className="stroke-muted-foreground" vectorEffect="non-scaling-stroke" />}
         </svg>
         {h && (
-          <div className="pointer-events-none absolute -top-2 rounded-md border bg-card px-2 py-1 text-xs shadow-sm"
+          <div className="pointer-events-none absolute -top-2 rounded-sm border border-input bg-card px-2 py-1 font-mono text-xs"
             style={{ left: `clamp(0px, calc(${(hover / (n - 1)) * 100}% - 3rem), calc(100% - 6rem))` }}>
             <span className="font-medium tabular-nums">{h.v.toFixed(1)}{unit}</span> <span className="text-muted-foreground">{new Date(h.t).toLocaleTimeString([], { hour12: false })}</span>
           </div>
@@ -100,6 +106,8 @@ function HistoryChart({ label, icon: Icon, points, unit = '%' }) {
 
 export default function MonitoringPage() {
   const { user, loading: authLoading } = useGuard()
+  const { can, access } = useAuth()
+  const allowed = can('node.view')
   const router = useRouter()
   const [server, setServer] = useState(null)
   const [serverError, setServerError] = useState('')
@@ -132,13 +140,15 @@ export default function MonitoringPage() {
   }, [])
 
   useEffect(() => {
-    if (authLoading || !user) return undefined
+    if (!allowed) return undefined
     load()
     const id = setInterval(load, EVERY)
     const t = setInterval(() => tick(n => n + 1), 1000)
     return () => { clearInterval(id); clearInterval(t) }
-  }, [user, authLoading, load])
+  }, [allowed, load])
 
+  if (authLoading || (user && !access)) return <AppShell title="Monitoring"><PageLoading /></AppShell>
+  if (!allowed) return <AppShell title="Monitoring"><NoAccess title="You cannot see this server's monitoring" /></AppShell>
   if (!updated) return <AppShell title="Monitoring"><PageLoading /></AppShell>
 
   const apps = overview?.apps || []
@@ -154,47 +164,33 @@ export default function MonitoringPage() {
 
   const hot = sys ? [['Memory', sys.memory.usage_percent], ['CPU', sys.cpu.usage_percent], ['Disk', disk]].filter(([, v]) => v >= 90) : []
   const down = attention.filter(a => a.status === 'down' || String(a.status).startsWith('fail'))
-  const [headline, tone, Icon] = down.length ? [`${down.length} app${down.length > 1 ? 's are' : ' is'} down`, 'text-[#FF6A4D]', CircleX]
-    : attention.length ? [`${attention.length} app${attention.length > 1 ? 's need' : ' needs'} attention`, 'text-[#E0A030]', TriangleAlert]
-      : hot.length ? [`${hot.map(([k]) => k).join(' and ')} ${hot.length > 1 ? 'are' : 'is'} running hot`, 'text-[#E0A030]', TriangleAlert]
-        : ['All systems normal', 'text-[#3DBE7A]', CircleCheck]
+  const [headline, tone, Icon] = down.length ? [`${down.length} app${down.length > 1 ? 's are' : ' is'} down`, 'text-destructive', CircleX]
+    : attention.length ? [`${attention.length} app${attention.length > 1 ? 's need' : ' needs'} attention`, 'text-warning', TriangleAlert]
+      : hot.length ? [`${hot.map(([k]) => k).join(' and ')} ${hot.length > 1 ? 'are' : 'is'} running hot`, 'text-warning', TriangleAlert]
+        : ['All systems normal', 'text-success', CircleCheck]
 
   return (
     <AppShell title="Monitoring">
-      <section className="relative mb-6 overflow-hidden rounded-2xl bg-[#121210] p-6 text-white shadow-lg md:p-8">
-        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{ backgroundImage: 'linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px)', backgroundSize: '28px 28px' }} />
-        <div aria-hidden className="pointer-events-none absolute -bottom-32 -left-20 size-80 rounded-full bg-primary/25 blur-3xl" />
-        <div className="relative flex flex-wrap items-center gap-8">
-          <div className="min-w-[16rem] flex-1">
-            <div className="mb-3 flex items-center gap-2 text-xs text-white/60">
-              <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-[#3DBE7A] opacity-70" /><span className="relative inline-flex size-2 rounded-full bg-[#3DBE7A]" /></span>
-              Live · updated {ago < 2 ? 'just now' : `${ago}s ago`} · every 10 s
-            </div>
-            <h1 className={cn('flex items-center gap-3 font-display text-3xl font-bold tracking-tight md:text-4xl', tone)}><Icon className="size-8 shrink-0" /> {headline}</h1>
-            <div className="mt-4 flex flex-wrap gap-2 text-sm">
-              {[[`${up}/${apps.length}`, 'apps up'], [incidents.length, 'crashes, 24h'], [deps?.running ?? 0, 'deploys running'], [containers.length, 'containers']].map(([v, l]) => (
-                <span key={l} className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5"><strong className="tabular-nums">{v}</strong> <span className="text-white/60">{l}</span></span>
-              ))}
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-white/50">
-              <span>{info.environment || 'server'}{info.version ? ` · Sentinel ${info.version}` : ''}{sys ? ` · machine up ${duration(sys.uptime)}` : ''}</span>
-              <Button size="sm" variant="outline" className="border-white/20 bg-white/5 text-white hover:bg-white/10 hover:text-white" onClick={load} disabled={busy}>
-                <RefreshCw className={cn(busy && 'animate-spin')} /> Refresh
-              </Button>
-            </div>
-          </div>
-          {sys ? (
-            <div className="flex flex-wrap justify-center gap-6">
-              <Gauge icon={Cpu} label="CPU" percent={sys.cpu.usage_percent} sub={`load ${(sys.load?.[0] ?? 0).toFixed(2)}`} />
-              <Gauge icon={MemoryStick} label="Memory" percent={sys.memory.usage_percent} sub={`${gb(sys.memory.used)} / ${gb(sys.memory.total)}`} />
-              <Gauge icon={HardDrive} label="Disk" percent={disk} sub={server.disk?.total_kb ? `${gb(server.disk.available_kb * 1024)} free` : 'not available'} />
-            </div>
-          ) : (
-            <p className="max-w-xs text-sm text-white/60">{serverError || 'Server metrics are not available.'} Only some roles can see them.</p>
-          )}
-        </div>
-      </section>
+      <PageHeader
+        title={<span className="flex items-center gap-3"><Icon className={cn('size-7 shrink-0', tone)} /> {headline}</span>}
+        description={<>
+          <span className="block">{up} of {apps.length} apps up, {incidents.length} crashes in 24h, {deps?.running ?? 0} deploys running, {containers.length} containers.</span>
+          <span className="stamp mt-1 block">
+            {info.environment || 'server'}{info.version ? ` · Homeport ${info.version}` : ''}{sys ? ` · machine up ${duration(sys.uptime)}` : ''} · updated {ago < 2 ? 'just now' : `${ago}s ago`}, every 10 s
+          </span>
+        </>}
+        actions={<Button variant="outline" onClick={load} disabled={busy}><RefreshCw className={cn(busy && 'animate-spin')} /> Refresh</Button>}
+      />
+
+      {sys ? (
+        <Card className="mb-6">
+          <CardContent className="flex flex-wrap gap-x-12 gap-y-6">
+            <Gauge icon={Cpu} label="CPU" percent={sys.cpu.usage_percent} sub={`load ${(sys.load?.[0] ?? 0).toFixed(2)}`} />
+            <Gauge icon={MemoryStick} label="Memory" percent={sys.memory.usage_percent} sub={`${gb(sys.memory.used)} / ${gb(sys.memory.total)}`} />
+            <Gauge icon={HardDrive} label="Disk" percent={disk} sub={server.disk?.total_kb ? `${gb(server.disk.available_kb * 1024)} free` : 'not available'} />
+          </CardContent>
+        </Card>
+      ) : <ErrorAlert>{serverError || 'Server metrics are not available.'}</ErrorAlert>}
 
       {sys && (
         <Card className="mb-6">
@@ -235,7 +231,7 @@ export default function MonitoringPage() {
                     <TableCell className="pl-6 font-medium">{a.name}</TableCell>
                     <TableCell><StatusBadge status={a.status} /></TableCell>
                     <TableCell className="hidden font-mono text-xs text-muted-foreground sm:table-cell">{a.commit || '—'}</TableCell>
-                    <TableCell className="pr-6 text-right text-muted-foreground">
+                    <TableCell className="pr-6 text-right stamp text-muted-foreground">
                       {a.last_deploy_at ? timeAgo(a.last_deploy_at) : '—'}
                       {a.last_deploy_state && a.last_deploy_state !== 'SUCCESS' && (
                         <div className="text-xs">{a.status === 'deploying' ? 'in progress' : String(a.last_deploy_state).toLowerCase().replace(/_/g, ' ')}</div>
@@ -251,27 +247,21 @@ export default function MonitoringPage() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Crashes, last 24h</CardTitle>
-            <CardDescription>Caught by Sentinel, with how it recovered.</CardDescription>
+            <CardDescription>Caught by Homeport, with how it recovered.</CardDescription>
           </CardHeader>
           <CardContent>
             {incidents.length === 0 ? (
-              <div className="flex items-center gap-3 rounded-xl bg-success-soft px-4 py-5 text-success">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-success/15"><CircleCheck className="size-5" /></span>
-                <div>
-                  <div className="font-medium">No crashes. All quiet.</div>
-                  <div className="text-sm text-success/80">The black box is recording.</div>
-                </div>
-              </div>
+              <p className="flex items-center gap-2 text-sm"><CircleCheck className="size-4 shrink-0 text-success" /> No crashes in the last 24 hours.</p>
             ) : (
               <ul className="divide-y">
                 {incidents.map(i => (
                   <li key={i.id}>
-                    <Link href={`/dashboard/apps/${encodeURIComponent(i.app)}/autopsy?id=${encodeURIComponent(i.id)}`} className="-mx-2 flex items-center gap-2 rounded-md px-2 py-2.5 hover:bg-muted">
+                    <Link href={`/dashboard/apps/${encodeURIComponent(i.app)}/autopsy?id=${encodeURIComponent(i.id)}`} className="-mx-2 flex items-center gap-2 rounded-md px-2 py-2.5 hover:bg-hover">
                       <Siren className="size-4 text-destructive" />
                       <span className="font-medium">{i.app}</span>
                       <Badge variant="danger">{String(i.reason).replace('_', ' ')}</Badge>
                       <span className="flex-1" />
-                      <span className="text-xs text-muted-foreground">{formatDate(i.at)}</span>
+                      <span className="stamp text-muted-foreground">{formatDate(i.at)}</span>
                     </Link>
                   </li>
                 ))}
@@ -310,7 +300,7 @@ export default function MonitoringPage() {
                       {[c.cpu_percent, c.mem_percent].map((p, i) => (
                         <TableCell key={i}>
                           <div className="flex items-center gap-2">
-                            <Progress value={Math.min(100, p)} className={cn('h-1.5 w-16 bg-secondary', level(p)[3])} />
+                            <Progress value={Math.min(100, p)} className={cn('h-1.5 w-16', LEVELS[level(p)].bar)} />
                             <span className="text-xs tabular-nums">{p.toFixed(1)}%</span>
                           </div>
                           {i === 1 && <div className="mt-0.5 text-[11px] text-muted-foreground">{c.mem_usage}</div>}
@@ -335,15 +325,15 @@ export default function MonitoringPage() {
                 <span className="text-sm text-muted-foreground">succeeded</span>
               </div>
               {rate != null && (
-                <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={`${deps.success} succeeded, ${deps.failed} failed`}>
-                  <span className="rounded-l-full bg-success" style={{ width: `${rate}%` }} />
-                  <span className="rounded-r-full bg-destructive" style={{ width: `${100 - rate}%` }} />
+                <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-sm" role="img" aria-label={`${deps.success} succeeded, ${deps.failed} failed`}>
+                  <span className="bg-success" style={{ width: `${rate}%` }} />
+                  <span className="bg-destructive" style={{ width: `${100 - rate}%` }} />
                 </div>
               )}
               <dl className="grid grid-cols-2 gap-3">
                 {[[CircleCheck, 'Succeeded', deps.success, 'text-success'], [CircleX, 'Failed', deps.failed, 'text-destructive'],
                   [LoaderCircle, 'Running', deps.running, 'text-warning'], [Boxes, 'Apps', server.apps?.total ?? apps.length, 'text-muted-foreground']].map(([I, l, v, c]) => (
-                  <div key={l} className="rounded-xl border bg-muted/30 px-3 py-2.5">
+                  <div key={l} className="rounded-sm border px-3 py-2.5">
                     <dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><I className={cn('size-3.5', c)} /> {l}</dt>
                     <dd className="mt-0.5 font-display text-2xl font-bold tabular-nums">{v}</dd>
                   </div>

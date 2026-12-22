@@ -44,7 +44,7 @@ export default function ProjectDetailPage() {
               const n = a.name || a.repo_name || 'Unnamed'
               return (
                 <li key={n}>
-                  <Link href={`/dashboard/apps/${encodeURIComponent(n)}`} className="group flex items-center gap-4 px-6 py-4 hover:bg-muted/60">
+                  <Link href={`/dashboard/apps/${encodeURIComponent(n)}`} className="group flex items-center gap-4 px-6 py-4 hover:bg-hover">
                     <div className="min-w-0 flex-1">
                       <div className="font-medium">{n}</div>
                       {a.description && <div className="truncate text-xs text-muted-foreground">{a.description}</div>}

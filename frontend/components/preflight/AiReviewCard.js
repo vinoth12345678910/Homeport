@@ -12,7 +12,7 @@ export default function AiReviewCard({ review }) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Sparkles className="size-4 text-primary" /> AI review</CardTitle>
+          <CardTitle className="flex items-center gap-2"><Sparkles className="size-4 text-accent-foreground" /> AI review</CardTitle>
           <CardDescription>{review.status === 'skipped' ? `Skipped${review.reason ? `: ${review.reason}` : ''}.` : 'Not available for this deploy.'}</CardDescription>
         </CardHeader>
       </Card>
@@ -24,7 +24,7 @@ export default function AiReviewCard({ review }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
-          <Sparkles className="size-4 text-primary" /> AI review
+          <Sparkles className="size-4 text-accent-foreground" /> AI review
           <Badge variant="secondary">{review.model || 'model'}</Badge>
           {review.cached && <Badge variant="outline">cached</Badge>}
         </CardTitle>

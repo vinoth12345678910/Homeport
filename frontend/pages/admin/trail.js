@@ -35,12 +35,11 @@ function Integrity() {
   let icon = ShieldCheck; let text = `Log intact · ${res.checked} checked`; let tip = 'No entry was edited or removed from the middle of the log.'; let bad = false
   if (res.enabled === false) { icon = ShieldOff; text = 'Tamper check: off'; tip = 'Set AUDIT_CHAIN=1 on the server so any edited or deleted entry is detected.' }
   else if (!res.intact) { icon = ShieldAlert; bad = true; text = res.first_broken_id != null ? `Tampered at #${res.first_broken_id}` : 'Entries missing'; tip = res.reason || 'The log does not match its hash chain.' }
-  const Icon = icon
   return (
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Badge variant={bad ? 'danger' : res.enabled === false ? 'secondary' : 'success'} className="h-9 cursor-help gap-1.5 px-3"><Icon /> {text}</Badge>
+          <Badge variant={bad ? 'danger' : res.enabled === false ? 'secondary' : 'success'} icon={icon} className="h-9 cursor-help">{text}</Badge>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs">{tip}</TooltipContent>
       </Tooltip>
@@ -160,16 +159,16 @@ export default function AdminTrailPage() {
               <TableRow><TableCell colSpan={7} className="h-24 text-center text-muted-foreground">{active ? 'Nothing matches these filters.' : 'Nothing recorded yet.'}</TableCell></TableRow>
             )}
             {entries.map(e => {
-              const [label, variant, Icon] = RESULT[e.result] || [e.result, 'secondary', CircleAlert]
+              const [label, variant, icon] = RESULT[e.result] || [e.result, 'secondary', CircleAlert]
               const isOpen = open === e.id
               const sentence = describe(e.action)
               return (
                 <Fragment key={e.id}>
-                  <TableRow className={cn('cursor-pointer', isOpen && 'bg-muted/40')} onClick={() => setOpen(isOpen ? null : e.id)} aria-expanded={isOpen}>
+                  <TableRow className={cn('cursor-pointer', isOpen && 'bg-muted')} onClick={() => setOpen(isOpen ? null : e.id)} aria-expanded={isOpen}>
                     <TableCell className="pl-4"><ChevronRight className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-90')} /></TableCell>
                     <TableCell>
                       <span className="flex items-center gap-2">
-                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground uppercase">{String(e.user || '?').slice(0, 1)}</span>
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-sm border bg-accent text-xs font-semibold text-accent-foreground uppercase">{String(e.user || '?').slice(0, 1)}</span>
                         <span className="font-medium">{e.user}</span>
                       </span>
                     </TableCell>
@@ -178,12 +177,12 @@ export default function AdminTrailPage() {
                       {sentence && <div className="truncate font-mono text-[11px] text-muted-foreground">{e.action}</div>}
                     </TableCell>
                     <TableCell className="hidden md:table-cell">{e.app || <span className="text-muted-foreground">—</span>}</TableCell>
-                    <TableCell><Badge variant={variant} className="gap-1"><Icon className="size-3" /> {label}</Badge></TableCell>
-                    <TableCell className="hidden text-muted-foreground lg:table-cell">{ip(e.ip)}</TableCell>
-                    <TableCell className="pr-6 text-right whitespace-nowrap text-muted-foreground" title={when(e.time)}>{timeAgo(utc(e.time))}</TableCell>
+                    <TableCell><Badge variant={variant} icon={icon}>{label}</Badge></TableCell>
+                    <TableCell className="hidden stamp text-muted-foreground lg:table-cell">{ip(e.ip)}</TableCell>
+                    <TableCell className="pr-6 text-right whitespace-nowrap stamp text-muted-foreground" title={when(e.time)}>{timeAgo(utc(e.time))}</TableCell>
                   </TableRow>
                   {isOpen && (
-                    <TableRow className="bg-muted/40 hover:bg-muted/40">
+                    <TableRow className="bg-muted hover:bg-hover">
                       <TableCell colSpan={7} className="px-6 pt-1 pb-4 whitespace-normal">
                         <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
                           {[

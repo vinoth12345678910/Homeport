@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import {
   Rocket, ArrowRight, Undo2, Trash2, Siren, GitCommitHorizontal, KeyRound, Globe, MoreHorizontal, Link2,
-  FileText, CircleX, LoaderCircle, ScanSearch,
+  FileText, CircleX, LoaderCircle, ScanSearch, Radio,
 } from 'lucide-react'
 import AppShell from '@/components/shell/AppShell'
 import { PageHeader, PageLoading, StatusBadge, Empty, ErrorAlert, Github } from '@/components/shell/parts'
@@ -102,7 +102,7 @@ function DeploymentsTable({ app, appConfig, deployments, limit, canDeploy, onRol
           return (
             <TableRow key={id} className="cursor-pointer" onClick={() => router.push(depHref(app, d))}>
               <TableCell className="pl-6">
-                <div className="flex items-center gap-2"><StatusBadge status={st} />{d.active && (containerDown ? <Badge variant="destructive">{containerDown}</Badge> : <Badge variant="info">live</Badge>)}</div>
+                <div className="flex items-center gap-2"><StatusBadge status={st} />{d.active && (containerDown ? <Badge variant="danger">{containerDown}</Badge> : <Badge variant="success" icon={Radio}>live</Badge>)}</div>
                 {d.failure_reason && <div className="mt-1 max-w-[16rem] truncate text-xs text-destructive" title={d.failure_reason}>{d.failure_reason}</div>}
               </TableCell>
               <TableCell>
@@ -110,13 +110,13 @@ function DeploymentsTable({ app, appConfig, deployments, limit, canDeploy, onRol
                 <div className="text-xs text-muted-foreground">{d.branch || 'main'}{d.target_deployment_id ? ' · rollback' : ''}</div>
                 {openUrl && (
                   <a href={openUrl} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
-                    className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary hover:underline">
-                    <Globe className="size-3" /> {preview.domain}
+                    title={preview.domain} className="mt-0.5 flex max-w-48 items-center gap-1 font-mono text-xs text-accent-foreground hover:underline">
+                    <Globe className="size-3 shrink-0" /> <span className="truncate">{preview.domain}</span>
                   </a>
                 )}
               </TableCell>
               <TableCell className="hidden text-muted-foreground sm:table-cell">{d.pusher || '—'}</TableCell>
-              <TableCell className="whitespace-nowrap text-muted-foreground" title={d.created_at ? formatDate(d.created_at) : ''}>{d.created_at ? timeAgo(d.created_at) : '—'}</TableCell>
+              <TableCell className="whitespace-nowrap stamp text-muted-foreground" title={d.created_at ? formatDate(d.created_at) : ''}>{d.created_at ? timeAgo(d.created_at) : '—'}</TableCell>
               {!limit && <TableCell className="hidden text-right text-muted-foreground tabular-nums md:table-cell">{s != null && !IN_PROGRESS.includes(st) ? `${s}s` : '—'}</TableCell>}
               <TableCell className="pr-4" onClick={e => e.stopPropagation()}>
                 <DropdownMenu>
@@ -159,7 +159,7 @@ function Incidents({ repoName, list, canCheck, onReload }) {
     <Card className="gap-0 pb-0">
       <CardHeader className="border-b pb-4">
         <CardTitle>Crashes{list && list.length ? ` (${list.length})` : ''}</CardTitle>
-        <CardDescription>When the app crashes, Sentinel records the logs, the code change and a likely fix, and how it recovered.</CardDescription>
+        <CardDescription>When the app crashes, Homeport records the logs, the code change and a likely fix, and how it recovered.</CardDescription>
         {canCheck && <CardAction><Button variant="outline" size="sm" onClick={check} disabled={checking}>{checking ? <><LoaderCircle className="animate-spin" /> Checking…</> : <><ScanSearch /> Check container now</>}</Button></CardAction>}
       </CardHeader>
       {list === null ? <CardContent className="py-6 text-sm text-muted-foreground">Loading…</CardContent>
@@ -170,18 +170,18 @@ function Incidents({ repoName, list, canCheck, onReload }) {
                 const fixes = Array.isArray(a.suggestions) ? a.suggestions.length : 0
                 return (
                   <li key={a.id}>
-                    <Link href={`/dashboard/apps/${encodeURIComponent(repoName)}/autopsy?id=${encodeURIComponent(a.id)}`} className="flex items-center gap-3 px-6 py-3.5 hover:bg-muted/60">
+                    <Link href={`/dashboard/apps/${encodeURIComponent(repoName)}/autopsy?id=${encodeURIComponent(a.id)}`} className="flex items-center gap-3 px-6 py-3.5 hover:bg-hover">
                       <div className="grid min-w-0 flex-1 gap-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge variant="danger">{String(a.reason).replace('_', ' ')}</Badge>
                           {a.exit_code != null && <Badge variant="secondary" className="font-mono">exit {a.exit_code}</Badge>}
                           {a.oom_killed && <Badge variant="danger">out of memory</Badge>}
-                          {a.drill && <Badge variant="info">drill</Badge>}
+                          {a.drill && <Badge variant="secondary">drill</Badge>}
                           <Badge variant={a.rollback_status === 'success' ? 'success' : a.rollback_status === 'failed' ? 'danger' : 'secondary'}>{a.rollback_status === 'success' ? 'recovered' : `rollback: ${a.rollback_status}`}</Badge>
                           {fixes > 0 && <Badge variant="warning">{fixes} likely fix{fixes > 1 ? 'es' : ''}</Badge>}
                         </div>
                         <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                          <span>{a.detected_at ? formatDate(a.detected_at) : ''}</span>
+                          <span className="stamp">{a.detected_at ? formatDate(a.detected_at) : ''}</span>
                           {a.rolled_back_to && <span>restored <code className="font-mono">{a.rolled_back_to}</code></span>}
                         </div>
                       </div>
@@ -234,9 +234,9 @@ function EnvSection({ repoName, canWrite, initialKey, onConfirm }) {
       {canWrite && (
         <form onSubmit={save} className="flex flex-wrap gap-2 border-b px-6 pb-4">
           <Input className="w-full font-mono sm:w-52" placeholder="KEY_NAME" value={key} onChange={e => setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))} aria-label="Variable name" />
-          <Input className="min-w-0 flex-1 font-mono" type="password" placeholder="Value" value={value} onChange={e => setValue(e.target.value)} aria-label="Variable value" autoComplete="off" />
+          <Input className="min-w-40 flex-1 font-mono" type="password" placeholder="Value" value={value} onChange={e => setValue(e.target.value)} aria-label="Variable value" autoComplete="off" />
           <select aria-label="Where this variable is used" value={effectiveScope} onChange={e => setScope(e.target.value)}
-            className="h-9 rounded-md border border-input bg-transparent px-2 text-sm">
+            className="h-9 rounded-sm border border-input bg-background px-2 text-sm">
             {scopeChoices.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
           </select>
           <Button type="submit" disabled={busy || !key.trim()}>{busy ? 'Saving…' : 'Add'}</Button>
@@ -266,7 +266,7 @@ function Stat({ label, value, note, mono }) {
     <Card className="gap-1.5 py-4">
       <CardHeader className="px-5">
         <CardDescription>{label}</CardDescription>
-        <CardTitle className={cn('truncate text-xl font-semibold', mono ? 'font-mono' : 'font-display')}>{value}</CardTitle>
+        <CardTitle className={cn('truncate font-semibold', mono ? 'font-mono text-base leading-7' : 'font-display text-xl')}>{value}</CardTitle>
       </CardHeader>
       {note && <CardContent className="truncate px-5 text-xs text-muted-foreground">{note}</CardContent>}
     </Card>
@@ -433,7 +433,7 @@ export default function AppDetailPage() {
             {tabs.map(([id, label]) => (
               <TabsTrigger key={id} value={id} className="px-3">
                 {label}
-                {id === 'logs' && recentCrashes.length > 0 && <Badge variant="danger" className="ml-1 px-1.5 py-0 text-[10px]">{recentCrashes.length}</Badge>}
+                {id === 'logs' && recentCrashes.length > 0 && <Badge variant="danger" className="font-mono">{recentCrashes.length}</Badge>}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -442,7 +442,7 @@ export default function AppDetailPage() {
         <TabsContent value="overview" className="grid gap-6">
           <PendingApprovals repoName={name} onChanged={loadDeployments} version={latest && depId(latest)} />
           {deploying && (
-            <Alert className="border-warning/30 bg-warning-soft">
+            <Alert variant="warning">
               <LoaderCircle className="animate-spin text-warning" />
               <AlertTitle>Deploying {shortSha(latest) || 'a new version'}</AlertTitle>
               <AlertDescription>
@@ -452,7 +452,7 @@ export default function AppDetailPage() {
             </Alert>
           )}
           {!deploying && failed && (
-            <Alert variant="destructive" className="border-destructive/30 bg-destructive/5">
+            <Alert variant="destructive">
               <CircleX />
               <AlertTitle>The last deploy failed{live ? ': the previous version is still serving' : ''}</AlertTitle>
               <AlertDescription>
@@ -469,7 +469,7 @@ export default function AppDetailPage() {
             <Stat label="Live version" mono value={live ? shortSha(live) || '—' : '—'} note={live?.created_at ? `Deployed ${timeAgo(live.created_at)}` : 'Nothing live yet'} />
             <Stat label="Last deploy" value={latest ? <StatusBadge status={depState(latest)} /> : '—'} note={latest?.created_at ? `${timeAgo(latest.created_at)} by ${latest.pusher || 'someone'}` : 'Never deployed'} />
             <Stat label="Crashes, 7 days" value={crashes === null ? '—' : recentCrashes.length} note={recentCrashes.length ? 'See the Logs tab' : 'None, all good'} />
-            <Stat label="Address" value={allDomains[0]?.domain || (app.host_port ? `Port ${app.host_port}` : '—')} note={allDomains.length > 1 ? `and ${allDomains.length - 1} more domain(s)` : allDomains.length ? `Port ${app.host_port || '—'}` : 'No domain yet'} />
+            <Stat label="Address" mono value={allDomains[0]?.domain || (app.host_port ? `Port ${app.host_port}` : '—')} note={allDomains.length > 1 ? `and ${allDomains.length - 1} more domain(s)` : allDomains.length ? `Port ${app.host_port || '—'}` : 'No domain yet'} />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-5">
@@ -489,15 +489,15 @@ export default function AppDetailPage() {
               <CardContent>
                 <dl className="divide-y">
                   <Detail label="Branch"><code className="font-mono text-xs">{app.branch || 'main'}</code></Detail>
-                  <Detail label="Port">{app.host_port || '—'}{app.container_port ? <span className="text-muted-foreground"> → {app.container_port} inside</span> : null}</Detail>
+                  <Detail label="Port"><span className="font-mono text-xs">{app.host_port || '—'}{app.container_port ? <span className="text-muted-foreground"> → {app.container_port} inside</span> : null}</span></Detail>
                   <Detail label="Health check"><code className="font-mono text-xs">{app.health_path || '—'}</code></Detail>
                   <Detail label="Domains">
                     {allDomains.length === 0 ? <span className="text-muted-foreground">None</span> : (
                       <span className="grid gap-1.5">
                         {allDomains.map(d => (
                           <span key={d.domain} className="flex flex-wrap items-center gap-2">
-                            <a href={`${d.primary && app.ssl ? 'https' : 'http'}://${d.domain}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:underline">
-                              <Globe className="size-3.5 text-muted-foreground" /> {d.domain}
+                            <a href={`${d.primary && app.ssl ? 'https' : 'http'}://${d.domain}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1.5 font-mono text-xs [overflow-wrap:anywhere] hover:underline">
+                              <Globe className="size-3.5 shrink-0 text-muted-foreground" /> {d.domain}
                             </a>
                             {d.primary ? <Badge variant={app.ssl ? 'success' : 'warning'}>{app.ssl ? 'https' : 'http'}</Badge>
                               : <Badge variant={d.verified ? 'success' : 'warning'}>{d.verified ? 'verified' : 'pending'}</Badge>}
@@ -512,8 +512,8 @@ export default function AppDetailPage() {
                         {Object.entries(app.previews).map(([branch, p]) => (
                           <span key={branch} className="flex flex-wrap items-center gap-2">
                             {previewUrl(app, p) ? (
-                              <a href={previewUrl(app, p)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:underline">
-                                <Globe className="size-3.5 text-muted-foreground" /> {p.domain}
+                              <a href={previewUrl(app, p)} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1.5 font-mono text-xs [overflow-wrap:anywhere] hover:underline">
+                                <Globe className="size-3.5 shrink-0 text-muted-foreground" /> {p.domain}
                               </a>
                             ) : <span className="text-muted-foreground">Port {p.host_port}</span>}
                             <Badge variant="outline">{branch}</Badge>
@@ -525,7 +525,7 @@ export default function AppDetailPage() {
                       </span>
                     </Detail>
                   )}
-                  <Detail label="Created">{app.registered_at ? formatDate(app.registered_at) : '—'}</Detail>
+                  <Detail label="Created"><span className="stamp">{app.registered_at ? formatDate(app.registered_at) : '—'}</span></Detail>
                 </dl>
                 {!canDeploy && <p className="mt-3 text-xs text-muted-foreground">You can look at this app but not change it.</p>}
               </CardContent>
@@ -560,8 +560,7 @@ export default function AppDetailPage() {
               {sections.map(([id, label, hint]) => (
                 <Button key={id} variant="ghost" onClick={() => go('settings', id)} aria-current={currentSection === id ? 'page' : undefined}
                   className={cn('h-auto shrink-0 justify-start px-3 py-2 text-left md:w-full',
-                    currentSection === id ? 'bg-card text-foreground shadow-xs ring-1 ring-border' : 'text-muted-foreground',
-                    id === 'danger' && currentSection !== id && 'text-destructive/80')}>
+                    currentSection === id ? 'border bg-card text-foreground' : 'border border-transparent text-muted-foreground')}>
                   <span className="grid">
                     <span className="font-medium">{label}</span>
                     <span className="hidden text-xs font-normal text-muted-foreground md:block">{hint}</span>

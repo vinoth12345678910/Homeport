@@ -59,7 +59,7 @@ export default function CreatePage() {
 
   return (
     <AppShell title="Manual setup" crumbs={crumbs}>
-      <PageHeader title="New app" description="Point Sentinel at a repository. It builds, checks and deploys it." />
+      <PageHeader title="New app" description="Point Homeport at a repository. It builds, checks and deploys it." />
       <form onSubmit={create} className="grid max-w-3xl gap-6">
         <ErrorAlert className="mb-0">{error}</ErrorAlert>
         <Card>
@@ -78,11 +78,11 @@ export default function CreatePage() {
         <Card>
           <CardHeader>
             <CardTitle>Build and run</CardTitle>
-            <CardDescription>Sentinel builds the Dockerfile in the repository.</CardDescription>
+            <CardDescription>Homeport builds the Dockerfile in the repository.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <Field id="port" label="Container port" placeholder="3000" inputMode="numeric" value={f.port} onChange={set('port')} />
-            <Field id="health" label="Health check path" placeholder="/health" value={f.health} onChange={set('health')} hint="Sentinel calls this to know the app is up." />
+            <Field id="health" label="Health check path" placeholder="/health" value={f.health} onChange={set('health')} hint="Homeport calls this to know the app is up." />
           </CardContent>
         </Card>
 

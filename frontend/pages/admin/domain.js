@@ -101,7 +101,7 @@ export default function AdminDomainPage() {
             <ol className="grid list-decimal gap-1 pl-5 text-sm text-muted-foreground">
               <li>Buy your domain at Cloudflare (or add the one you have to Cloudflare).</li>
               <li>In Cloudflare, My Profile, API Tokens, create a token with <b>Account: Cloudflare Tunnel: Edit</b> and <b>Zone: DNS: Edit</b> for that domain.</li>
-              <li>Paste the domain and the token here. Sentinel creates the tunnel and one wildcard DNS record, and never overwrites a record it did not create.</li>
+              <li>Paste the domain and the token here. Homeport creates the tunnel and one wildcard DNS record, and never overwrites a record it did not create.</li>
             </ol>
             <div className="grid gap-1.5">
               <Label htmlFor="dom">Domain</Label>
@@ -126,7 +126,7 @@ export default function AdminDomainPage() {
           <CardHeader>
             <CardTitle>Or use nginx on this server</CardTitle>
             <CardDescription>
-              Point <code className="font-mono">*.{domain.trim() || 'yourdomain.com'}</code> at this server's public IP, keep ports 80 and 443 open, and install nginx and certbot. Sentinel writes the nginx config for each app.
+              Point <code className="font-mono">*.{domain.trim() || 'yourdomain.com'}</code> at this server's public IP, keep ports 80 and 443 open, and install nginx and certbot. Homeport writes the nginx config for each app.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -149,7 +149,7 @@ export default function AdminDomainPage() {
             <AlertDialogTitle>Disconnect Cloudflare?</AlertDialogTitle>
             <AlertDialogDescription>Apps stop being reachable by their address until you reconnect or set up nginx. Your apps keep running.</AlertDialogDescription>
           </AlertDialogHeader>
-          <label className="flex items-center gap-2 text-sm"><Checkbox checked={cleanup} onCheckedChange={v => setCleanup(!!v)} /> Also delete the DNS record and tunnel Sentinel created</label>
+          <label className="flex items-center gap-2 text-sm"><Checkbox checked={cleanup} onCheckedChange={v => setCleanup(!!v)} /> Also delete the DNS record and tunnel Homeport created</label>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => run('disconnect', () => api.disconnectCloudflare(cleanup), 'Cloudflare disconnected')}>Disconnect</AlertDialogAction>

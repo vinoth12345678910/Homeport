@@ -54,8 +54,8 @@ export default function TwoFactorCard({ status, onChanged }) {
   const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast.success('Copied') } catch { toast.error('Could not copy. Select the text and copy it yourself.') } }
   const download = () => {
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([`Sentinel backup codes (each works once)\n\n${backup.join('\n')}\n`], { type: 'text/plain' }))
-    a.download = 'sentinel-backup-codes.txt'; a.click()
+    a.href = URL.createObjectURL(new Blob([`Homeport backup codes (each works once)\n\n${backup.join('\n')}\n`], { type: 'text/plain' }))
+    a.download = 'homeport-backup-codes.txt'; a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 2000)
   }
 
@@ -71,7 +71,7 @@ export default function TwoFactorCard({ status, onChanged }) {
       <CardContent>
         {on ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="inline-flex items-center gap-1.5 text-success"><CircleCheck className="size-4" /> On</span>
+            <span className="inline-flex items-center gap-1.5 "><CircleCheck className="size-4 text-success" /> On</span>
             <span className="text-muted-foreground">
               {status.backup_codes_left} backup {status.backup_codes_left === 1 ? 'code' : 'codes'} left.{status.backup_codes_left < 3 && ' Turn phone codes off and on again to get new ones.'}
             </span>
@@ -102,7 +102,7 @@ export default function TwoFactorCard({ status, onChanged }) {
             )}
             {step === 'backup' && (
               <>
-                <ul className="grid grid-cols-2 gap-2 rounded-lg border bg-secondary/50 p-4 text-center font-mono text-sm">{backup.map(c => <li key={c}>{c}</li>)}</ul>
+                <ul className="grid grid-cols-2 gap-2 rounded-lg border bg-muted p-4 text-center font-mono text-sm">{backup.map(c => <li key={c}>{c}</li>)}</ul>
                 <div className="flex gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => copy(backup.join('\n'))}><Copy /> Copy</Button>
                   <Button type="button" variant="outline" size="sm" onClick={download}><Download /> Download</Button>

@@ -60,7 +60,7 @@ export default function LogsTab({ repoName }) {
       <CardContent>
         {error && <p className="mb-2 text-sm text-muted-foreground">{error}</p>}
         {lines.length > 0 && lines.every(l => NO_DOCKER.test(l)) ? (
-          <Alert className="border-warning/30 bg-warning-soft">
+          <Alert variant="warning">
             <TriangleAlert className="text-warning" />
             <AlertTitle>Docker is not running on this server</AlertTitle>
             <AlertDescription>The app runs in a Docker container, so there are no live logs until Docker is started and the app is deployed again.</AlertDescription>

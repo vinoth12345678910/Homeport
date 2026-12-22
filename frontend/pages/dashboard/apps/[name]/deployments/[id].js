@@ -65,7 +65,7 @@ export default function DeploymentDetailPage() {
         description={`${dep.branch || 'main'}${dep.pusher ? ` · by ${dep.pusher}` : ''}${dep.created_at ? ` · ${formatDate(dep.created_at)}` : ''}`}
       />
       {dep.failure_reason && (
-        <Alert variant="destructive" className="mb-6 border-destructive/30 bg-destructive/5">
+        <Alert variant="destructive" className="mb-6">
           <CircleX />
           <AlertTitle>Why it failed</AlertTitle>
           <AlertDescription className="[overflow-wrap:anywhere]">{dep.failure_reason}</AlertDescription>
@@ -83,7 +83,7 @@ export default function DeploymentDetailPage() {
             {dep.target_deployment_id && <Fact label="Restored version"><code className="font-mono text-xs">{dep.target_deployment_id}</code></Fact>}
             {dep.autopsy_id && (
               <Fact label="Caused by a crash">
-                <Link href={`/dashboard/apps/${encodeURIComponent(name)}/autopsy?id=${encodeURIComponent(dep.autopsy_id)}`} className="text-primary hover:underline">Open the autopsy</Link>
+                <Link href={`/dashboard/apps/${encodeURIComponent(name)}/autopsy?id=${encodeURIComponent(dep.autopsy_id)}`} className="text-accent-foreground hover:underline">Open the autopsy</Link>
               </Fact>
             )}
           </dl>

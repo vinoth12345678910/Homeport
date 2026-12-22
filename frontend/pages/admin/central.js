@@ -30,7 +30,7 @@ export default function AdminCentralPage() {
     return () => clearInterval(timer)
   }, [code, load])
 
-  if (authLoading || !user || !st) return <AdminLayout><PageLoading />{error && <ErrorAlert>{error}</ErrorAlert>}</AdminLayout>
+  if (authLoading || !user || !st) return <AdminLayout title="Central account"><PageLoading />{error && <ErrorAlert>{error}</ErrorAlert>}</AdminLayout>
 
   const start = async () => {
     try { setCode(await api.startCentralLink(central ? { central } : {})) } catch (e) { toast.error(e.message) }
@@ -40,8 +40,8 @@ export default function AdminCentralPage() {
   const disconnect = async () => { try { await api.disconnectCentralAccount(); load() } catch (e) { toast.error(e.message) } }
 
   return (
-    <AdminLayout>
-      <PageHeader title="Central account" description="Sign in to this server with your Sentinel account, and see all your servers in one place. Local passwords keep working." />
+    <AdminLayout title="Central account">
+      <PageHeader title="Central account" description="Sign in to this server with your Homeport account, and see all your servers in one place. Local passwords keep working." />
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <Card>
         <CardHeader><CardTitle>{st.linked ? `Linked as "${st.name}"` : 'Not linked'}</CardTitle>
@@ -58,7 +58,7 @@ export default function AdminCentralPage() {
             <div className="flex flex-wrap gap-2">
               {st.my_account
                 ? <Button variant="outline" onClick={disconnect}>Disconnect {st.my_account.email}</Button>
-                : <Button onClick={connect}>Connect my Sentinel account</Button>}
+                : <Button onClick={connect}>Connect my Homeport account</Button>}
               {can('settings.manage') && <Button variant="outline" onClick={unlink}>Unlink this server</Button>}
             </div>
           )}

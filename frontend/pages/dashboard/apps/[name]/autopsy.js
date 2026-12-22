@@ -33,7 +33,7 @@ export default function AutopsyPage() {
 
   return (
     <AppShell title="Crash autopsy" crumbs={crumbs}>
-      <PageHeader title="Crash autopsy" description="What happened, what changed, and how Sentinel recovered." />
+      <PageHeader title="Crash autopsy" description="What happened, what changed, and how Homeport recovered." />
       <ErrorAlert>{error}</ErrorAlert>
       {id && autopsy && <AutopsyTimeline autopsy={autopsy} onChange={setAutopsy} />}
       {!id && !error && (
@@ -42,12 +42,12 @@ export default function AutopsyPage() {
             <ul className="divide-y">
               {list.map(a => (
                 <li key={a.id}>
-                  <Link href={`/dashboard/apps/${encodeURIComponent(name)}/autopsy?id=${encodeURIComponent(a.id)}`} className="flex items-center gap-3 px-6 py-3.5 hover:bg-muted/60">
+                  <Link href={`/dashboard/apps/${encodeURIComponent(name)}/autopsy?id=${encodeURIComponent(a.id)}`} className="flex items-center gap-3 px-6 py-3.5 hover:bg-hover">
                     <Badge variant="danger">{String(a.reason).replace('_', ' ')}</Badge>
-                    {a.drill && <Badge variant="info">drill</Badge>}
+                    {a.drill && <Badge variant="secondary">drill</Badge>}
                     <Badge variant={a.rollback_status === 'success' ? 'success' : 'secondary'}>rollback: {a.rollback_status}</Badge>
                     <span className="flex-1" />
-                    <span className="text-xs text-muted-foreground">{a.detected_at ? formatDate(a.detected_at) : ''}</span>
+                    <span className="stamp text-muted-foreground">{a.detected_at ? formatDate(a.detected_at) : ''}</span>
                     <ArrowRight className="size-4 text-muted-foreground" />
                   </Link>
                 </li>
