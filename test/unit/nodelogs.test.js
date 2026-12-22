@@ -14,7 +14,7 @@ fs.writeFileSync(DOCKER, `#!/bin/bash
 # Like real docker: events carry the current time; logs honour --since by printing only once (marker file).
 NOW=$(date +%s)
 case "$1" in
-  events) printf '{"Type":"container","Action":"die","Actor":{"Attributes":{"name":"shop","exitCode":"137"}},"timeNano":%s000000000}\\n' "$NOW"
+  events) printf '{"Type":"container","Action":"die","Actor":{"Attributes":{"name":"shop","exitCode":"1"}},"timeNano":%s000000000}\\n' "$NOW"
           printf '{"Type":"container","Action":"start","Actor":{"Attributes":{"name":"shop-canary"}},"timeNano":%s000000000}\\n' "$NOW" ;;
   ps) echo shop; echo postgres ;;
   logs) if [ "\${@: -1}" = "shop" ] && [ ! -f "${TMP}/logs-done" ]; then touch "${TMP}/logs-done"; echo "listening on :3000"; echo "Error: connect ECONNREFUSED db:5432"; fi ;;
@@ -54,6 +54,19 @@ const append = (f, text) => fs.appendFileSync(f, text);
 // A recent time: a fixed date ages past NODE_LOG_RETENTION_DAYS and the line is removed as soon as it is collected.
 const RECENT = new Date(Date.now() - 3600000).toISOString();
 
+t('Docker events: only our own containers are kept, and red means an app really failed', async () => {
+  appConfigService.createAppConfig('mine', 'https://github.com/acme/mine.git', 1);
+  const row = (Action, name, more = {}, Type = 'container') => nodeLogs.dockerEventRow({ Type, Action, time: 1, Actor: { Attributes: { name, ...more } } });
+  const ours = { 'sentinel.managed': 'true' };
+  for (const skipped of [row('die', 'great_shirley', { exitCode: '0' }), row('die', 'supabase_db', { exitCode: '1' }), row('exec_create: x --password y', 'supabase_db'),
+    row('connect', 'bridge', {}, 'network'), row('exec_start: curl /health', 'mine', ours), row('exec_die', 'mine', ours)]) assert.strictEqual(skipped, null);
+  const level = (exitCode) => row('die', 'mine', { exitCode }).level;
+  assert.deepStrictEqual(['0', '143', '137', '1', '139'].map(level), ['info', 'warn', 'warn', 'error', 'error']);
+  assert.strictEqual(row('oom', 'mine').level, 'error');
+  assert.deepStrictEqual([row('start', 'mine-pv-dev', ours).app, row('start', 'mine-candidate').app, row('start', 'gone', ours).app], ['mine', 'mine', null]);
+  getDb().prepare("DELETE FROM app_configs WHERE repo_name = 'mine'").run();
+});
+
 t('collects all sources, with a level and the app where known', async () => {
   fs.mkdirSync(path.join(REPOS, 'shop', 'logs'), { recursive: true });
   append(path.join(REPOS, 'shop', 'logs', 'homeport.log'), `[${RECENT}] [WARN] [deploy-shop-1] Canary aborted: 3 failed checks\n`);
@@ -72,7 +85,7 @@ t('collects all sources, with a level and the app where known', async () => {
   assert.strictEqual(find('nginx', '" 200 ').level, 'info');
   assert.strictEqual(find('nginx', 'connect() failed').level, 'error');
   const die = find('docker', 'die shop');
-  assert.strictEqual(die.level, 'error'); assert.match(die.message, /exit 137/); assert.strictEqual(die.app, 'shop');
+  assert.strictEqual(die.level, 'error'); assert.match(die.message, /exit 1/); assert.strictEqual(die.app, 'shop');
   assert.strictEqual(find('docker', 'start shop-canary').app, 'shop', 'canary container belongs to its app');
   assert.strictEqual(find('container', 'ECONNREFUSED').level, 'error');
   assert.ok(!rows.some((r) => r.source === 'container' && r.message.includes('postgres')), 'only Homeport apps are read');

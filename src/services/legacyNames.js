@@ -4,7 +4,6 @@ const fs = require('fs');
 const path = require('path');
 
 const SELF_NAMES = ['homeport', 'sentinel'];
-const dashboardHosts = (base) => SELF_NAMES.map((name) => `${name}.${base}`);
 
 /** SENTINEL_X in the environment or .env counts as HOMEPORT_X. */
 function adoptEnv(env = process.env) {
@@ -28,6 +27,12 @@ function databaseFile(dir) {
   const filled = (file) => { try { return fs.statSync(file).size > 0; } catch { return false; } };
   const [now, old] = [path.join(dir, 'homeport.db'), path.join(dir, 'sentinel.db')];
   return !filled(now) && filled(old) ? old : now;
+}
+
+/** Where the dashboard answers. The old name is only for installs from before the rename: they kept their database file. */
+function dashboardHosts(base) {
+  const upgraded = path.basename(databaseFile(require('../config').DATA_PATH)) === 'sentinel.db';
+  return (upgraded ? SELF_NAMES : ['homeport']).map((name) => `${name}.${base}`);
 }
 
 function adoptLogs(reposDir) {

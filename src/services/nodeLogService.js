@@ -120,6 +120,27 @@ function collectFile(rows, status, source, file, levelFn, label) {
   status[label || source] = { ok: true };
 }
 
+const STOPPED_ON_PURPOSE = ['137', '143']; // killed or asked to stop, as every redeploy does; out of memory has its own event
+
+function eventLevel(action, exitCode) {
+  if (action === 'oom') return 'error';
+  if (action === 'die' && exitCode !== '0') return STOPPED_ON_PURPOSE.includes(exitCode) ? 'warn' : 'error';
+  return /^(kill|stop|pause)$/.test(action) ? 'warn' : 'info';
+}
+
+/** One line for an event of a container Homeport made, else null: this machine may run other people's. Commands run inside a
+ *  container (health checks, every few seconds) are left out. */
+function dockerEventRow(e) {
+  const action = String(e.Action || e.status || '');
+  const attributes = (e.Actor && e.Actor.Attributes) || {};
+  const name = attributes.name || e.from || e.id || '';
+  const app = appOfContainer(name);
+  if (action.startsWith('exec_') || (!app && attributes['sentinel.managed'] !== 'true')) return null;
+  const { exitCode } = attributes;
+  const at = e.timeNano ? new Date(Number(BigInt(e.timeNano) / 1000000n)).toISOString() : isoOr(e.time ? e.time * 1000 : null);
+  return { at, source: 'docker', level: eventLevel(action, exitCode), app, message: clean(`${e.Type || 'container'} ${action} ${name}${exitCode !== undefined ? ` (exit ${exitCode})` : ''}`) };
+}
+
 async function collectDocker(rows, status) {
   const now = Math.floor(Date.now() / 1000);
   const cur = getCursor('docker:events');
@@ -129,12 +150,8 @@ async function collectDocker(rows, status) {
   if (!r.ok) { status.docker = { ok: false, reason: (r.err.split('\n')[0] || 'docker not available').slice(0, 200) }; return; }
   for (const l of r.out.split('\n').filter(Boolean)) {
     let e; try { e = JSON.parse(l); } catch { continue; }
-    const action = String(e.Action || e.status || '');
-    const name = (e.Actor && e.Actor.Attributes && e.Actor.Attributes.name) || e.from || e.id || '';
-    const level = /^(die|oom|kill)$/.test(action) ? (action === 'kill' ? 'warn' : 'error') : (/^(stop|pause)$/.test(action) ? 'warn' : 'info');
-    const exit = e.Actor && e.Actor.Attributes && e.Actor.Attributes.exitCode;
-    const at = e.timeNano ? new Date(Number(BigInt(e.timeNano) / 1000000n)).toISOString() : isoOr(e.time ? e.time * 1000 : null);
-    rows.push({ at, source: 'docker', level, app: appOfContainer(name), message: clean(`${e.Type || 'container'} ${action} ${name}${exit !== undefined ? ` (exit ${exit})` : ''}`) });
+    const row = dockerEventRow(e);
+    if (row) rows.push(row);
   }
   setCursor('docker:events', { until: now });
   status.docker = { ok: true };
@@ -146,7 +163,7 @@ function knownApps() {
 function appOfContainer(name) {
   const apps = knownApps();
   if (apps.has(name)) return name;
-  const base = String(name).replace(/-(canary|preview-.+)$/, '');
+  const base = String(name).replace(/-(canary|candidate|pv-.+)$/, '');
   return apps.has(base) ? base : null;
 }
 
@@ -271,4 +288,5 @@ function startCollector() {
 }
 function stopCollector() { if (timer) { clearInterval(timer); timer = null; } }
 
-module.exports = { SOURCES, LEVELS, collect, list, summary, download, prune, startCollector, stopCollector, clean, guessLevel };
+module.exports = {
+  dockerEventRow, SOURCES, LEVELS, collect, list, summary, download, prune, startCollector, stopCollector, clean, guessLevel };

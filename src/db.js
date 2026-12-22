@@ -316,6 +316,14 @@ function runMigrations() {
       db.prepare('INSERT INTO _schema_version (version) VALUES (18)').run();
     })();
   }
+
+  if (version < 19) {
+    // Containers that ended normally were marked as errors
+    db.transaction(() => {
+      db.prepare("UPDATE node_logs SET level = 'info' WHERE source = 'docker' AND level = 'error' AND message LIKE '% die % (exit 0)'").run();
+      db.prepare('INSERT INTO _schema_version (version) VALUES (19)').run();
+    })();
+  }
 }
 
 function initSchema() {

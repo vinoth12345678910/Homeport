@@ -1,6 +1,6 @@
 {
   "name": "homeport-backend",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Homeport deployment control plane",
   "main": "server.js",

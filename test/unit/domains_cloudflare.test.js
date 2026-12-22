@@ -149,6 +149,7 @@ t('a base domain is validated, saved, and then its names are accepted as the Hos
   const ok = await j(await call('PUT', '/settings/domain', { as: people.olivia, body: { base_domain: 'Apps.MyCompany.com.' } }));
   assert.deepStrictEqual([ok.status, ok.body.base_domain, ok.body.routing], [200, 'apps.mycompany.com', 'nginx']);
   assert.strictEqual(await withHost('homeport.apps.mycompany.com'), 200, 'the dashboard host works once the domain is set');
+  assert.strictEqual(await withHost('sentinel.apps.mycompany.com'), 400, 'the old name is only for installs from before the rename');
   assert.strictEqual(await withHost('apps.mycompany.com'), 200);
   assert.strictEqual(await withHost('evil.apps.mycompany.com'), 400, 'only the two named hosts, not every subdomain');
   assert.strictEqual(await withHost('evil.example'), 400);
